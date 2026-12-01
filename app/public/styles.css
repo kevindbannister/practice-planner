@@ -5535,3 +5535,13 @@ html .cosec-page .card .card { background: var(--surface) !important; }
 tr.dl-notready td { color: var(--muted); }
 tr.dl-notready td .cell-title, tr.dl-notready td a { opacity: 0.8; }
 tr.dl-notready { background: repeating-linear-gradient(135deg, transparent 0 10px, color-mix(in srgb, var(--band-notyet-line, #9aa2ae) 12%, transparent) 10px 12px); }
+
+/* V35.64: payroll calendar */
+.pc-page { display: flex; flex-direction: column; gap: 14px; }
+.pc-setup .field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.pc-table input[type=date] { min-width: 150px; min-height: 36px; }
+.pc-table th[scope=row] { text-align: left; white-space: nowrap; font-weight: 600; }
+.pc-day { width: 34px; color: var(--muted); }
+.pc-table tr.pc-changed td, .pc-table tr.pc-changed th { background: color-mix(in srgb, #2F6FD6 7%, transparent); }
+.pc-table tr.pc-past { opacity: 0.6; }
+.pc-table th[scope=row] { color: var(--ink); text-transform: none; letter-spacing: 0; font-size: 14px; background: transparent; }

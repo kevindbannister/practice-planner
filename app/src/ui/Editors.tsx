@@ -26,7 +26,8 @@ import { DeadlineChip, ElementsLink, Icon, PapersLink, href } from "./bits";
 import { COMPLETE_ANYWAY_REASONS, can as canDo, openNoteCount, progress as checklistProgress } from "../lib/checklist";
 import { useChecklists } from "./checklistKit";
 import { JobChecklistLine, JobChecklistPage, useJobBlockers } from "./JobChecklist";
-import { useData, useIndex } from "./data";
+import { readSetting, useData, useIndex } from "./data";
+import { PAYROLL_SERVICE, calKey, nextFromCalendar, readCalendars } from "../lib/payrollCalendar";
 import { useStaff } from "./staffKit";
 import { assigneeOf, ownerOf } from "../lib/jobBands";
 import { useJobCard } from "./appearanceKit";
@@ -271,7 +272,9 @@ function JobPanel({ jobKey, onClose }: { jobKey: string; onClose: () => void }) 
   const serviceOff = idx.servicesOff.has(`${job.ClientKey}|${job.ServiceKey}`);
   // the first of a split first-year Corporation Tax pair: the next return is already on the planner (see ctSplit)
   const earlierPart = isEarlierPart(job);
-  const preview = serviceOff || earlierPart ? null : nextPeriod(rule, job.PeriodEnd, job.Deadline);
+  // a payroll job's next period and pay date come from the client's payroll calendar, when there is one
+  const payCal = job.ServiceKey === PAYROLL_SERVICE ? nextFromCalendar(readCalendars(readSetting(data.settings, calKey(String(job.ClientKey || "")))), String(job.PeriodEnd || "")) : undefined;
+  const preview = serviceOff || earlierPart ? null : payCal ? { ...payCal, rule: "from the payroll calendar" } : nextPeriod(rule, job.PeriodEnd, job.Deadline);
 
   const complete = async (choice?: "yes" | "no") => {
     const answer = choice ?? invoice;
@@ -312,7 +315,7 @@ function JobPanel({ jobKey, onClose }: { jobKey: string; onClose: () => void }) 
         return;
       }
       const finished = { ...job, ActualHours: hours ?? job.ActualHours } as Job;
-      const nextRow = serviceOff ? null : rollForward(finished, rule, today, newKey("J"));
+      const nextRow = serviceOff ? null : rollForward(finished, rule, today, newKey("J"), payCal);
       // create the next job first, so nothing is lost if the second step fails
       if (nextRow) {
         nextRow.StageName = (stages[0]?.Title as string) || "";
@@ -641,6 +644,7 @@ function JobPanel({ jobKey, onClose }: { jobKey: string; onClose: () => void }) 
   const foot = (
     <>
       <PapersLink job={job} onNavigate={onClose} />
+      {job.ServiceKey === PAYROLL_SERVICE && <a className="jc-foot-link" href={`#/payroll/calendar/${encodeURIComponent(String(job.ClientKey || ""))}`} onClick={onClose}><Icon name="calc" size={14} /> Payroll calendar</a>}
       <a className="jc-foot-link" href={emailHref} onClick={onClose}><Icon name="mail" size={14} /> Email client</a>
       {open && !completing && (
         <button type="button" className="jc-foot-main" onClick={stageDone}>

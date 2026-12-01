@@ -259,11 +259,12 @@ export function nextPeriod(r: Rule, periodEnd?: string, deadline?: string): Next
 }
 
 /** The next job to create when one is completed, or null for one-off work. */
-export function rollForward(job: Job, r: Rule, completedOn: string, newKey: string): Row | null {
+export function rollForward(job: Job, r: Rule, completedOn: string, newKey: string, fromCalendar?: { PeriodEnd: string; Deadline: string }): Row | null {
   // the first of a company's split first-year Corporation Tax returns: the next part already exists (see ctSplit)
   const part = /^ct-split:(\d+)\/(\d+)/.exec(String((job as Row).Source || ""));
   if (part && Number(part[1]) < Number(part[2])) return null;
-  const next = nextPeriod(r, job.PeriodEnd, job.Deadline);
+  // a client's payroll calendar (see payrollCalendar) gives the next pay period and pay date, instead of the usual repeat
+  const next = fromCalendar && r.repeatMonths ? { ...fromCalendar, rule: "from the payroll calendar" } : nextPeriod(r, job.PeriodEnd, job.Deadline);
   if (!next) return null;
   // dates like "when the records came in" move on by the same amount as the period
   const shift = (iso?: string) => (iso ? addMonths(iso, r.repeatMonths, false) : undefined);
@@ -278,7 +279,7 @@ export function rollForward(job: Job, r: Rule, completedOn: string, newKey: stri
     ServiceKey: job.ServiceKey,
     PeriodEnd: next.PeriodEnd,
     Deadline: next.Deadline,
-    DeadlineSource: "Calculated",
+    DeadlineSource: fromCalendar ? "Payroll calendar" : "Calculated",
     StageNo: 1,
     RecordsExpected: shift(job.RecordsReceived as string | undefined),
     SuggestedSlot: slot && slot <= next.Deadline ? workingDay(slot) : undefined,
