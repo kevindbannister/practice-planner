@@ -64,6 +64,23 @@ test("planner moved on but Companies House hasn't had the filing", () => {
   const out = compareCompany({ client, profile: profile(), jobs: [ahead, cs01] });
   assert.deepEqual(types(out), ["not-filed"]);
   assert.equal(out[0].severity, "red");
+  // the job's dates can still be set to Companies House's, in case the year end was changed rather than a filing missed
+  assert.deepEqual(out[0].action, { do: "dates", jobKey: "J1", PeriodEnd: "2026-03-31", Deadline: "2026-12-31" });
+});
+
+test("year end changed before the accounts were due (Matusadona): offered as a date change, not a missed filing", () => {
+  // the job is for the year to 27 Feb 2026; Companies House now has the accounting reference date moved to 26 Feb
+  const job = { ...accs, PeriodEnd: "2026-02-27", Deadline: "2026-11-27" };
+  const p = profile({ accounts: { next_made_up_to: "2026-02-26", next_due: "2027-02-27", overdue: false, last_accounts: { made_up_to: "2025-02-27" } } });
+  const out = compareCompany({ client, profile: p, jobs: [job, cs01] });
+  assert.deepEqual(types(out), ["dates"]);
+  assert.equal(out[0].title, "Year end changed at Companies House");
+  assert.equal(out[0].severity, "amber");
+  assert.match(out[0].detail, /26 Feb 2026, due 27 Feb 2027/);
+  assert.deepEqual(out[0].action, { do: "dates", jobKey: "J1", PeriodEnd: "2026-02-26", Deadline: "2027-02-27" });
+  // shortened by several months: still a changed year end
+  const shorter = compareCompany({ client, profile: profile({ accounts: { next_made_up_to: "2025-12-31", next_due: "2026-09-30", overdue: false } }), jobs: [accs, cs01] });
+  assert.deepEqual(types(shorter), ["dates"]);
 });
 
 test("strike-off and overdue are flagged; dissolved companies skip the date checks", () => {

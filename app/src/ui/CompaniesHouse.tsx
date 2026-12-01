@@ -9,7 +9,7 @@ import {
 import { plannerChecks } from "../lib/plannerChecks";
 import { Client, fmtDate, isOpen, todayIso } from "../lib/domain";
 import { FakeCh } from "../lib/fakeCh";
-import { BUILT_IN_RULES, addDays, newKey, planDateFor, rollForward, ruleFields, ruleFor } from "../lib/planning";
+import { BUILT_IN_RULES, addDays, addMonths, newKey, planDateFor, rollForward, ruleFields, ruleFor } from "../lib/planning";
 import { Row } from "../lib/schema";
 import { ClientBadge, companiesHouseUrl, href } from "./bits";
 import { verifiedFrom, verifiedOf } from "../lib/cosec";
@@ -226,7 +226,14 @@ export function CompaniesHouseProvider({ demo, children }: { demo: boolean; chil
       }
       await update("Jobs", job, { Status: "Complete", CompletedDate: today });
     } else if (a.do === "dates" && job) {
+      // a changed year end moves the Corporation Tax return for the same period with it (filed 12 months after the period end)
+      const oldEnd = String(job.PeriodEnd || "");
+      const isAccounts = /^(ACCS|SE_ACCOUNTS|CHARITY_ACCOUNTS)/.test(String(job.ServiceKey || ""));
+      const ct = isAccounts && oldEnd && oldEnd !== a.PeriodEnd
+        ? data.jobs.filter((j) => j.ClientKey === job.ClientKey && j.ServiceKey === "CT600" && isOpen(j) && j.PeriodEnd === oldEnd && !String(j.Source || "").startsWith("ct-split:"))
+        : [];
       await update("Jobs", job, { PeriodEnd: a.PeriodEnd, Deadline: a.Deadline, CHDeadline: a.Deadline, DeadlineSource: "Companies House" });
+      for (const t of ct) await update("Jobs", t, { PeriodEnd: a.PeriodEnd, Deadline: addMonths(a.PeriodEnd, 12, false), DeadlineSource: "Calculated" });
     } else if (a.do === "create" && client) {
       const name = (data.services.find((s) => s.Key === a.serviceKey)?.Title as string) || a.serviceKey;
       await create("Jobs", {
@@ -409,6 +416,9 @@ export function CompaniesHouseSettings() {
   );
 }
 
+/** What the main button on a review item does, in words. */
+const APPLY_LABEL: Partial<Record<string, string>> = { dates: "Use Companies House dates", complete: "Mark as filed", create: "Add the job", deadline: "Use the statutory date" };
+
 function FlagRow({ flag: f, past }: { flag: Row; past?: boolean }) {
   const idx = useIndex();
   const ch = useCompaniesHouse();
@@ -462,7 +472,7 @@ function FlagRow({ flag: f, past }: { flag: Row; past?: boolean }) {
           <>
             <button type="button" className="btn small" disabled={busy} onClick={() => act(() => ch.setStatus(f, "Ignored"))}>Ignore</button>
             <button type="button" className="btn small primary" disabled={busy} onClick={() => act(() => ch.apply(f))}>
-              {busy ? "Applying…" : "Apply"}
+              {busy ? "Applying…" : APPLY_LABEL[action.do] || "Apply"}
             </button>
           </>
         )}

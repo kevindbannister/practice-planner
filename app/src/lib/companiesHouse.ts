@@ -279,6 +279,11 @@ export function tidyName(name: string): string {
   return name.toLowerCase().replace(/(^|[\s(&/-])\p{L}/gu, (c) => c.toUpperCase()).replace(/\b(Llp|Plc|Cic|Uk)\b/g, (w) => w.toUpperCase());
 }
 
+/** Whole months from one date to a later one (by calendar month; days ignored). */
+function monthsBetween(from: string, to: string): number {
+  return (Number(to.slice(0, 4)) - Number(from.slice(0, 4))) * 12 + Number(to.slice(5, 7)) - Number(from.slice(5, 7));
+}
+
 type FilingDates = { last?: string; nextPe?: string; nextDue?: string; overdue: boolean };
 
 function compareFiling(client: Client, f: (typeof FILINGS)[number], ch: FilingDates, jobs: Job[], serviceOff = false): Proposal[] {
@@ -317,12 +322,24 @@ function compareFiling(client: Client, f: (typeof FILINGS)[number], ch: FilingDa
       });
     }
   } else if (ch.nextPe && ch.nextDue) {
-    if (current.PeriodEnd && current.PeriodEnd > ch.nextPe) {
+    // Companies House's next date is earlier than the job's. Either the accounting reference date (year end) was changed, so this is
+    // the same year ending on a new date (the gap is under 11 months: shortened, or moved by a day as Companies House often does), or the
+    // planner has moved a whole year past a filing that hasn't been made. Both offer to set the job to Companies House's dates.
+    const toCh = { do: "dates" as const, jobKey: current.Key, PeriodEnd: ch.nextPe, Deadline: ch.nextDue };
+    const period = f.kind === "accounts" ? "for the period to" : "made up to";
+    if (current.PeriodEnd && current.PeriodEnd > ch.nextPe && f.kind === "accounts" && monthsBetween(ch.nextPe, current.PeriodEnd) < 11) {
+      out.push({
+        key: `${ck}|dates|${current.Key}`, type: "dates", clientKey: ck, jobKey: current.Key, severity: "amber",
+        title: "Year end changed at Companies House",
+        detail: `Companies House now expects these accounts ${period} ${d(ch.nextPe)}, due ${d(ch.nextDue)}, so the accounting reference date has been changed. The job still says period to ${d(current.PeriodEnd)}, due ${d(current.Deadline)}. "Use Companies House dates" updates the job, and its Corporation Tax return for the same period.`,
+        current: `Period ${d(current.PeriodEnd)}, due ${d(current.Deadline)}`, action: toCh,
+      });
+    } else if (current.PeriodEnd && current.PeriodEnd > ch.nextPe) {
       out.push({
         key: `${ck}|not-filed|${f.kind}`, type: "not-filed", clientKey: ck, jobKey: current.Key, severity: "red",
         title: `${f.label} not filed yet at Companies House`,
-        detail: `The planner has moved on to ${d(current.PeriodEnd)}, but Companies House is still waiting for ${what} ${f.kind === "accounts" ? "for the period to" : "made up to"} ${d(ch.nextPe)}, due ${d(ch.nextDue)}.`,
-        current: `Next job: ${d(current.PeriodEnd)}`, action: { do: "none", seen: `${ch.nextPe}|${ch.nextDue}` },
+        detail: `The planner has moved on to ${d(current.PeriodEnd)}, but Companies House is still waiting for ${what} ${period} ${d(ch.nextPe)}, due ${d(ch.nextDue)}. If the ${f.kind === "accounts" ? "year end" : "made-up date"} was changed rather than a filing missed, "Use Companies House dates" sets the job to them.`,
+        current: `Next job: ${d(current.PeriodEnd)}, due ${d(current.Deadline)}`, action: toCh,
       });
     } else if (current.PeriodEnd !== ch.nextPe || current.Deadline !== ch.nextDue) {
       const changes = [
