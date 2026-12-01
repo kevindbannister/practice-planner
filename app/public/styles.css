@@ -5529,3 +5529,9 @@ html .cosec-page .card .card { background: var(--surface) !important; }
 
 /* V35.62: fields inside a warning panel keep normal text colour (they were inheriting the amber warning text) */
 .warn .input, .warn select, .warn textarea, .import-list.warn .input { color: var(--ink); }
+
+/* V35.63: work that can't be started yet looks greyed on the Deadlines list, with a hatched chip saying from when */
+.chip.notready { background: repeating-linear-gradient(135deg, var(--band-notyet, #c9ced6) 0 4px, var(--band-notyet-line, #9aa2ae) 4px 6px); color: var(--ink); border-color: var(--band-notyet-line, #9aa2ae); font-weight: 700; }
+tr.dl-notready td { color: var(--muted); }
+tr.dl-notready td .cell-title, tr.dl-notready td a { opacity: 0.8; }
+tr.dl-notready { background: repeating-linear-gradient(135deg, transparent 0 10px, color-mix(in srgb, var(--band-notyet-line, #9aa2ae) 12%, transparent) 10px 12px); }

@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { Job, Task, fmtDate, isOnHold, jobState, todayIso } from "../lib/domain";
 import { addDays } from "../lib/planning";
 import { ElementsLink, Icon, PlanTabs, href, useRoute } from "./bits";
-import { BAND_LABEL, SCOPE_LABEL, START_KEY, jobsForBand, readBandQuery, readStartRules, startRuleFor } from "../lib/jobBands";
+import { BAND_LABEL, SCOPE_LABEL, START_KEY, jobsForBand, readBandQuery, readStartRules, readyOn, startRuleFor } from "../lib/jobBands";
 import { TypeFilter, useRememberedTypes } from "./TypeFilter";
 import { svcClass } from "../lib/serviceColour";
 import { inFinalise, waitingForClient } from "../lib/waiting";
@@ -18,6 +18,8 @@ type Kind = "all" | "statutory" | "other";
 type Line = {
   key: string; kind: "job" | "task"; row: Job | Task; deadline: string; client: string; clientKey?: string; groupKey?: string; work: string; type: string;
   periodEnd?: string; stage?: string; planned?: string; records?: string; held: boolean; urgent: boolean; wait?: string; statutory: boolean;
+  /** The first day the work can be done, when that is still to come (its period hasn't ended, or it's too early before the deadline). */
+  notBefore?: string;
 };
 
 const monthLabel = (iso: string) => new Date(`${iso.slice(0, 7)}-01T00:00:00Z`).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
@@ -60,9 +62,14 @@ export function DeadlinesView() {
 
   const lines = useMemo(() => {
     const out: Line[] = [];
+    const startRules = readStartRules(readSetting(data.settings, START_KEY));
     for (const j of idx.openJobs) {
       if (!j.Deadline) continue;
+      // work that can't be done yet: the period hasn't ended (CIS, VAT, accounts…) or it's too early before the deadline (payroll)
+      const ready = readyOn(j, startRuleFor(startRules, j.ServiceKey || ""));
+      const notBefore = ready && today < ready && j.Deadline >= today ? ready : undefined;
       out.push({
+        notBefore,
         key: j.Key, kind: "job", row: j, deadline: j.Deadline, client: idx.clientByKey.get(j.ClientKey)?.Title || (j.ClientName as string) || "", clientKey: j.ClientKey,
         work: j.Title, type: j.ServiceKey || "", periodEnd: j.PeriodEnd, stage: j.StageName ? `${j.StageNo || 1}. ${j.StageName}` : j.StageNo ? `Stage ${j.StageNo}` : "",
         planned: j.PlannedDate, records: j.RecordsReceived ? `In ${fmtDate(j.RecordsReceived, { year: false })}` : "", held: isOnHold(j), urgent: j.Priority === "urgent",
@@ -78,7 +85,7 @@ export function DeadlinesView() {
       });
     }
     return out.sort((a, b) => a.deadline.localeCompare(b.deadline) || a.client.localeCompare(b.client));
-  }, [idx, data.services]);
+  }, [idx, data.services, data.settings, today]);
 
   const types = [...new Set(lines.map((l) => l.type))]
     .map((k) => [k, k === "TASK" ? "Tasks" : idx.serviceName.get(k) || k] as const)
@@ -127,7 +134,7 @@ export function DeadlinesView() {
 
   /** Statutory deadlines first, then the other deadlines; soonest first within each. */
   const row = (l: Line) => (
-    <tr key={l.key} className="clickable" onClick={() => open(l.kind === "job" ? { kind: "job", key: l.key } : { kind: "task", key: l.key })}>
+    <tr key={l.key} className={`clickable${l.notBefore ? " dl-notready" : ""}`} onClick={() => open(l.kind === "job" ? { kind: "job", key: l.key } : { kind: "task", key: l.key })}>
       <td className="c-date mono" style={{ whiteSpace: "nowrap" }}>{fmtDate(l.deadline, { weekday: true, year: l.deadline.slice(0, 4) !== today.slice(0, 4) })}</td>
       <td className="c-client cell-title">
         {l.client || "—"}
@@ -228,7 +235,7 @@ export function DeadlinesView() {
         </div>
       </div>
       {!fromHome && <p className="muted no-print" style={{ margin: 0, fontSize: 13 }}>
-        {shown.length} item{shown.length === 1 ? "" : "s"} due in {rangeText}{typeText}{late.length ? `, including ${late.length} late` : ""}.
+        {shown.length} item{shown.length === 1 ? "" : "s"} due in {rangeText}{typeText}{late.length ? `, including ${late.length} late` : ""}{shown.some((l) => l.notBefore) ? `. ${shown.filter((l) => l.notBefore).length} can't be started yet (greyed)` : ""}.
         To save a PDF, choose Print or PDF and pick "Save as PDF".
       </p>}
 
@@ -280,6 +287,7 @@ export function DeadlinesView() {
 
 function status(l: Line, today: string): { text: string; tone: string }[] {
   const out: { text: string; tone: string }[] = [];
+  if (l.notBefore) out.push({ text: `Can't start until ${fmtDate(l.notBefore, { year: false })}`, tone: "notready" });
   if (l.held) out.push({ text: "On hold", tone: "hold" });
   if (l.wait) out.push({ text: l.wait, tone: "wait" });
   if (l.urgent) out.push({ text: "Urgent", tone: "red" });
