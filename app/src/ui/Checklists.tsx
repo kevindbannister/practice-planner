@@ -70,7 +70,7 @@ function Overview() {
   const load = C.workload(items);
   const people = [...new Set(cl.items.map((i) => i.assignee).filter(Boolean))].sort();
   const clientsWith: string[] = [...new Set<string>(rows.map((r) => r.clientKey))];
-  const noChecklist = data.jobs.filter((j) => j.Status !== "Complete" && j.Status !== "Closed" && !cl.byJob.has(j.Key)).length;
+  const noChecklist = data.jobs.filter((j) => j.Status !== "Complete" && j.Status !== "Closed" && !cl.byJob.has(j.Key) && C.checklistMissing(j)).length;
 
   return (
     <div className="stack">

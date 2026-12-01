@@ -874,6 +874,10 @@
      "type": "text"
     },
     {
+     "name": "ChecklistStatus",
+     "type": "text"
+    },
+    {
      "name": "PracticeId",
      "type": "text"
     }

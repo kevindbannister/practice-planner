@@ -359,3 +359,12 @@ test("hand-over sequence: review waits for submission, work after the review doe
   assert.equal(C.descendsFrom(items[6], items, (i) => i.review === "approve"), true);
   assert.equal(C.descendsFrom(items[0], items, (i) => i.review === "approve"), false);
 });
+
+test("a job with no checklist marked not applicable or done elsewhere isn't counted as missing one", async () => {
+  const { checklistMissing, NO_CHECKLIST_REASONS } = await import("../src/lib/checklist.ts");
+  assert.deepEqual(NO_CHECKLIST_REASONS.map(([k]) => k), ["na", "elsewhere", "later"]);
+  assert.equal(checklistMissing({}), true);
+  assert.equal(checklistMissing({ ChecklistStatus: "later" }), true);
+  assert.equal(checklistMissing({ ChecklistStatus: "na" }), false);
+  assert.equal(checklistMissing({ ChecklistStatus: "elsewhere" }), false);
+});

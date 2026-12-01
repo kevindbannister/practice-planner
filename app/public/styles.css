@@ -5522,3 +5522,7 @@ html .cosec-page .card .card { background: var(--surface) !important; }
 .hw-set-row span { display: flex; flex-direction: column; gap: 2px; }
 .hw-set-row .muted { font-size: 12.5px; font-weight: 400; }
 .ch-job { border: 0; cursor: pointer; font-family: inherit; }
+
+/* V35.61: a job with no checklist can say why (Not applicable, Done elsewhere, Add one later) */
+.cl-none { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.cl-none .cl-why { width: auto; min-height: 32px; padding-top: 4px; padding-bottom: 4px; font-size: 13.5px; }

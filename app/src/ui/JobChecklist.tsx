@@ -409,10 +409,27 @@ function UpdatePanel({ cl, checklist, template, run, busy, onDone }: { cl: Retur
 /** `onOpen`: open the checklist in place (the job card) instead of going to its page. */
 export function JobChecklistLine({ jobKey, onNavigate, onOpen }: { jobKey: string; onNavigate?: () => void; onOpen?: () => void }) {
   const cl = useChecklists();
+  const { data, update } = useData();
   const c = cl.byJob.get(jobKey);
   if (!cl.ready) return null;
   const go = (e: React.MouseEvent) => { if (onOpen) { e.preventDefault(); onOpen(); } else onNavigate?.(); };
-  if (!c) return <div className="cl-line-card"><span className="muted">No checklist on this job.</span> <a href={href("checklists", "job", jobKey)} onClick={go}>Add one</a></div>;
+  if (!c) {
+    // no checklist: say why, so it isn't counted as missing (see C.NO_CHECKLIST_REASONS)
+    const job = data.jobs.find((j) => j.Key === jobKey);
+    const why = String(job?.ChecklistStatus || "");
+    return (
+      <div className="cl-line-card cl-none">
+        <span className="muted">{why ? "Checklist:" : "No checklist on this job."}</span>
+        {job && (
+          <select className="input cl-why" aria-label="Why there is no checklist" value={why} onChange={(e) => void update("Jobs", job, { ChecklistStatus: e.target.value })}>
+            <option value="">Choose…</option>
+            {C.NO_CHECKLIST_REASONS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+          </select>
+        )}
+        {why !== "na" && why !== "elsewhere" && <a href={href("checklists", "job", jobKey)} onClick={go}>Add one</a>}
+      </div>
+    );
+  }
   const items = cl.itemsOf(c.key);
   const p = C.progress(items, cl.today, C.openNoteCount(cl.notesOf(c.key)));
   return (

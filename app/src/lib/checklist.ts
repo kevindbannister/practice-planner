@@ -46,6 +46,11 @@ export const hasStaff = (cfg: Config) => cfg.staff.length > 0;
 export type Action = "complete" | "reassign" | "review" | "approve" | "reopen" | "override" | "template";
 const SENIOR: Role[] = ["reviewer", "manager", "partner"];
 /** Whether this person may do this. Used by every write in the checklist screens. */
+/** Why a job has no checklist (kept on the job as ChecklistStatus). The first two mean nothing is missing. */
+export const NO_CHECKLIST_REASONS: [string, string][] = [["na", "Not applicable"], ["elsewhere", "Done elsewhere (on paper or another system)"], ["later", "Add one later"]];
+/** A job with no checklist that still needs one: not marked "Not applicable" or "Done elsewhere". */
+export const checklistMissing = (job: object) => !["na", "elsewhere"].includes(String((job as Record<string, unknown>).ChecklistStatus || ""));
+
 export function can(cfg: Config, user: string, action: Action): boolean {
   if (!hasStaff(cfg)) return true;
   const role = staffRole(cfg, user);
