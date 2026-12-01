@@ -15,6 +15,7 @@ import { ClientBadge, companiesHouseUrl, href } from "./bits";
 import { verifiedFrom, verifiedOf } from "../lib/cosec";
 import { filingsFrom } from "../lib/cosecHistory";
 import { useData, useIndex } from "./data";
+import { useEditor } from "./Editors";
 
 const DAY_GAP_MS = 20 * 60 * 60 * 1000; // check again after 20 hours
 const STOP_CODES = ["not-configured", "unauthorised", "key-rejected", "no-bridge"];
@@ -425,6 +426,9 @@ function FlagRow({ flag: f, past }: { flag: Row; past?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const client = idx.clientByKey.get(f.ClientKey as string) as Client | undefined;
+  const { data } = useData();
+  const { open: openItem } = useEditor();
+  const job = f.JobKey ? data.jobs.find((j) => j.Key === f.JobKey) : undefined;
   const action = flagAction(f);
   const info = action.do === "none";
   const act = async (work: () => Promise<void>) => {
@@ -449,6 +453,8 @@ function FlagRow({ flag: f, past }: { flag: Row; past?: boolean }) {
         <div className="stack" style={{ gap: 4, minWidth: 0 }}>
           <div className="row-wrap" style={{ gap: 6 }}>
             {client ? <a className="cell-title" href={href("clients", client.Key)}>{client.Title}</a> : f.ClientKey ? <span>{f.ClientKey}</span> : <span className="cell-title">Settings</span>}
+            {client && <a className="chip blue" href={href("clients", client.Key, "work")} title={`${client.Title}'s jobs`}>Jobs</a>}
+            {f.JobKey && job && <button type="button" className="chip blue ch-job" onClick={() => openItem({ kind: "job", key: String(f.JobKey) })} title="Open the job card">Open the job</button>}
             {!past && <span className={`chip ${sev}`}>{f.Severity === "red" ? "Important" : isPlannerType(f.Type) ? "Planner check" : f.Severity === "amber" ? "Planner" : "For info"}</span>}
             {past && <span className={`chip ${statusChip}`}>{f.Status} {f.Resolved ? fmtDate(f.Resolved as string, { year: false }) : ""}</span>}
           </div>

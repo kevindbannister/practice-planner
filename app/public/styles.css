@@ -5521,3 +5521,4 @@ html .cosec-page .card .card { background: var(--surface) !important; }
 .hw-set-row input { width: 18px; height: 18px; margin-top: 2px; flex: none; }
 .hw-set-row span { display: flex; flex-direction: column; gap: 2px; }
 .hw-set-row .muted { font-size: 12.5px; font-weight: 400; }
+.ch-job { border: 0; cursor: pointer; font-family: inherit; }
