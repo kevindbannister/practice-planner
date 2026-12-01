@@ -1,6 +1,7 @@
 // The planning board: a working week of days with capacity, and a tray of unplanned
 // work. Drag cards between days (or back to the tray); click a card to edit it.
 // On a phone the week becomes a strip of days: tap one to see it, or drag a card onto it.
+import { PayrollCalendarPage } from "./PayrollCalendar";
 import { TaskInbox } from "./TaskInbox";
 import { Unblock } from "./Unblock";
 import { WorkOverview } from "./WorkOverview";
@@ -73,6 +74,7 @@ export function PlanPage() {
       </div>
     </>
   );
+  if (parts[1] === "payroll") return <PayrollCalendarPage clientKey={parts[2]} />;
   if (parts[1] === "overview") return <WorkOverview />;
   if (parts[1] === "reports") return <WorkReports />;
   if (parts[1] === "month") return <MonthView />;

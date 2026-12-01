@@ -7,7 +7,7 @@ import { Client, fmtDate, isOpen, todayIso } from "../lib/domain";
 import {
   CalRow, Calendars, PAYROLL_SERVICE, PRESET_LABEL, PayPreset, YearCal, applyPreset, buildYear, calKey, calProblems, changedRows, jobChanges, notWorking, payDateFor, readCalendars,
 } from "../lib/payrollCalendar";
-import { href } from "./bits";
+import { PlanTabs } from "./bits";
 import { readSetting, useData } from "./data";
 
 const startYearOf = (today: string) => { const y = Number(today.slice(0, 4)); return today >= `${y}-04-06` ? y : y - 1; };
@@ -43,28 +43,27 @@ function CalendarList() {
   const others = (data.clients as Client[]).filter((c) => !keys.includes(String(c.Key)) && String(c.Status) !== "Archived").sort((a, b) => String(a.Title).localeCompare(String(b.Title)));
   return (
     <div className="page pc-page">
-      <p style={{ margin: 0 }}><a className="linkbtn" href={href("payroll")}>← Payroll</a></p>
-      <div className="page-head"><div>
-        <h1>Payroll calendars</h1>
-        <p className="muted tip" style={{ margin: "4px 0 0" }}>The pay periods and pay dates for each client's tax year. The planner's payroll jobs follow them, so a job is due on the day the client is paid.</p>
-      </div></div>
+      <PlanTabs current="payroll" />
+      <div>
+        <p className="muted tip" style={{ margin: "4px 0 0" }}>The pay periods and pay dates for each client's tax year. The planner's payroll jobs follow them, so a job is due on the day the client is paid. It works the same whether the payroll is run here or in another system.</p>
+      </div>
       <section className="card pad stack" aria-label="Clients with payroll">
         <div className="table-wrap"><table className="grid">
           <thead><tr><th scope="col">Client</th><th scope="col">{yearLabel(+year)} calendar</th><th scope="col">Next pay date</th><th scope="col"><span className="sr-only">Open</span></th></tr></thead>
           <tbody>
             {rows.map(({ c, y, next, stale }) => (
               <tr key={String(c.Key)}>
-                <td><a className="cell-title" href={`#/payroll/calendar/${encodeURIComponent(String(c.Key))}`}>{c.Title}</a></td>
+                <td><a className="cell-title" href={`#/plan/payroll/${encodeURIComponent(String(c.Key))}`}>{c.Title}</a></td>
                 <td>{y ? <>{PRESET_LABEL[y.preset.kind]}{y.preset.kind === "date" ? ` (${y.preset.day})` : ""}{changedRows(+year, y).some(Boolean) && <span className="chip blue" style={{ marginLeft: 6 }}>Some dates changed</span>}{stale > 0 && <span className="chip amber" style={{ marginLeft: 6 }}>{stale} job{stale === 1 ? "" : "s"} to update</span>}</> : <span className="chip amber">Not set up</span>}</td>
                 <td className="mono">{next ? fmtDate(next, { weekday: true }) : <span className="muted">—</span>}</td>
-                <td><a className="btn small" href={`#/payroll/calendar/${encodeURIComponent(String(c.Key))}`}>{y ? "Open" : "Set up"}</a></td>
+                <td><a className="btn small" href={`#/plan/payroll/${encodeURIComponent(String(c.Key))}`}>{y ? "Open" : "Set up"}</a></td>
               </tr>
             ))}
             {rows.length === 0 && <tr><td colSpan={4} className="muted">No client has payroll yet. Choose one below to set up a calendar.</td></tr>}
           </tbody>
         </table></div>
         <label className="row-wrap" style={{ gap: 8, fontSize: 14 }}>Set up another client
-          <select className="input" style={{ width: "auto", maxWidth: 320 }} value={adding} onChange={(e) => { setAdding(e.target.value); if (e.target.value) window.location.hash = `#/payroll/calendar/${encodeURIComponent(e.target.value)}`; }}>
+          <select className="input" style={{ width: "auto", maxWidth: 320 }} value={adding} onChange={(e) => { setAdding(e.target.value); if (e.target.value) window.location.hash = `#/plan/payroll/${encodeURIComponent(e.target.value)}`; }}>
             <option value="">Choose a client…</option>
             {others.map((c) => <option key={String(c.Key)} value={String(c.Key)}>{c.Title}</option>)}
           </select>
@@ -115,14 +114,15 @@ function CalendarEditor({ clientKey }: { clientKey: string }) {
     }
   };
 
-  if (!client) return <div className="page"><div className="card empty">That client isn't here. <a href={href("payroll", "calendar")}>Back to payroll calendars</a></div></div>;
+  if (!client) return <div className="page"><div className="card empty">That client isn't here. <a href="#/plan/payroll">Back to payroll calendars</a></div></div>;
   return (
     <div className="page pc-page">
-      <p style={{ margin: 0 }}><a className="linkbtn" href={href("payroll", "calendar")}>← Payroll calendars</a></p>
-      <div className="page-head"><div>
-        <h1>{client.Title}: payroll calendar</h1>
+      <PlanTabs current="payroll" />
+      <p style={{ margin: 0 }}><a className="linkbtn" href="#/plan/payroll">← Payroll calendars</a></p>
+      <div>
+        <h2 className="sec-h" style={{ margin: 0, fontSize: 22 }}>{client.Title}: payroll calendar</h2>
         <p className="muted tip" style={{ margin: "4px 0 0" }}>Choose how they're usually paid and the year fills in. Then change any date that's different, such as December for Christmas.</p>
-      </div></div>
+      </div>
 
       <section className="card pad stack pc-setup" aria-label="How they are paid">
         <div className="row-wrap" style={{ gap: 12, alignItems: "flex-end" }}>

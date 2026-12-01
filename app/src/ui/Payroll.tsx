@@ -9,7 +9,6 @@ import { readSetup, setupRow } from "../lib/papers";
 import { readReturn } from "../lib/tax";
 import { yearEnd, yearLabel } from "../lib/taxRates";
 import { chosenSalaries } from "../lib/taxPlanning";
-import { PayrollCalendarPage } from "./PayrollCalendar";
 import { FREQ_LABEL, Freq, LETTERS, PAYROLL_YEARS, PERIODS, taxYearOf } from "../lib/payroll/engine";
 import * as rec from "../lib/payroll/records";
 import { schemeProblems } from "../lib/payroll/rti";
@@ -48,7 +47,8 @@ function usePayroll() {
 
 export function PayrollPage() {
   const { parts } = useRoute();
-  if (parts[1] === "calendar") return <PayrollCalendarPage clientKey={parts[2]} />;
+  // the payroll calendars now live in Plan (they apply whether payroll is run here or elsewhere); old addresses still arrive there
+  if (parts[1] === "calendar") { window.location.hash = `#/plan/payroll${parts[2] ? `/${encodeURIComponent(parts[2])}` : ""}`; return null; }
   return parts[1] ? <SchemePage schemeKey={parts[1]} tab={parts[2] || "year"} /> : <PayrollList />;
 }
 
@@ -89,7 +89,7 @@ function PayrollList() {
   };
   return (
     <div className="page">
-      <div className="page-head"><div><h1>Payroll</h1><p className="muted tip" style={{ margin: "4px 0 0" }}>PAYE schemes the practice runs as agent. Each FPS goes to HMRC on payday; months with no pay get a nil EPS. The client pays HMRC.</p></div><a className="btn" href="#/payroll/calendar">Payroll calendars</a></div>
+      <div className="page-head"><div><h1>Payroll</h1><p className="muted tip" style={{ margin: "4px 0 0" }}>PAYE schemes the practice runs as agent. Each FPS goes to HMRC on payday; months with no pay get a nil EPS. The client pays HMRC.</p></div><a className="btn" href="#/plan/payroll">Payroll calendars</a></div>
       <section className="card pad" aria-label="HMRC filing">
         {err ? <p className="warn" style={{ margin: 0 }}>{err}</p> : !info ? <p className="muted" style={{ margin: 0 }}>Checking HMRC filing…</p>
           : info.configured ? <p style={{ margin: 0 }}><span className={`chip ${info.live ? "green" : "amber"}`}>{info.live ? "Live" : "HMRC test service"}</span> Filing as agent is set up{info.live ? "" : ": submissions go to HMRC's test service until RTI_LIVE is switched on"}.</p>

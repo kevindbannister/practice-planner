@@ -573,6 +573,9 @@ function WorkTab({ client: c, jobs }: { client: Client; jobs: Job[] }) {
     <span className="row-wrap" style={{ gap: 8 }}>
       <button type="button" className="btn small" onClick={() => open({ kind: "task", clientKey: c.Key })}>+ Task</button>
       <button type="button" className="btn small" onClick={() => open({ kind: "newJob", clientKey: c.Key })}>+ Job</button>
+      {(jobs.some((j) => j.ServiceKey === "PAYROLL") || data.clientServices.some((s) => s.ClientKey === c.Key && s.ServiceKey === "PAYROLL" && s.Off !== true && s.Off !== "true")) && (
+        <a className="btn small" href={`#/plan/payroll/${encodeURIComponent(String(c.Key))}`} title="Pay periods and pay dates for the tax year">Payroll calendar</a>
+      )}
     </span>
   );
   const section = (title: string, list: Job[], first: boolean) => (

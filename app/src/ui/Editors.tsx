@@ -644,7 +644,7 @@ function JobPanel({ jobKey, onClose }: { jobKey: string; onClose: () => void }) 
   const foot = (
     <>
       <PapersLink job={job} onNavigate={onClose} />
-      {job.ServiceKey === PAYROLL_SERVICE && <a className="jc-foot-link" href={`#/payroll/calendar/${encodeURIComponent(String(job.ClientKey || ""))}`} onClick={onClose}><Icon name="calc" size={14} /> Payroll calendar</a>}
+      {job.ServiceKey === PAYROLL_SERVICE && <a className="jc-foot-link" href={`#/plan/payroll/${encodeURIComponent(String(job.ClientKey || ""))}`} onClick={onClose}><Icon name="calc" size={14} /> Payroll calendar</a>}
       <a className="jc-foot-link" href={emailHref} onClick={onClose}><Icon name="mail" size={14} /> Email client</a>
       {open && !completing && (
         <button type="button" className="jc-foot-main" onClick={stageDone}>
