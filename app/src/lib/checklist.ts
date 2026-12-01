@@ -46,6 +46,15 @@ export const hasStaff = (cfg: Config) => cfg.staff.length > 0;
 export type Action = "complete" | "reassign" | "review" | "approve" | "reopen" | "override" | "template";
 const SENIOR: Role[] = ["reviewer", "manager", "partner"];
 /** Whether this person may do this. Used by every write in the checklist screens. */
+/** The usual reasons for completing a job with checklist items still open (the wording is kept on the record). */
+export const COMPLETE_ANYWAY_REASONS = [
+  "Not applicable to this job",
+  "Done on paper or in another system",
+  "Not needed for this client",
+  "Checked and signed off elsewhere",
+  "Completed by someone else",
+];
+
 /** Why a job has no checklist (kept on the job as ChecklistStatus). The first two mean nothing is missing. */
 export const NO_CHECKLIST_REASONS: [string, string][] = [["na", "Not applicable"], ["elsewhere", "Done elsewhere (on paper or another system)"], ["later", "Add one later"]];
 /** A job with no checklist that still needs one: not marked "Not applicable" or "Done elsewhere". */

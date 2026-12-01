@@ -23,7 +23,7 @@ import { CATEGORIES, PROJECT_STATUSES, categoryOf, nextAction, progressOf, proje
 import { TimePicker } from "./TimePicker";
 import { parseDuration, timePatch } from "../lib/timeSpent";
 import { DeadlineChip, ElementsLink, Icon, PapersLink, href } from "./bits";
-import { can as canDo, openNoteCount, progress as checklistProgress } from "../lib/checklist";
+import { COMPLETE_ANYWAY_REASONS, can as canDo, openNoteCount, progress as checklistProgress } from "../lib/checklist";
 import { useChecklists } from "./checklistKit";
 import { JobChecklistLine, JobChecklistPage, useJobBlockers } from "./JobChecklist";
 import { useData, useIndex } from "./data";
@@ -103,6 +103,27 @@ export function SelectField({ label, value, onChange, children }: { label: strin
     <div className="field">
       <label htmlFor={id}>{label}</label>
       <select id={id} className="input" value={value} onChange={(e) => onChange(e.target.value)}>{children}</select>
+    </div>
+  );
+}
+
+/** "To complete anyway, say why": pick the usual reason, or choose Other and type one. The wording is kept on the record. */
+function WhyField({ value, onChange }: { value: string; onChange: (reason: string) => void }) {
+  const known = COMPLETE_ANYWAY_REASONS.find((r) => r === value);
+  const [choice, setChoice] = useState(value ? (known ? known : "Other") : "");
+  const [other, setOther] = useState(value && !known ? value : "");
+  const pick = (c: string) => { setChoice(c); onChange(c === "Other" ? other : c); };
+  return (
+    <div className="stack" style={{ marginTop: 8, gap: 6 }}>
+      <label className="doc-field">
+        <span>To complete anyway, say why (kept on the record)</span>
+        <select className="input" value={choice} onChange={(e) => pick(e.target.value)}>
+          <option value="">Choose a reason…</option>
+          {COMPLETE_ANYWAY_REASONS.map((r) => <option key={r} value={r}>{r}</option>)}
+          <option value="Other">Other (type a reason)</option>
+        </select>
+      </label>
+      {choice === "Other" && <input className="input" aria-label="Reason" placeholder="Type the reason" value={other} onChange={(e) => { setOther(e.target.value); onChange(e.target.value); }} />}
     </div>
   );
 }
@@ -530,7 +551,7 @@ function JobPanel({ jobKey, onClose }: { jobKey: string; onClose: () => void }) 
                   <ul style={{ margin: "4px 0" }}>{gate.blockers.map((b) => <li key={b}>{b}</li>)}</ul>
                   <a href={href("checklists", "job", job.Key)} onClick={onClose}>Open the checklist</a>
                   {canDo(checks.config, checks.me, "override")
-                    ? <label className="doc-field" style={{ marginTop: 8 }}><span>To complete anyway, say why (kept on the record)</span><input className="input" value={why} onChange={(e) => setWhy(e.target.value)} /></label>
+                    ? <WhyField value={why} onChange={setWhy} />
                     : <p style={{ margin: "6px 0 0" }}>Only a manager or partner can complete the job with items still open.</p>}
                 </div>
               )}
@@ -670,7 +691,7 @@ function JobPanel({ jobKey, onClose }: { jobKey: string; onClose: () => void }) 
               <ul style={{ margin: "4px 0" }}>{gate.blockers.map((b) => <li key={b}>{b}</li>)}</ul>
               <a href={href("checklists", "job", job.Key)} onClick={onClose}>Open the checklist</a>
               {canDo(checks.config, checks.me, "override")
-                ? <label className="doc-field" style={{ marginTop: 8 }}><span>To complete anyway, say why (kept on the record)</span><input className="input" value={why} onChange={(e) => setWhy(e.target.value)} /></label>
+                ? <WhyField value={why} onChange={setWhy} />
                 : <p style={{ margin: "6px 0 0" }}>Only a manager or partner can complete the job with items still open.</p>}
             </div>
           )}
@@ -865,7 +886,7 @@ function JobPanel({ jobKey, onClose }: { jobKey: string; onClose: () => void }) 
           <ul style={{ margin: "4px 0" }}>{gate.blockers.map((b) => <li key={b}>{b}</li>)}</ul>
           <button type="button" className="linkbtn" onClick={() => { setCompleting(false); setPanel("checklist"); }}>Open the checklist</button>
           {canDo(checks.config, checks.me, "override")
-            ? <label className="doc-field" style={{ marginTop: 8 }}><span>To complete anyway, say why (kept on the record)</span><input className="input" value={why} onChange={(e) => setWhy(e.target.value)} /></label>
+            ? <WhyField value={why} onChange={setWhy} />
             : <p style={{ margin: "6px 0 0" }}>Only a manager or partner can complete the job with items still open.</p>}
         </div>
       )}
