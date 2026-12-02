@@ -63,6 +63,9 @@ export function ClientPage({ clientKey, tab }: { clientKey: string; tab: "overvi
   const openTaskCount = allData.tasks.filter((x) => x.ClientKey === clientKey && x.Status !== "Done" && x.Status !== "Complete" && x.Status !== "Cancelled").length;
   const owingCount = allData.taxPayments.filter((p) => p.ClientKey === clientKey && !p.PaidOn && Number(p.Amount) > 0).length;
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // on a phone the tags beside the name, and the buttons beside them, show one and open to show the rest. "Needs attention" can be hidden, and comes back when the page is reloaded or another client is opened.
+  const [chipsOpen, setChipsOpen] = useState(false), [actionsOpen, setActionsOpen] = useState(false), [alertsHidden, setAlertsHidden] = useState(false);
+  useEffect(() => { setChipsOpen(false); setActionsOpen(false); setAlertsHidden(false); }, [clientKey]);
   const [arrangeTick, setArrangeTick] = useState(0);
   const c = idx.clientByKey.get(clientKey);
   if (!c) {
@@ -93,7 +96,7 @@ export function ClientPage({ clientKey, tab }: { clientKey: string; tab: "overvi
         <div className="client-head-id">
           <h1>{c.Title}</h1>
           <ClientLogoMark client={c} />
-          <div className="row-wrap client-head-chips" style={{ gap: 6 }}>
+          <div className={`row-wrap client-head-chips fold${chipsOpen ? " open" : ""}`} style={{ gap: 6 }} onClick={(e) => { if (!(e.target as HTMLElement).closest("button, a")) setChipsOpen((v) => !v); }}>
             <span className="chip green">{c.Status === "active" || !c.Status ? "Active" : String(c.Status)}</span>
             <span className="chip">{KIND_LABEL[c.Kind || ""] || c.Kind}</span>
             {importanceOf(c) !== "normal" && <span className={`chip ${importanceOf(c) === "key" ? "amber" : ""}`}>{importanceLabel(c)}</span>}
@@ -103,9 +106,10 @@ export function ClientPage({ clientKey, tab }: { clientKey: string; tab: "overvi
             {(idx.groupsByMember.get(c.Key) || []).map((g) => (
               <span key={g.Key} className="chip blue">{g.Title}</span>
             ))}
+            <button type="button" className="chip fold-more" aria-expanded={chipsOpen} onClick={() => setChipsOpen((v) => !v)}>{chipsOpen ? "Less" : "More"}</button>
           </div>
         </div>
-        <div className="row-wrap client-head-actions">
+        <div className={`row-wrap client-head-actions fold${actionsOpen ? " open" : ""}`}>
           <a className="btn" href={href("advisory", c.Key)} title="Open this client's Freedom Plan to go through with them"><Icon name="flag" size={16} /> Advisory</a>
           {!(c.Kind === "Ltd" || c.Kind === "LLP" || c.CompanyNumber) && <a className="btn" href={href("tax", c.Key)} title="Self Assessment return and tax computation"><Icon name="calc" size={16} /> Tax return</a>}
           {(c.Kind === "Ltd" || (!!c.CompanyNumber && c.Kind !== "LLP")) && <a className="btn" href={href("taxplan", c.Key)} title="Salary and dividend planning for the directors and shareholders"><Icon name="calc" size={16} /> Tax planning</a>}
@@ -113,6 +117,7 @@ export function ClientPage({ clientKey, tab }: { clientKey: string; tab: "overvi
           {ch && <a className="btn" href={ch} target="_blank" rel="noreferrer"><Icon name="building" size={16} /> Companies House</a>}
           {elementsUrl(c) && <a className="btn" href={elementsUrl(c)} target="_blank" rel="noreferrer noopener" title="Open this client in Iris Elements"><Icon name="book" size={16} /> Iris Elements<span aria-hidden="true"> ↗</span><span className="sr-only"> (opens in a new tab)</span></a>}
           {c.Email && <a className="btn" href={`mailto:${c.Email}`}><Icon name="mail" size={16} /> Email</a>}
+          <button type="button" className="btn fold-more" aria-expanded={actionsOpen} onClick={() => setActionsOpen((v) => !v)}>{actionsOpen ? "Fewer" : "More"}</button>
         </div>
       </div>
 
@@ -120,7 +125,10 @@ export function ClientPage({ clientKey, tab }: { clientKey: string; tab: "overvi
         <section className="alerts" aria-label="Ceased client"><div className="alert amber"><strong>Ceased{c.CeasedOn ? ` on ${fmtDate(String(c.CeasedOn))}` : ""}{c.CeasedReason ? `: ${String(c.CeasedReason)}` : ""}</strong><a href={href("clients", c.Key, "disengage")}>Ceasing to act</a> <a href={href("compliance", "retention")}>Retention</a></div></section>
       )}
 
-      {(urgent.length > 0 || (tab === "overview" && (amlAlert || loe.warn || gaps.length > 0))) && (
+      {(urgent.length > 0 || (tab === "overview" && (amlAlert || loe.warn || gaps.length > 0))) && alertsHidden && (
+        <div className="alerts-hidden"><button type="button" className="linkbtn" onClick={() => setAlertsHidden(false)}>Show needs attention</button></div>
+      )}
+      {(urgent.length > 0 || (tab === "overview" && (amlAlert || loe.warn || gaps.length > 0))) && !alertsHidden && (
         <section className="alerts" aria-label="Needs attention">
           {urgent.slice(0, 3).map((j) => {
             const st = jobState(j, today);
@@ -149,6 +157,7 @@ export function ClientPage({ clientKey, tab }: { clientKey: string; tab: "overvi
               </ul>
             </div>
           )}
+          <div className="alerts-hide"><button type="button" className="linkbtn" onClick={() => setAlertsHidden(true)} title="Hidden until you reload the page">Hide</button></div>
         </section>
       )}
 

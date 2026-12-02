@@ -60,11 +60,11 @@ export function ClientTasks({ client }: { client: Row }) {
   ) : <TaskLine key={t.key} t={nested ? t : { ...t, parentKey: by === "none" ? "" : t.parentKey }} onToggle={() => void k.toggle(t)} onPriority={(p) => void k.one(t.key, { priority: p }, "Priority set")} onDue={(d) => void k.one(t.key, { due: d || null }, "Due date set")} subline={jobLine(t)} childCount={childProgress(k.rows, t.key)} />;
   return (
     <div className="stack cu" style={{ gap: 12 }}>
-      <QuickAdd context={{ clientKey: ck }} placeholder={`Add a task for ${String(client.Title)} and press Enter`} />
       <div className="row-wrap tv-switch" role="group" aria-label="View as">
         {VIEWS.map(([v, label]) => <button key={v} type="button" className="btn small" aria-pressed={view === v} onClick={() => setView(v)}>{label}</button>)}
         <label className="row-wrap" style={{ gap: 6, marginLeft: "auto", alignItems: "center", paddingRight: 8 }} title="Jobs for this client that can be worked on now and aren't finished"><input type="checkbox" checked={showJobs} onChange={(e) => setShowJobs(e.target.checked)} style={{ width: 18, height: 18 }} /><span>Show jobs ready to do</span></label>
       </div>
+      <QuickAdd context={{ clientKey: ck }} placeholder={`Add a task for ${String(client.Title)} and press Enter`} />
       <div className="row-wrap" style={{ gap: 6 }} role="group" aria-label="Show">
         {FILTERS.map(([f, label]) => <button key={f} type="button" className="btn small" aria-pressed={filter === f} onClick={() => setFilter(f)}>{label} <span className="chip">{counts[f]}</span></button>)}
         {grouped && <label className="row-wrap" style={{ gap: 6, marginLeft: "auto" }}><span className="muted">{view === "mindmap" ? "Branches" : "Group by"}</span><select className="input" value={groupValue} onChange={(e) => setGroup(e.target.value as GroupBy)}>{GROUPS.map(([g, l]) => <option key={g} value={g}>{l}</option>)}</select></label>}

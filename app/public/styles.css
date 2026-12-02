@@ -5700,3 +5700,27 @@ html[data-sheet] .page .cu table.tv-table thead th, html .page .cu table.tv-tabl
   html .topbar .areas.mode-areas .mode-adv.on { color: #fff; }
   html .topbar .areas.mode-areas .mode-toggle.idle .mode-opt.was { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--navy) 28%, transparent); }
 }
+
+/* V35.71: client page header on a phone: the tags beside the name, and the buttons beside them, show one and open to show the rest; "Needs attention" can be hidden */
+.fold-more { display: none; }
+.alerts-hide { grid-column: 1 / -1; text-align: right; margin-top: -4px; }
+.alerts-hide .linkbtn, .alerts-hidden .linkbtn { font-size: 13px; color: var(--muted); }
+.alerts-hidden { margin: 0 0 4px; }
+@media (max-width: 720px) {
+  .client-page .fold:not(.open) > :not(:first-child):not(.fold-more) { display: none; }
+  .client-page .fold-more { display: inline-flex; cursor: pointer; background: color-mix(in srgb, var(--navy) 8%, transparent); border-color: transparent; color: var(--ink-2); font-weight: 600; }
+  .client-page .client-head-chips.fold { cursor: pointer; }
+  .client-page .client-head-actions.fold { margin-left: 0; width: 100%; gap: 6px; }
+  .client-page .client-head-actions .btn { min-height: 36px; padding: 0 10px; font-size: 13px; }
+}
+.alerts-hide { justify-self: end; }
+@media (max-width: 720px) {
+  /* a slimmer strip above the client name: the "Clients" label is dropped (the bottom bar already shows where you are) */
+  .client-page .page-tabs { min-height: 40px; margin-bottom: 6px; }
+  .client-page .page-tabs-name { display: none; }
+  .client-page .page-tabs-nav { gap: 18px; }
+  .client-page .page-tabs-nav a { font-size: 14px; }
+  .client-page .client-head { margin-top: 0; margin-bottom: 8px; gap: 8px; }
+  .client-page .client-head h1 { font-size: 20px; }
+}
+.alerts .alerts-hide { display: flex; justify-content: flex-end; width: 100%; }
