@@ -253,12 +253,13 @@ export function GroupedTabs({ groups, current, label, heading, plain }: { groups
       {active.items.length > 1 && !many && (compact
         ? <MoreMenu className="page-tabs-view" label={item.label} items={active.items.map((i) => ({ label: i.label, href: i.to, current: current === i.key }))} />
         : <div className="page-tabs-subs"><span className="page-tabs-seg-label">{active.label}<Icon name="right" size={13} /></span><nav className="page-tabs-seg" aria-label={`${label}: ${active.label}`}>{subs}</nav></div>)}
+      {many && <nav className="page-tabs-seg page-tabs-seg-end" aria-label={`${label}: ${active.label}`}>{subs}</nav>}
     </div>
   );
   return (
     <>
       {bandEl ? createPortal(row, bandEl) : row}
-      {many && <nav className="page-tabs-more" aria-label={`${label}: ${active.label}`}>{subs}</nav>}
+      {many && <nav className="page-tabs-more page-tabs-under" aria-label={`${label}: ${active.label}`}>{subs}</nav>}
       {head}
     </>
   );

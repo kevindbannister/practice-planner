@@ -5729,3 +5729,8 @@ html[data-sheet] .page .cu table.tv-table thead th, html .page .cu table.tv-tabl
 .cu .cu-extra .input { width: auto; flex: 0 1 170px; min-height: 34px; padding-top: 0; padding-bottom: 0; font-size: 13px; }
 .cu .cu-extra input[type="search"] { flex: 1 1 220px; }
 @media (max-width: 720px) { .cu .cu-extra .input { flex: 1 1 140px; } .cu .cu-extra input[type="search"] { flex-basis: 100%; } }
+
+/* V35.73: a section with many views (Plan > List) keeps them as grey pills at the right end of the second row; on a phone they stay under it */
+.page-tabs-seg-end { margin-left: auto; }
+.page-tabs-under { display: none; }
+@media (max-width: 720px) { .page-tabs-seg-end { display: none; } .page-tabs-under { display: flex; } }
