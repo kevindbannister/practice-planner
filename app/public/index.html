@@ -6,10 +6,12 @@
   <script>
     // Phones wider than the mobile layout (big phones, foldables, held sideways) get the mobile layout: lay the page out at 720px. A browser on "Request desktop site" isn't announced as a phone, so it is left alone. Same rule as src/lib/phoneLayout.ts.
     (function () {
-      var ua = navigator.userAgent;
-      if (!(/iPhone|iPod|Windows Phone|Android[^)]*Mobile|Mobile[^)]*Firefox|\bMobile\b.*Safari/i.test(ua)) || /iPad|Tablet/i.test(ua)) return;
+      var ua = navigator.userAgent, mode = null;
+      try { mode = localStorage.getItem("pp.viewmode"); } catch (e) {}
+      if (mode !== "mobile" && mode !== "desktop") mode = null;
+      if (!mode && !(/iPhone|iPod|Windows Phone|Android[^)]*Mobile|Mobile[^)]*Firefox|\bMobile\b.*Safari/i.test(ua)) || /iPad|Tablet/i.test(ua)) return;
       var m = document.querySelector('meta[name="viewport"]');
-      function set() { var l = matchMedia("(orientation: landscape)").matches, a = screen.width, b = screen.height, w = l ? Math.max(a, b) : Math.min(a, b); m.setAttribute("content", (w > 720 ? "width=720" : "width=device-width, initial-scale=1") + ", viewport-fit=cover"); }
+      function set() { var l = matchMedia("(orientation: landscape)").matches, a = screen.width, b = screen.height, w = l ? Math.max(a, b) : Math.min(a, b); m.setAttribute("content", (mode === "desktop" ? "width=1100" : w > 720 ? "width=720" : "width=device-width, initial-scale=1") + ", viewport-fit=cover"); }
       set();
       try { matchMedia("(orientation: landscape)").addEventListener("change", set); } catch (e) {}
     })();

@@ -2,6 +2,7 @@
 declare const __DEMO__: boolean;
 import { QuickAddProvider, useQuickAdd } from "./QuickAdd";
 import { VERSION } from "../version";
+import { MOBILE_MAX, isPhoneUA, readMode, saveMode } from "../lib/phoneLayout";
 import { AreaMenu, AreaPicker, ModeMenu, ModeSwitch, TwoLineAreas, TwoLineModules, modeModules, useMenuKind, useMode } from "./AreaMenu";
 import { NavPrefsSync, notePage, useNavState } from "./navPrefs";
 import { AdvisoryOverview } from "./AdvisoryOverview";
@@ -395,6 +396,7 @@ function ProfileMenu({ user, demo, waiting = 0 }: { user?: string; demo: boolean
     return () => { document.removeEventListener("mousedown", onDoc); window.removeEventListener("keydown", onKey); };
   }, [shown]);
   const at = save.at ? save.at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "";
+  const touchy = isPhoneUA(navigator.userAgent) || readMode() !== null || (typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches); // a screen you touch: the page layout follows the viewport there
   return (
     <div className="profile-wrap" ref={ref}>
       <button type="button" className="profile-btn" aria-label="Your profile" aria-haspopup="menu" aria-expanded={shown} title={user || "Profile"} onClick={() => setShown((v) => !v)}>
@@ -415,6 +417,11 @@ function ProfileMenu({ user, demo, waiting = 0 }: { user?: string; demo: boolean
           <button type="button" role="menuitem" onClick={() => { set(dark ? "light" : "dark"); keep({ theme: dark ? "light" : "dark" }); setShown(false); }}>
             <Icon name={dark ? "sun" : "moon"} size={16} /> {dark ? "Light mode" : "Dark mode"}
           </button>
+          {touchy && (
+            <button type="button" role="menuitem" onClick={() => { saveMode(window.innerWidth <= MOBILE_MAX ? "desktop" : "mobile"); window.location.reload(); }}>
+              <Icon name="layout" size={16} /> {window.innerWidth <= MOBILE_MAX ? "Switch to desktop view" : "Switch to mobile view"}
+            </button>
+          )}
           <a role="menuitem" href="#/settings" onClick={() => setShown(false)}><Icon name="settings" size={16} /> Settings{waiting > 0 && <span className="nav-count" aria-label={`${waiting} waiting in the portal`}>{waiting}</span>}</a>
           <a role="menuitem" href="#/settings/appearance" onClick={() => setShown(false)}><Icon name="layout" size={16} /> Appearance and menu…</a>
           <a role="menuitem" href="#/devhub" onClick={() => setShown(false)}><Icon name="cog" size={16} /> Development Hub</a>

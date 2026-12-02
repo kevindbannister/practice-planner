@@ -19,3 +19,14 @@ test("a phone wider than the mobile breakpoint is laid out at the breakpoint wid
   assert.match(viewportContent(true, 430), /^width=device-width,/);
   assert.match(viewportContent(false, 1200), /^width=device-width,/);
 });
+
+test("the person's own choice wins over the device", async () => {
+  const { readMode } = await import("../src/lib/phoneLayout");
+  assert.match(viewportContent(true, 430, "desktop"), /^width=1100,/);
+  assert.match(viewportContent(false, 1000, "mobile"), /^width=720,/);
+  assert.match(viewportContent(false, 400, "mobile"), /^width=device-width,/);
+  assert.match(viewportContent(false, 1200, null), /^width=device-width,/);
+  assert.equal(readMode({ getItem: () => "mobile" }), "mobile");
+  assert.equal(readMode({ getItem: () => "x" }), null);
+  assert.equal(readMode({ getItem: () => { throw new Error("blocked"); } }), null);
+});
