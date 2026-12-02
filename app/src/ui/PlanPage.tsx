@@ -523,9 +523,9 @@ function WeekView() {
                 <span className={weekHours > weekCapacity ? "over" : ""} style={{ width: `${weekCapacity ? Math.min(100, (weekHours / weekCapacity) * 100) : 0}%` }} />
               </span>
             </div>
-            <div className={`ws-stat${overDays ? " red" : ""}`}><span className="ws-num">{overDays}</span><span className="ws-label">day{overDays === 1 ? "" : "s"} over capacity</span></div>
-            <div className={`ws-stat${tightPlanned ? " amber" : ""}`}><span className="ws-num">{tightPlanned}</span><span className="ws-label">tight or late</span></div>
-            <div className={`ws-stat${dueSoonUnplanned ? " amber" : ""}`}><span className="ws-num">{dueSoonUnplanned}</span><span className="ws-label">due in 30 days, unplanned</span></div>
+            <div data-short="over" title="Days over capacity" className={`ws-stat${overDays ? " red" : ""}`}><span className="ws-num">{overDays}</span><span className="ws-label">day{overDays === 1 ? "" : "s"} over capacity</span></div>
+            <div data-short="tight" title="Tight or late" className={`ws-stat${tightPlanned ? " amber" : ""}`}><span className="ws-num">{tightPlanned}</span><span className="ws-label">tight or late</span></div>
+            <div data-short="unplanned" title="Due in 30 days, unplanned" className={`ws-stat${dueSoonUnplanned ? " amber" : ""}`}><span className="ws-num">{dueSoonUnplanned}</span><span className="ws-label">due in 30 days, unplanned</span></div>
           </div>
         </div>
         <div className="plan-toolbar">
@@ -575,7 +575,7 @@ function WeekView() {
                 )}
               </button>
             ) : (
-              <a className="btn" href="#/settings/calendar" title="Connect Outlook to see your meetings in the planner"><Icon name="refresh" />Connect calendar</a>
+              <a className="btn" href="#/settings/calendar" title="Connect Outlook to see your meetings in the planner"><Icon name="refresh" /><span className="tb-text">Connect calendar</span></a>
             )}
             {canSuggest && (
               <button type="button" className="btn" onClick={() => runSuggest()} aria-describedby="suggest-help">

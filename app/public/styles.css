@@ -5771,3 +5771,45 @@ html.hnd-lock, html.hnd-lock body { overflow: hidden; overscroll-behavior: none;
 .hnd-filters input[type="search"] { flex: 1 1 200px; }
 .hnd .input { width: auto; }
 .hnd .hnd-title { width: auto; }
+
+/* V35.76: the top of the Plan calendar on a phone, squeezed into far less height */
+@media (max-width: 720px) {
+  .plan > .grouped-tabs { display: none; }
+  .plan { gap: 4px; }            /* the "Week" title repeats the menu above it */
+  .plan-head { padding: 8px 12px 0; gap: 6px; }
+  .plan-head-top { gap: 0; }
+  .week-summary { border-radius: 12px; display: flex; flex-wrap: nowrap; align-items: center; gap: 0; padding: 0; }
+  .week-summary > div { min-height: 0; padding: 4px 10px; border: 0 !important; }
+  .week-summary > .ws-load { flex: 1 1 auto; min-width: 0; grid-column: auto; gap: 6px; }
+  .ws-load .ws-label { display: none; }
+  .ws-load .ws-value { font-size: 14px; }
+  .ws-load .ws-of { font-size: 11.5px; }
+  .ws-load .ws-bar { display: none; }
+  .week-summary > .ws-stat { flex: none; flex-direction: row; align-items: baseline; gap: 3px; border-radius: 0; padding: 4px 8px; background: transparent; }
+  .week-summary > .ws-stat .ws-label { display: none; }            /* a number each; the colour says which needs a look */
+  .week-summary > .ws-stat .ws-num { font-size: 14px; }
+  .week-summary > .ws-stat::after { content: attr(data-short); font-size: 11px; color: var(--muted); }
+  .ws-stat.red, .ws-stat.amber { border-radius: 8px !important; margin: 3px; }
+  .plan-toolbar { gap: 6px 8px; }
+  .plan-toolbar .week-nav { gap: 6px; }
+  .plan-toolbar .week-label { font-size: 14px; }
+  .plan-toolbar .show-done { font-size: 13px !important; }
+  .plan-toolbar .iconbtn { width: 34px; height: 34px; min-height: 34px; }
+  .plan-toolbar .seg button { padding: 5px 10px; min-height: 32px; font-size: 13px; }
+  .toolbar-actions { gap: 6px; }
+  .toolbar-actions .btn, .toolbar-actions .iconbtn { min-height: 32px; padding: 4px 9px; }
+}
+@media (max-width: 720px) {
+  .plan-toolbar .week-nav { order: 1; }
+  .plan-toolbar .show-done { order: 2; }
+  .plan-toolbar .seg[aria-label="Show"] { order: 3; }
+  .plan-toolbar .seg[aria-label="View"] { order: 4; }
+  .plan-toolbar .toolbar-actions { order: 5; margin-left: auto; width: auto; flex: none; }
+  .plan-toolbar .seg[aria-label="Show"] button { padding: 5px 8px; }
+}
+@media (max-width: 720px) {
+  .plan-toolbar { gap: 6px; }
+  .plan-toolbar .seg[aria-label="Show"] button { padding: 5px 6px; font-size: 12.5px; }
+  .plan-toolbar .seg[aria-label="View"] button { padding: 5px 8px; }
+  .toolbar-actions .btn, .toolbar-actions .iconbtn { padding: 4px 8px; min-width: 32px; }
+}
