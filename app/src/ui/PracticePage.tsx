@@ -4,7 +4,8 @@ import { ReactNode, useMemo, useState } from "react";
 import { clientHoursOn } from "../lib/dayTypes";
 import { fmtDate, fmtHours, todayIso } from "../lib/domain";
 import { PRACTICE_RATE_KEY, monthLabel, practiceView, readTargetRate } from "../lib/practice";
-import { SectionTitle, href } from "./bits";
+import { GroupedTabs, href, useRoute } from "./bits";
+import { NotesPage, PRACTICE_TABS } from "./NotesPage";
 import { readSetting, useData } from "./data";
 import { useSales } from "./salesKit";
 
@@ -26,6 +27,11 @@ function Card({ title, to, link, children }: { title: string; to?: string; link?
 const Bar = ({ pct, over, label }: { pct: number; over?: boolean; label: string }) => <div className="meter" role="img" aria-label={label}><span className={over ? "over" : ""} style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} /></div>;
 
 export function PracticePage() {
+  const { parts } = useRoute();
+  return parts[1] === "notes" ? <NotesPage id={parts[2]} /> : <PracticeOverview />;
+}
+
+function PracticeOverview() {
   const { data, settings, saveSetting } = useData();
   const s = useSales();
   const today = todayIso();
@@ -45,7 +51,7 @@ export function PracticePage() {
 
   return (
     <div className="page">
-      <SectionTitle label="Practice view" to="#/practice" />
+      <GroupedTabs groups={PRACTICE_TABS} current="overview" label="Practice view" />
       <p className="muted tip" style={{ margin: "0 0 12px" }}>How the whole firm is doing today. Read only: every figure opens the screen with the detail.</p>
 
       <div className="tl-summary" role="list" aria-label="The practice in numbers">
