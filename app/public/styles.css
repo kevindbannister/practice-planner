@@ -5607,3 +5607,12 @@ tr.dl-notready { background: repeating-linear-gradient(135deg, transparent 0 10p
 .tv-node.done rect { fill: var(--green-soft); stroke: none; } .tv-node.done text { fill: var(--green); text-decoration: line-through; }
 :root[data-theme="dark"] .tv-node rect { fill: color-mix(in srgb, #8fb4ff 16%, #0d1a2b); } :root[data-theme="dark"] .tv-node.root rect { fill: #2E4C70; }
 @media (max-width: 720px) { .tv-board { grid-template-columns: repeat(5, 240px); } .tv-day { min-height: 70px; } .tv-chip { font-size: 11px; padding: 2px 4px; } }
+
+/* V35.67: jobs shown alongside a client's tasks (read-only, marked with a Job tag) */
+.tv-jobtag { background: #1B3049; color: #fff; font-weight: 700; border-color: transparent; }
+.tv-card.job { border-left-color: #1B3049; background: color-mix(in srgb, #1B3049 5%, var(--surface)); cursor: default; }
+.tv-chip.job { background: #1B3049; color: #fff; } .tv-chip.job.late { background: var(--red-solid); }
+.tv-bar.job { background: #1B3049; } .tv-bar.job.late { background: var(--red-solid); }
+.tv-table tr.job td { background: color-mix(in srgb, #1B3049 4%, transparent); }
+.tv-node.job rect { fill: #1B3049; stroke: none; } .tv-node.job text { fill: #fff; font-weight: 700; } .tv-node.job.late rect { fill: var(--red-solid); }
+.tv-jobrow { background: color-mix(in srgb, #1B3049 4%, transparent); }
