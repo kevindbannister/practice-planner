@@ -5856,3 +5856,10 @@ html.hnd-lock, html.hnd-lock body { overflow: hidden; overscroll-behavior: none;
   .ustrip-item .pcard-client, .ustrip-item .pcard-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ustrip-more { flex: 0 0 auto; align-self: center; padding: 0 12px; font-size: 12px; white-space: nowrap; }
 }
+@media (max-width: 720px) {
+  .plan-body .ustrip { align-self: stretch; width: auto; min-width: 0; max-width: none; overflow: hidden; box-sizing: border-box; }
+  .plan-body .ustrip-row { min-width: 0; max-width: 100%; }
+  .ustrip-item { min-width: 0; max-width: 158px; width: 158px; overflow: hidden; }
+}
+@media (max-width: 720px) { .plan-body { flex-wrap: nowrap; } .plan-body > * { min-width: 0; max-width: 100%; } .plan-body > .ustrip { max-width: none; } }
+@media (max-width: 720px) { .plan-body > .ustrip { width: calc(100% + 32px); align-self: flex-start; } }
