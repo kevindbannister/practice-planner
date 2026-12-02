@@ -5616,3 +5616,75 @@ tr.dl-notready { background: repeating-linear-gradient(135deg, transparent 0 10p
 .tv-table tr.job td { background: color-mix(in srgb, #1B3049 4%, transparent); }
 .tv-node.job rect { fill: #1B3049; stroke: none; } .tv-node.job text { fill: #fff; font-weight: 700; } .tv-node.job.late rect { fill: var(--red-solid); }
 .tv-jobrow { background: color-mix(in srgb, #1B3049 4%, transparent); }
+
+/* V35.68: the client Tasks tab in a lighter, denser, ClickUp-like style (scoped to .cu, so nothing else changes) */
+.cu { --cu: #7B68EE; --cu-soft: color-mix(in srgb, #7B68EE 10%, var(--surface)); --cu-line: #eceef3; font-size: 14px; }
+/* view tabs along the top */
+.cu .tv-switch { background: none; border-radius: 0; padding: 0; gap: 2px; border-bottom: 1px solid var(--cu-line); align-self: stretch; align-items: center; }
+.cu .tv-switch .btn { min-height: 38px; border-radius: 0; padding: 0 12px; color: var(--muted); font-weight: 600; font-size: 13.5px; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.cu .tv-switch .btn:hover { background: var(--cu-soft); color: var(--ink); }
+.cu .tv-switch .btn[aria-pressed="true"] { background: none; box-shadow: none; color: var(--cu); border-bottom-color: var(--cu); font-weight: 700; }
+.cu .tv-switch label { font-size: 13px; color: var(--muted); }
+/* toolbar: quiet ghost buttons */
+.cu [role="group"][aria-label="Show"] .btn { min-height: 30px; padding: 0 10px; border-radius: 7px; border-color: transparent; background: none; color: var(--muted); font-weight: 600; font-size: 13px; }
+.cu [role="group"][aria-label="Show"] .btn:hover { background: var(--cu-soft); color: var(--ink); }
+.cu [role="group"][aria-label="Show"] .btn[aria-pressed="true"] { background: var(--cu-soft); color: var(--cu); }
+.cu [role="group"][aria-label="Show"] .chip { border: 0; background: color-mix(in srgb, var(--ink) 8%, transparent); padding: 0 6px; font-size: 11.5px; }
+.cu [role="group"][aria-label="Show"] select.input { min-height: 30px; padding: 0 8px; border-radius: 7px; font-size: 13px; }
+.cu .input { border-radius: 7px; }
+/* groups headed by a coloured status pill */
+.cu-group { margin: 0 0 6px; }
+.cu-gh { display: flex; align-items: center; gap: 8px; margin: 10px 0 4px; font-size: 12px; }
+.cu-pill { display: inline-block; padding: 3px 9px; border-radius: 5px; background: #87909e; color: #fff; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; font-size: 11.5px; }
+.cu-count { color: var(--muted); font-weight: 600; }
+.cu-group[data-status="In progress"] .cu-pill { background: #4D8DF7; }
+.cu-group[data-status="On hold"] .cu-pill { background: #F2A33A; }
+.cu-group[data-status="Requested"] .cu-pill, .cu-group[data-status="Submitted"] .cu-pill, .cu-group[data-status="Under review"] .cu-pill, .cu-group[data-status="Needs more"] .cu-pill { background: var(--cu); }
+.cu-group[data-status="Done"] .cu-pill, .cu-group[data-status="Complete"] .cu-pill { background: #2EB67D; }
+.cu-group[data-status="Cancelled"] .cu-pill { background: #b9bec7; }
+/* compact rows: quiet until hovered */
+.cu .cu-group ul > li, .cu .cu-group ul > span > li { padding: 4px 8px !important; border-bottom: 1px solid var(--cu-line) !important; border-radius: 6px; min-height: 38px; align-items: center; }
+.cu .cu-group ul > li:hover, .cu .cu-group ul > span > li:hover { background: color-mix(in srgb, var(--cu) 5%, var(--surface)); }
+.cu .cu-group li .linkbtn { color: var(--ink); font-weight: 500; min-height: 30px !important; }
+.cu .cu-group li .linkbtn:hover { color: var(--cu); text-decoration: none; }
+.cu .cu-group li .input { border-color: transparent; background: transparent; min-height: 30px; padding: 0 6px; font-size: 13px; color: var(--muted); }
+.cu .cu-group li:hover .input, .cu .cu-group li .input:focus { border-color: var(--cu-line); background: var(--surface); }
+.cu .cu-group li .chip { border: 0; background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.cu .cu-group li .chip.red { background: var(--red-soft); }
+.cu input[type="checkbox"] { appearance: none; -webkit-appearance: none; width: 18px !important; height: 18px !important; border: 1.5px solid #b6bcc8; border-radius: 50%; background: var(--surface); cursor: pointer; display: inline-grid; place-content: center; flex: none; }
+.cu input[type="checkbox"]:checked { background: var(--cu); border-color: var(--cu); }
+.cu input[type="checkbox"]:checked::after { content: ""; width: 4px; height: 8px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg) translate(-1px, -1px); }
+.cu .tv-switch input[type="checkbox"], .cu .tv-jobrow input { border-radius: 4px; }
+.cu .tv-jobtag { background: color-mix(in srgb, var(--cu) 14%, var(--surface)); color: var(--cu); border: 0; }
+.cu .tv-jobrow .btn { min-height: 28px; border-color: var(--cu-line); font-size: 12.5px; }
+/* board, table, calendar, timeline in the same lighter look */
+.cu .tv-col { background: #f6f7fb; border: 0; border-radius: 10px; }
+.cu .tv-col h3 { text-transform: uppercase; font-size: 11.5px; color: var(--ink-2); }
+.cu .tv-card { border: 1px solid var(--cu-line); border-left-width: 1px; border-radius: 8px; box-shadow: 0 1px 2px rgba(20, 24, 40, 0.06); }
+.cu .tv-card:hover { box-shadow: 0 3px 10px rgba(20, 24, 40, 0.12); }
+.cu .tv-card.late::before, .cu .tv-card.doing::before, .cu .tv-card.hold::before, .cu .tv-card.done::before { content: ""; height: 3px; border-radius: 3px; width: 28px; background: var(--red-solid); }
+.cu .tv-card.doing::before { background: #4D8DF7; } .cu .tv-card.hold::before { background: #F2A33A; } .cu .tv-card.done::before { background: #2EB67D; }
+.cu .tv-card.late { border-left-color: var(--cu-line); } .cu .tv-card.doing { border-left-color: var(--cu-line); } .cu .tv-card.hold { border-left-color: var(--cu-line); } .cu .tv-card.done { border-left-color: var(--cu-line); }
+.cu .tv-card.job { border-left-color: var(--cu-line); background: var(--cu-soft); }
+.cu .tv-move { border-color: transparent; background: transparent; color: var(--muted); }
+.cu .tv-card:hover .tv-move { border-color: var(--cu-line); background: var(--surface); }
+.cu .tv-table thead th { background: none; color: var(--muted); border-bottom: 1px solid var(--cu-line); font-size: 11.5px; }
+.cu .tv-table td { border-bottom: 1px solid var(--cu-line); }
+.cu .tv-table tbody tr:hover td { background: color-mix(in srgb, var(--cu) 5%, var(--surface)); }
+.cu .tv-table .input { border-color: transparent; background: transparent; }
+.cu .tv-table tr:hover .input, .cu .tv-table .input:focus { border-color: var(--cu-line); background: var(--surface); }
+.cu .tv-cal, .cu .tv-tl-scroll, .cu .tv-map-scroll { border-color: var(--cu-line); border-radius: 10px; }
+.cu .tv-cal-h { background: none; }
+.cu .tv-day.today { box-shadow: inset 0 0 0 2px var(--cu); }
+.cu .tv-chip { background: var(--cu-soft); } .cu .tv-chip.job { background: color-mix(in srgb, var(--cu) 18%, var(--surface)); color: var(--cu); } .cu .tv-chip.late { background: var(--red-soft); } .cu .tv-chip.done { background: var(--green-soft); }
+.cu .tv-bar { background: #a99ff3; } .cu .tv-bar.doing { background: #4D8DF7; } .cu .tv-bar.job { background: var(--cu); } .cu .tv-bar.late, .cu .tv-bar.job.late { background: var(--red-solid); } .cu .tv-bar.done { background: #2EB67D; }
+.cu .tv-node.job rect { fill: var(--cu); } .cu .tv-node.job.late rect { fill: var(--red-solid); }
+.cu .tv-node.root rect { fill: var(--cu); }
+.cu .tv-tl-head { background: #f6f7fb; }
+.cu table.tv-table thead th, .cu table.tv-table thead tr { background: #f6f7fb !important; color: var(--muted) !important; border-radius: 0 !important; }
+.cu table.tv-table tbody tr, .cu table.tv-table tbody td { border-radius: 0 !important; box-shadow: none !important; background-clip: border-box; }
+.cu table.tv-table td { vertical-align: middle; padding: 6px 10px; }
+.cu table.tv-table tr.job td { background: color-mix(in srgb, var(--cu) 5%, var(--surface)); }
+.cu .table-wrap { border-radius: 10px; border: 1px solid var(--cu-line); overflow: auto; }
+html[data-sheet] .page .cu table.tv-table thead th, html .page .cu table.tv-table thead th { background: #f6f7fb !important; color: var(--muted) !important; border-color: var(--cu-line) !important; }
+.cu table.tv-table thead th .tv-sort, .cu table.tv-table thead th { color: var(--ink-2) !important; font-size: 11.5px; letter-spacing: 0.04em; }

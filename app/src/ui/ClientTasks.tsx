@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { fmtDate, todayIso } from "../lib/domain";
 import { Row } from "../lib/schema";
-import { readTask } from "../lib/work/model";
+import { readTask, statusLabel } from "../lib/work/model";
 import { blockedTaskKeys } from "../lib/work/readiness";
 import { useWorld } from "./DependencyPanel";
 import { FILTERS, Filter, GroupBy, childProgress, filterCounts, filterTasks, groupTasks } from "../lib/work/tasks";
@@ -27,7 +27,7 @@ export function ClientTasks({ client }: { client: Row }) {
   const { data } = useData();
   const k = useTaskChanges();
   const ck = String(client.Key), today = todayIso();
-  const [filter, setFilter] = useState<Filter>("outstanding"); const [by, setBy] = useState<GroupBy>("none");
+  const [filter, setFilter] = useState<Filter>("outstanding"); const [by, setBy] = useState<GroupBy>("status");
   const [view, setViewState] = useState<ViewKey>(readView); const [mapBy, setMapBy] = useState<GroupBy>("job");
   const setView = (v: ViewKey) => { setViewState(v); try { localStorage.setItem(VIEW_KEY, v); } catch { /* this visit only */ } };
   const mine = useMemo(() => k.rows.filter((r) => r.ClientKey === ck).map(readTask), [k.rows, ck]);
@@ -59,7 +59,7 @@ export function ClientTasks({ client }: { client: Row }) {
     </li>
   ) : <TaskLine key={t.key} t={nested ? t : { ...t, parentKey: by === "none" ? "" : t.parentKey }} onToggle={() => void k.toggle(t)} onPriority={(p) => void k.one(t.key, { priority: p }, "Priority set")} onDue={(d) => void k.one(t.key, { due: d || null }, "Due date set")} subline={jobLine(t)} childCount={childProgress(k.rows, t.key)} />;
   return (
-    <div className="stack" style={{ gap: 12 }}>
+    <div className="stack cu" style={{ gap: 12 }}>
       <QuickAdd context={{ clientKey: ck }} placeholder={`Add a task for ${String(client.Title)} and press Enter`} />
       <div className="row-wrap tv-switch" role="group" aria-label="View as">
         {VIEWS.map(([v, label]) => <button key={v} type="button" className="btn small" aria-pressed={view === v} onClick={() => setView(v)}>{label}</button>)}
@@ -77,8 +77,8 @@ export function ClientTasks({ client }: { client: Row }) {
         : view === "timeline" ? <TimelineView {...common} />
         : view === "mindmap" ? <MindMapView client={String(client.Title)} groups={mapGroups} />
         : groups.map((g) => (
-        <section key={g.key} className="card pad" aria-label={g.label || "Tasks"}>
-          {g.label && <h3 style={{ margin: "0 0 4px", fontSize: 15 }}>{g.label} <span className="chip">{g.tasks.length}</span></h3>}
+        <section key={g.key} className="cu-group" data-status={by === "status" ? g.key : undefined} aria-label={g.label || "Tasks"}>
+          {g.label && <h3 className="cu-gh"><span className="cu-pill">{by === "status" ? statusLabel(g.label) : g.label}</span> <span className="cu-count">{g.tasks.length}</span></h3>}
           <ul className="plain" style={{ margin: 0 }}>{g.tasks.map((t) => <span key={t.key} style={{ display: "contents" }}>{line(t)}{by === "none" && kids(t.key).map((c) => line(c, true))}</span>)}</ul>
         </section>
       ))}
