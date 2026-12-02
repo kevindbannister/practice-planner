@@ -71,7 +71,8 @@ export function HandwritingEditor({ doc: initial, title, subtitle, status, onDoc
   const [undo, setUndo] = useState<Action[]>([]), [redo, setRedo] = useState<Action[]>([]);
   const shell = useRef<HTMLDivElement>(null), area = useRef<HTMLDivElement>(null), base = useRef<HTMLCanvasElement>(null), live = useRef<HTMLCanvasElement>(null);
   const drawing = useRef<{ id: number; tool: Tool; stroke?: Stroke; removed: { i: number; s: Stroke }[]; orig: Stroke[] } | null>(null);
-  const scrolling = useRef<{ id: number; x: number; y: number } | null>(null);
+  const fingers = useRef(new Map<number, { x: number; y: number }>()); // fingers on the page: two together scroll it
+  const panFrom = useRef<{ x: number; y: number } | null>(null);
   const docRef = useRef(doc); docRef.current = doc;
   const dpr = typeof window !== "undefined" ? Math.min(3, window.devicePixelRatio || 1) : 1;
   const page = doc.pages[Math.min(pageNo, doc.pages.length - 1)];
@@ -146,10 +147,17 @@ export function HandwritingEditor({ doc: initial, title, subtitle, status, onDoc
     for (const i of gone) d.removed.push({ i: d.orig.indexOf(cur[i]), s: cur[i] });
     setStrokes(pg, cur.filter((_, i) => !gone.includes(i)));
   };
+  const centre = () => { const all = [...fingers.current.values()]; return { x: all.reduce((a, f) => a + f.x, 0) / all.length, y: all.reduce((a, f) => a + f.y, 0) / all.length }; };
   const down = (e: RPointerEvent<HTMLCanvasElement>) => {
     if (e.pointerType === "pen") setSawPen(true);
-    if (e.pointerType === "touch" && effectivePenOnly) { // a finger scrolls the page instead of drawing on it
-      scrolling.current = { id: e.pointerId, x: e.clientX, y: e.clientY }; e.currentTarget.setPointerCapture(e.pointerId); return;
+    if (e.pointerType === "touch") {
+      fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); e.currentTarget.setPointerCapture(e.pointerId);
+      if (fingers.current.size >= 2) { // a second finger: whatever the first was drawing is dropped, and the two scroll the page
+        const d = drawing.current;
+        if (d) { drawing.current = null; if (d.tool === "eraser") setStrokes(Math.min(pageNo, docRef.current.pages.length - 1), d.orig); if (live.current) paint(live.current, cssW, dpr, null, []); }
+        panFrom.current = centre(); return;
+      }
+      if (effectivePenOnly) return; // with only a pen allowed to write, one finger does nothing
     }
     if (e.pointerType === "mouse" && e.button !== 0) return;
     e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId);
@@ -161,8 +169,11 @@ export function HandwritingEditor({ doc: initial, title, subtitle, status, onDoc
     else { drawing.current.stroke = { t: t as PenTool, c: colour, w: sizes[t], p: [x, y, pr] }; paint(live.current!, cssW, dpr, null, [drawing.current.stroke]); }
   };
   const move = (e: RPointerEvent<HTMLCanvasElement>) => {
-    const sc = scrolling.current;
-    if (sc && sc.id === e.pointerId) { area.current?.scrollBy(sc.x - e.clientX, sc.y - e.clientY); sc.x = e.clientX; sc.y = e.clientY; return; }
+    const f = fingers.current.get(e.pointerId);
+    if (f) {
+      f.x = e.clientX; f.y = e.clientY;
+      if (fingers.current.size >= 2) { const c = centre(), from = panFrom.current; if (from) area.current?.scrollBy(from.x - c.x, from.y - c.y); panFrom.current = c; return; }
+    }
     const d = drawing.current;
     if (!d || d.id !== e.pointerId) return;
     const evs = (e.nativeEvent as PointerEvent & { getCoalescedEvents?: () => PointerEvent[] }).getCoalescedEvents?.() || [e.nativeEvent];
@@ -178,7 +189,7 @@ export function HandwritingEditor({ doc: initial, title, subtitle, status, onDoc
     if (d.stroke) paint(live.current!, cssW, dpr, null, [d.stroke]);
   };
   const up = (e: RPointerEvent<HTMLCanvasElement>) => {
-    if (scrolling.current?.id === e.pointerId) { scrolling.current = null; return; }
+    if (fingers.current.delete(e.pointerId) && fingers.current.size < 2) panFrom.current = null;
     const d = drawing.current;
     if (!d || d.id !== e.pointerId) return;
     drawing.current = null;
@@ -246,7 +257,7 @@ export function HandwritingEditor({ doc: initial, title, subtitle, status, onDoc
         </div>
         <label className="hnd-group"><span className="muted">Paper</span>
           <select className="input" value={doc.paper} onChange={(e) => commit({ ...doc, paper: e.target.value as Paper })} aria-label="Paper">{PAPERS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
-        <label className="hnd-group" title="When on, only the pen writes; a finger scrolls the page, so a resting hand does no harm"><input type="checkbox" checked={effectivePenOnly} onChange={(e) => setPenOnly(e.target.checked)} /><span>Pen only (finger scrolls)</span></label>
+        <label className="hnd-group" title="When on, only the pen writes, so a resting hand does no harm. Two fingers scroll the page either way"><input type="checkbox" checked={effectivePenOnly} onChange={(e) => setPenOnly(e.target.checked)} /><span>Pen only (two fingers scroll)</span></label>
         <span className="hnd-spacer" />
         <button type="button" className="btn small" onClick={clearPage} disabled={!page.strokes.length}>Clear page</button>
         <button type="button" className="btn small" onClick={png}>Download page (PNG)</button>
