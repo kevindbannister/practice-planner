@@ -1,0 +1,21 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { isPhoneUA, viewportContent } from "../src/lib/phoneLayout";
+
+const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
+const ANDROID = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36";
+const ANDROID_DESKTOP = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36";
+const IOS_DESKTOP = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15";
+const IPAD = "Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
+const ANDROID_TABLET = "Mozilla/5.0 (Linux; Android 14; SM-X700) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36";
+
+test("phones are recognised; desktop-site mode and tablets are not", () => {
+  assert.equal(isPhoneUA(IPHONE), true); assert.equal(isPhoneUA(ANDROID), true);
+  for (const ua of [ANDROID_DESKTOP, IOS_DESKTOP, IPAD, ANDROID_TABLET]) assert.equal(isPhoneUA(ua), false);
+});
+
+test("a phone wider than the mobile breakpoint is laid out at the breakpoint width", () => {
+  assert.match(viewportContent(true, 844), /^width=720,/);
+  assert.match(viewportContent(true, 430), /^width=device-width,/);
+  assert.match(viewportContent(false, 1200), /^width=device-width,/);
+});

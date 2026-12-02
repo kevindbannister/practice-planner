@@ -1,4 +1,5 @@
 // Starts the app: finishes Microsoft sign-in if returning from it, then loads the data.
+import { applyPhoneLayout } from "./lib/phoneLayout";
 import { createRoot } from "react-dom/client";
 import { AuthError, SilentSignInFailed, getAccessToken, handleRedirect, isSignedIn, signIn, wasSignedIn } from "./lib/auth";
 import { FakeGraph } from "./lib/fakeGraph";
@@ -37,6 +38,8 @@ function SignInScreen({ message }: { message?: string }) {
     </>
   );
 }
+
+applyPhoneLayout();
 
 async function start() {
   let graph: Graph;
