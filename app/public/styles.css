@@ -5688,3 +5688,15 @@ tr.dl-notready { background: repeating-linear-gradient(135deg, transparent 0 10p
 .cu .table-wrap { border-radius: 10px; border: 1px solid var(--cu-line); overflow: auto; }
 html[data-sheet] .page .cu table.tv-table thead th, html .page .cu table.tv-table thead th { background: #f6f7fb !important; color: var(--muted) !important; border-color: var(--cu-line) !important; }
 .cu table.tv-table thead th .tv-sort, .cu table.tv-table thead th { color: var(--ink-2) !important; font-size: 11.5px; letter-spacing: 0.04em; }
+
+/* V35.70: on a phone the switcher sits on a light strip above the bottom bar in every workspace, so its icons keep the light-strip colours
+   (in Work and Advisory the dark top bar's white icons made the other two workspaces vanish) */
+@media (max-width: 720px) {
+  html .topbar .areas.mode-areas .mode-toggle, html .topbar .areas.mode-areas .mode-three, html .topbar .areas.mode-areas .mode-adv { background: color-mix(in srgb, var(--navy) 8%, transparent); }
+  html .topbar .areas.mode-areas .mode-toggle .mode-opt, html .topbar .areas.mode-areas .mode-three .mode-opt { color: var(--ink-2); }
+  html .topbar .areas.mode-areas .mode-toggle .mode-opt.on, html .topbar .areas.mode-areas .mode-three .mode-opt.on { background: var(--navy); color: #fff; }
+  html .topbar .areas.mode-areas .mode-three .mode-opt.mode-advisory.on, html .topbar .areas.mode-areas .mode-adv.on { background: var(--adv); color: #fff; }
+  html .topbar .areas.mode-areas .mode-adv { color: var(--adv); }
+  html .topbar .areas.mode-areas .mode-adv.on { color: #fff; }
+  html .topbar .areas.mode-areas .mode-toggle.idle .mode-opt.was { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--navy) 28%, transparent); }
+}
