@@ -48,7 +48,7 @@ import { hhmm } from "../lib/calendar";
 import { progress, readSubtasks } from "../lib/subtasks";
 import { inFinalise, planHours, waitState, waitingForClient } from "../lib/waiting";
 import { CardField, CardOptions, useCardFields } from "./CardOptions";
-import { DragProps, Item, PlanCard, UnplannedTray, state, usePlanItems, usePlanTray } from "./PlanTray";
+import { DragProps, Item, PlanCard, UnplannedStrip, UnplannedTray, state, usePlanItems, usePlanTray } from "./PlanTray";
 
 function useNarrow(query = "(max-width: 720px)"): boolean {
   const get = () => typeof matchMedia === "function" && matchMedia(query).matches;
@@ -720,6 +720,7 @@ function WeekView() {
       )}
 
       <div className="plan-body">
+        <UnplannedStrip tray={tray} narrow={narrow} dropOver={dropTarget === "tray"} card={(i) => card(i)} />
         <UnplannedTray tray={tray} today={today} narrow={narrow} dropOver={dropTarget === "tray"} card={(i) => card(i)} />
 
         {view === "hours" ? (

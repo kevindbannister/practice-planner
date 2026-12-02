@@ -341,3 +341,23 @@ export function UnplannedTray({ tray, today, narrow, dropOver, card, wide }: { t
 </aside>
   );
 }
+
+/** On a phone: the unplanned jobs in one row to slide left and right, close to the days they are dragged onto. */
+export function UnplannedStrip({ tray, narrow, dropOver, card }: { tray: Tray; narrow: boolean; dropOver: boolean; card: (i: Item) => ReactNode }) {
+  if (!narrow) return null;
+  const list = tray.unplanned.slice(0, 40);
+  return (
+    <section className={`ustrip${dropOver ? " drop" : ""}`} aria-label="Unplanned work, slide sideways" data-drop="tray">
+      <div className="ustrip-head">
+        <strong>Unplanned <span className="muted">({tray.unplanned.length})</span></strong>
+        <span className="muted">Slide sideways. Drag a card down onto a day.</span>
+      </div>
+      {list.length ? (
+        <div className="ustrip-row" role="list">
+          {list.map((i) => <div key={i.key} className="ustrip-item" role="listitem">{card(i)}</div>)}
+          {tray.unplanned.length > list.length && <div className="ustrip-more muted">{tray.unplanned.length - list.length} more below</div>}
+        </div>
+      ) : <p className="muted" style={{ margin: 0, fontSize: 13 }}>Nothing waiting to be planned.</p>}
+    </section>
+  );
+}
