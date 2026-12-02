@@ -5724,3 +5724,8 @@ html[data-sheet] .page .cu table.tv-table thead th, html .page .cu table.tv-tabl
   .client-page .client-head h1 { font-size: 20px; }
 }
 .alerts .alerts-hide { display: flex; justify-content: flex-end; width: 100%; }
+
+/* V35.72: the all-clients task page's filter row */
+.cu .cu-extra .input { width: auto; flex: 0 1 170px; min-height: 34px; padding-top: 0; padding-bottom: 0; font-size: 13px; }
+.cu .cu-extra input[type="search"] { flex: 1 1 220px; }
+@media (max-width: 720px) { .cu .cu-extra .input { flex: 1 1 140px; } .cu .cu-extra input[type="search"] { flex-basis: 100%; } }

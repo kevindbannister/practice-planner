@@ -42,12 +42,12 @@ const PRI = { high: 0, medium: 1, low: 2, "": 3 } as const;
 /** Overdue first, then by due date (undated last), then priority, then oldest. */
 export const sortTasks = (list: WorkTask[]): WorkTask[] => [...list].sort((a, b) => (a.dueDate || "9999").localeCompare(b.dueDate || "9999") || PRI[a.priority] - PRI[b.priority] || a.created.localeCompare(b.created) || a.key.localeCompare(b.key));
 
-export type GroupBy = "none" | "status" | "responsible" | "job" | "due" | "priority";
+export type GroupBy = "none" | "status" | "responsible" | "job" | "due" | "priority" | "client";
 export type Group = { key: string; label: string; tasks: WorkTask[] };
 const dueBucket = (t: WorkTask, today: string) => (!t.dueDate ? ["9", "No due date"] : t.dueDate < today ? ["0", "Overdue"] : t.dueDate === today ? ["1", "Today"] : t.dueDate <= addDays(today, 7) ? ["2", "This week"] : ["3", "Later"]);
 function addDays(iso: string, n: number) { const d = new Date(`${iso}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
 
-export function groupTasks(list: WorkTask[], by: GroupBy, i: { today: string; jobTitle?: (k: string) => string; responsibleLabel?: (t: WorkTask) => string }): Group[] {
+export function groupTasks(list: WorkTask[], by: GroupBy, i: { today: string; jobTitle?: (k: string) => string; clientTitle?: (k: string) => string; responsibleLabel?: (t: WorkTask) => string }): Group[] {
   if (by === "none") return [{ key: "all", label: "", tasks: sortTasks(list) }];
   const m = new Map<string, Group>(); const order = new Map<string, string>();
   for (const t of list) {
@@ -55,6 +55,7 @@ export function groupTasks(list: WorkTask[], by: GroupBy, i: { today: string; jo
     if (by === "status") { k = label = t.status; ord = `${isFinished(t.status) ? "9" : "0"}${label}`; }
     else if (by === "responsible") { label = i.responsibleLabel ? i.responsibleLabel(t) : t.ownerType === "user" ? "Us" : t.responsible || "Client"; k = label; ord = `${t.ownerType === "user" ? "0" : "1"}${label}`; }
     else if (by === "job") { k = t.jobKey || "-"; label = t.jobKey ? (i.jobTitle?.(t.jobKey) || t.jobKey) : "No job"; ord = `${t.jobKey ? "0" : "9"}${label}`; }
+    else if (by === "client") { k = t.clientKey || "-"; label = t.clientKey ? (i.clientTitle?.(t.clientKey) || t.clientKey) : "No client"; ord = `${t.clientKey ? "0" : "9"}${label.toLowerCase()}`; }
     else if (by === "due") { [ord, label] = dueBucket(t, i.today); k = label; }
     else { k = label = t.priority ? t.priority[0].toUpperCase() + t.priority.slice(1) : "No priority"; ord = String(PRI[t.priority]); }
     if (!m.has(k)) { m.set(k, { key: k, label, tasks: [] }); order.set(k, ord); }

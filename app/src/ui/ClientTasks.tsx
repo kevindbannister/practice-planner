@@ -3,7 +3,8 @@
 import { useMemo, useState } from "react";
 import { fmtDate, todayIso } from "../lib/domain";
 import { Row } from "../lib/schema";
-import { readTask, statusLabel } from "../lib/work/model";
+import { WorkTask, readTask, statusLabel } from "../lib/work/model";
+import { DUE_OPTIONS, Extra, NO_EXTRA, applyExtra, isFiltered, peopleOf } from "../lib/work/taskFilters";
 import { blockedTaskKeys } from "../lib/work/readiness";
 import { useWorld } from "./DependencyPanel";
 import { FILTERS, Filter, GroupBy, childProgress, filterCounts, filterTasks, groupTasks } from "../lib/work/tasks";
@@ -22,29 +23,40 @@ const JOBS_KEY = "pp.clienttasks.jobs";
 const readJobs = (): boolean => { try { return localStorage.getItem(JOBS_KEY) !== "0"; } catch { return true; } };
 
 const GROUPS: [GroupBy, string][] = [["none", "No grouping"], ["status", "Status"], ["responsible", "Responsible party"], ["job", "Job"], ["due", "Due date"], ["priority", "Priority"]];
+const GROUPS_ALL: [GroupBy, string][] = [["client", "Client"], ...GROUPS];
 
-export function ClientTasks({ client }: { client: Row }) {
+export const ClientTasks = ({ client }: { client: Row }) => <TasksWorkspace scope={{ clientKey: String(client.Key), label: String(client.Title) }} />;
+/** Every client's tasks (and the jobs that can be worked on now) in one place, with filters. Used on the Plan side. */
+export const AllClientTasks = () => <TasksWorkspace />;
+
+function TasksWorkspace({ scope }: { scope?: { clientKey: string; label: string } }) {
   const { data } = useData();
   const k = useTaskChanges();
-  const ck = String(client.Key), today = todayIso();
-  const [filter, setFilter] = useState<Filter>("outstanding"); const [by, setBy] = useState<GroupBy>("status");
+  const ck = scope?.clientKey || "", today = todayIso();
+  const [ex, setEx] = useState<Extra>(NO_EXTRA);
+  const clientTitle = (key: string) => String(data.clients.find((c) => c.Key === key)?.Title || "");
+  const [filter, setFilter] = useState<Filter>("outstanding"); const [by, setBy] = useState<GroupBy>(scope ? "status" : "client");
   const [view, setViewState] = useState<ViewKey>(readView); const [mapBy, setMapBy] = useState<GroupBy>("job");
   const setView = (v: ViewKey) => { setViewState(v); try { localStorage.setItem(VIEW_KEY, v); } catch { /* this visit only */ } };
-  const mine = useMemo(() => k.rows.filter((r) => r.ClientKey === ck).map(readTask), [k.rows, ck]);
+  const mineAll = useMemo(() => k.rows.filter((r) => (scope ? r.ClientKey === ck : !!r.ClientKey)).map(readTask), [k.rows, ck]); // eslint-disable-line react-hooks/exhaustive-deps
+  const mine = useMemo(() => (scope ? mineAll : applyExtra(mineAll, ex, today, clientTitle)), [mineAll, ex, today, data.clients]); // eslint-disable-line react-hooks/exhaustive-deps
   const world = useWorld(); const blocked = useMemo(() => blockedTaskKeys(world), [world]);
   const counts = filterCounts(mine, today, blocked);
   const shown = filterTasks(mine, filter, today, blocked);
   const [showJobs, setShowJobsState] = useState<boolean>(readJobs);
   const setShowJobs = (on: boolean) => { setShowJobsState(on); try { localStorage.setItem(JOBS_KEY, on ? "1" : "0"); } catch { /* this visit only */ } };
   const { open } = useEditor();
+  const addKey = scope ? ck : ex.client;
   const rules = useMemo(() => readStartRules(readSetting(data.settings, START_KEY)), [data.settings]);
-  const jobItems = useMemo(() => (showJobs && ["outstanding", "ours", "overdue"].includes(filter) ? readyJobItems(data.jobs as Row[], ck, rules, today).filter((j) => filter !== "overdue" || (!!j.dueDate && j.dueDate < today)) : []), [showJobs, filter, data.jobs, ck, rules, today]);
-  const items = useMemo(() => [...jobItems, ...nestUnderJobs(shown, jobItems)], [jobItems, shown]);
+  const jobItems = useMemo(() => (showJobs && ["outstanding", "ours", "overdue"].includes(filter) ? (scope ? (x: WorkTask[]) => x : (x: WorkTask[]) => applyExtra(x, ex, today, clientTitle))(readyJobItems(data.jobs as Row[], scope ? ck : undefined, rules, today)).filter((j) => filter !== "overdue" || (!!j.dueDate && j.dueDate < today)) : []), [showJobs, filter, data.jobs, ck, rules, today, ex]);
+  const itemsRaw = useMemo(() => [...jobItems, ...nestUnderJobs(shown, jobItems)], [jobItems, shown]);
+  // on the all-clients page every item says whose it is (the list grouped by client already says so in its headings)
+  const items = useMemo(() => (scope ? itemsRaw : itemsRaw.map((t) => (t.clientKey && !(view === "list" && by === "client") && !(view === "mindmap" && mapBy === "client") ? { ...t, title: `${clientTitle(t.clientKey)} · ${t.title}` } : t))), [itemsRaw, view, by, mapBy, data.clients]); // eslint-disable-line react-hooks/exhaustive-deps
   const jobTitle = (key: string) => { const j = data.jobs.find((x) => x.Key === key); return j ? String(j.Title || j.ServiceKey || key) : key; };
   const jobLine = (t: ReturnType<typeof readTask>) => [t.jobKey ? `Job: ${jobTitle(t.jobKey)}` : "", t.followUpDate ? `Follow up ${t.followUpDate}` : "", t.blockedReason ? `Blocked: ${t.blockedReason}` : ""].filter(Boolean).join(" · ");
-  const groups = groupTasks(by === "none" ? items.filter((t) => !t.parentKey || !items.some((p) => p.key === t.parentKey)) : items, by, { today, jobTitle });
+  const groups = groupTasks(by === "none" ? items.filter((t) => !t.parentKey || !items.some((p) => p.key === t.parentKey)) : items, by, { today, jobTitle, clientTitle });
   const kids = (key: string) => items.filter((t) => t.parentKey === key);
-  const mapGroups = useMemo(() => { const g = groupTasks(items, mapBy, { today, jobTitle }); return mapBy === "job" && jobItems.length ? g.map((x) => ({ ...x, label: "" })) : g; }, [items, mapBy, jobItems]); // with jobs shown, each job is its own branch // eslint-disable-line react-hooks/exhaustive-deps
+  const mapGroups = useMemo(() => { const g = groupTasks(items, mapBy, { today, jobTitle, clientTitle }); return mapBy === "job" && jobItems.length ? g.map((x) => ({ ...x, label: "" })) : g; }, [items, mapBy, jobItems]); // with jobs shown, each job is its own branch // eslint-disable-line react-hooks/exhaustive-deps
   const change = (key: string, spec: Parameters<typeof k.one>[1], label: string) => void k.one(key, spec, label);
   const common = { tasks: items, change, toggle: (t: ReturnType<typeof readTask>) => void k.toggle(t), jobTitle };
   const grouped = view === "list" || view === "mindmap";
@@ -64,18 +76,28 @@ export function ClientTasks({ client }: { client: Row }) {
         {VIEWS.map(([v, label]) => <button key={v} type="button" className="btn small" aria-pressed={view === v} onClick={() => setView(v)}>{label}</button>)}
         <label className="row-wrap" style={{ gap: 6, marginLeft: "auto", alignItems: "center", paddingRight: 8 }} title="Jobs for this client that can be worked on now and aren't finished"><input type="checkbox" checked={showJobs} onChange={(e) => setShowJobs(e.target.checked)} style={{ width: 18, height: 18 }} /><span>Show jobs ready to do</span></label>
       </div>
-      <QuickAdd context={{ clientKey: ck }} placeholder={`Add a task for ${String(client.Title)} and press Enter`} />
+      {addKey ? <QuickAdd key={addKey} context={{ clientKey: addKey }} placeholder={`Add a task for ${scope?.label || clientTitle(addKey)} and press Enter`} /> : <p className="muted" style={{ margin: 0, fontSize: 13 }}>To add a task, choose a client in the Client filter below.</p>}
       <div className="row-wrap" style={{ gap: 6 }} role="group" aria-label="Show">
         {FILTERS.map(([f, label]) => <button key={f} type="button" className="btn small" aria-pressed={filter === f} onClick={() => setFilter(f)}>{label} <span className="chip">{counts[f]}</span></button>)}
-        {grouped && <label className="row-wrap" style={{ gap: 6, marginLeft: "auto" }}><span className="muted">{view === "mindmap" ? "Branches" : "Group by"}</span><select className="input" value={groupValue} onChange={(e) => setGroup(e.target.value as GroupBy)}>{GROUPS.map(([g, l]) => <option key={g} value={g}>{l}</option>)}</select></label>}
+        {grouped && <label className="row-wrap" style={{ gap: 6, marginLeft: "auto" }}><span className="muted">{view === "mindmap" ? "Branches" : "Group by"}</span><select className="input" value={groupValue} onChange={(e) => setGroup(e.target.value as GroupBy)}>{(scope ? GROUPS : GROUPS_ALL).map(([g, l]) => <option key={g} value={g}>{l}</option>)}</select></label>}
       </div>
+      {!scope && (
+        <div className="row-wrap cu-extra" role="search" aria-label="Filter tasks" style={{ gap: 8, alignItems: "center" }}>
+          <input type="search" className="input" aria-label="Search tasks" placeholder="Search tasks or clients" value={ex.q} onChange={(e) => setEx({ ...ex, q: e.target.value })} style={{ flex: "1 1 200px", minWidth: 160 }} />
+          <select className="input" aria-label="Client" value={ex.client} onChange={(e) => setEx({ ...ex, client: e.target.value })}><option value="">All clients</option>{[...data.clients].sort((a, b) => String(a.Title).localeCompare(String(b.Title))).map((c) => <option key={String(c.Key)} value={String(c.Key)}>{String(c.Title)}</option>)}</select>
+          <select className="input" aria-label="Person" value={ex.person} onChange={(e) => setEx({ ...ex, person: e.target.value })}><option value="">Anyone</option>{peopleOf(mineAll).map((p) => <option key={p} value={p}>{p}</option>)}</select>
+          <select className="input" aria-label="Priority" value={ex.priority} onChange={(e) => setEx({ ...ex, priority: e.target.value })}><option value="">Any priority</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option><option value="none">No priority</option></select>
+          <select className="input" aria-label="Due" value={ex.due} onChange={(e) => setEx({ ...ex, due: e.target.value as Extra["due"] })}>{DUE_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+          {isFiltered(ex) && <button type="button" className="btn small" onClick={() => setEx(NO_EXTRA)}>Clear filters</button>}
+        </div>
+      )}
       <UndoBar undo={k.undo} error={k.error} onUndo={() => void k.undoNow()} onClose={k.dismissUndo} />
       {items.length === 0 ? <div className="card empty">{filter === "outstanding" ? "Nothing outstanding for this client." : "Nothing in this view."}</div>
         : view === "board" ? <BoardView {...common} />
         : view === "table" ? <TableView {...common} />
         : view === "calendar" ? <CalendarView {...common} />
         : view === "timeline" ? <TimelineView {...common} />
-        : view === "mindmap" ? <MindMapView client={String(client.Title)} groups={mapGroups} />
+        : view === "mindmap" ? <MindMapView client={scope?.label || "All clients"} groups={mapGroups} />
         : groups.map((g) => (
         <section key={g.key} className="cu-group" data-status={by === "status" ? g.key : undefined} aria-label={g.label || "Tasks"}>
           {g.label && <h3 className="cu-gh"><span className="cu-pill">{by === "status" ? statusLabel(g.label) : g.label}</span> <span className="cu-count">{g.tasks.length}</span></h3>}
@@ -83,7 +105,7 @@ export function ClientTasks({ client }: { client: Row }) {
         </section>
       ))}
       <p className="muted" style={{ margin: 0, fontSize: 13 }}>Counts are tasks only. Jobs shown are ones that can be worked on now and aren't finished; change them on the job card. A task can appear under more than one filter.</p>
-      <BulkAdd context={{ clientKey: ck }} />
+      {addKey && <BulkAdd context={{ clientKey: addKey }} />}
     </div>
   );
 }

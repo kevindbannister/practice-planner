@@ -12,13 +12,13 @@ export const jobKeyOf = (t: Pick<WorkTask, "key">) => (isJobItem(t) ? t.key.slic
 const day = (v: unknown) => String(v ?? "").slice(0, 10);
 
 /** The client's jobs that can be worked on today and aren't finished, as task-shaped items. */
-export function readyJobItems(jobs: Row[], clientKey: string, rules: Record<string, StartRule>, today: string): WorkTask[] {
+export function readyJobItems(jobs: Row[], clientKey: string | undefined, rules: Record<string, StartRule>, today: string): WorkTask[] {
   return jobs
-    .filter((j) => j.ClientKey === clientKey && isOpen(j as { Status?: string }) && !isOnHold(j as { Status?: string }) && !notReady(j, startRuleFor(rules, String(j.ServiceKey || "")), today))
+    .filter((j) => (!clientKey || j.ClientKey === clientKey) && isOpen(j as { Status?: string }) && !isOnHold(j as { Status?: string }) && !notReady(j, startRuleFor(rules, String(j.ServiceKey || "")), today))
     .map((j) => {
       const key = String(j.Key);
       return {
-        key: JOB_PREFIX + key, title: String(j.Title || j.ServiceKey || key), description: "", area: "client", parentKey: "", clientKey, jobKey: key, projectKey: "", meetingKey: "",
+        key: JOB_PREFIX + key, title: String(j.Title || j.ServiceKey || key), description: "", area: "client", parentKey: "", clientKey: String(j.ClientKey || ""), jobKey: key, projectKey: "", meetingKey: "",
         ownerType: "user", owner: String(j.Owner || ""), responsible: "", createdBy: "", created: readyOn(j, startRuleFor(rules, String(j.ServiceKey || ""))) || "", updated: "",
         status: String(j.Status) === "In progress" ? "In progress" : "Open", priority: "", dueDate: day(j.Deadline), internalTarget: "", clientAgreed: "", legacyPlanned: "",
         completedAt: "", completedBy: "", blockedReason: "", waitingSince: "", followUpDate: "", recurrence: "", privacy: "shared", tags: [], version: 0, captureKey: "", legacy: false,
