@@ -5813,3 +5813,23 @@ html.hnd-lock, html.hnd-lock body { overflow: hidden; overscroll-behavior: none;
   .plan-toolbar .seg[aria-label="View"] button { padding: 5px 8px; }
   .toolbar-actions .btn, .toolbar-actions .iconbtn { padding: 4px 8px; min-width: 32px; }
 }
+
+/* V35.77: the same short header at the top of the Plan calendar on a computer */
+@media (min-width: 721px) {
+  .plan > .grouped-tabs { display: none; }                       /* the "Week" title repeats the menu above it */
+  .plan { gap: 8px; }
+  .plan-head { padding: 12px 24px 0; gap: 8px; }
+  .week-summary { border-radius: 12px; }
+  .week-summary > div { min-height: 0; padding: 4px 12px; gap: 6px; }
+  .ws-load { min-width: 200px; }
+  .ws-value { font-size: 15px; }
+  .ws-num { font-size: 15px; }
+  .ws-label { font-size: 12px; }
+  .plan-toolbar { gap: 6px 10px; align-items: center; }
+  .plan-toolbar .week-label { font-size: 16px; }
+  .plan-toolbar .iconbtn { width: 34px; height: 34px; min-height: 34px; }
+  .plan-toolbar .seg button { padding: 5px 12px; min-height: 34px; font-size: 14px; }
+  .plan-toolbar .show-done { font-size: 14px !important; }
+  .toolbar-actions { order: 5; margin-left: auto; gap: 6px; }
+  .toolbar-actions .btn { min-height: 34px; padding: 4px 12px; font-size: 14px; }
+}
