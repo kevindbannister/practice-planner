@@ -37,6 +37,8 @@ type Props = {
   dragHours?: number;
   cardProps: (key: string) => Record<string, unknown>;
   onOpen: (key: string) => void;
+  /** Put a planned card back in Unplanned. */
+  onUnplan?: (key: string) => void;
   onAdd: (day: string, time: string) => void;
   /** Finished work put at a time from the list under the day (as an alternative to dragging it). */
   onPlace?: (key: string, day: string, time: string) => void;
@@ -318,6 +320,12 @@ export function HoursView(p: Props) {
                         </span>
                       )}
                       {c.suggested !== undefined && !small && <span className="hb-time">Suggested{c.suggested ? `: ${c.suggested}` : ""}</span>}
+                      {p.onUnplan && canEdit && !c.done && (
+                        <span role="button" tabIndex={0} className="hb-unplan" title="Move back to unplanned" aria-label={`Move ${c.client || c.title} back to unplanned`}
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={(e) => { e.stopPropagation(); p.onUnplan!(c.key); }}
+                          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.stopPropagation(); e.preventDefault(); p.onUnplan!(c.key); } }}>{small ? "×" : "Unplan"}</span>
+                      )}
                       {resizing && isLast && <span className="hb-size">{fmtHours(c.hours)}</span>}
                       {canEdit && isFirst && (
                         <span className="hb-edge top" aria-hidden="true" title="Drag to change the start time and length"
@@ -371,6 +379,11 @@ export function HoursView(p: Props) {
                         {...(c.suggested === undefined && !c.prepared && !c.done ? p.cardProps(c.key) : {})} onClick={() => p.onOpen(c.key)}>
                         <span className="hb-top"><strong>{c.client || c.title}</strong><span className="mono">{fmtHours(c.hours)}</span></span>
                         <span className="hb-sub">{c.client ? c.title : c.tag}</span>
+                        {p.onUnplan && c.suggested === undefined && !c.prepared && !c.done && (
+                          <span role="button" tabIndex={0} className="hb-unplan" title="Move back to unplanned" aria-label={`Move ${c.client || c.title} back to unplanned`}
+                            onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); p.onUnplan!(c.key); }}
+                            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.stopPropagation(); e.preventDefault(); p.onUnplan!(c.key); } }}>Unplan</span>
+                        )}
                       </button>
                     );
                   })}

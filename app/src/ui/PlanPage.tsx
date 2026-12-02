@@ -507,6 +507,7 @@ function WeekView() {
       dragging={dragKey === i.key}
       onOpen={() => open(i.kind === "job" ? { kind: "job", key: i.key } : { kind: "task", key: i.key })}
       dragProps={cardProps(i.key)}
+      onUnplan={onDay && i.planned ? () => void move(i.key, undefined) : undefined}
     />
   );
 
@@ -723,6 +724,7 @@ function WeekView() {
 
         {view === "hours" ? (
           <HoursView
+            onUnplan={(k) => void move(k, undefined)}
             days={days}
             today={today}
             shownDay={shownDay}

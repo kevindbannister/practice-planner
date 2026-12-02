@@ -56,9 +56,9 @@ export type DragProps = {
 };
 
 export function PlanCard({
-  item: i, today, fields, dragging, onOpen, dragProps, suggested, onDay,
+  item: i, today, fields, dragging, onOpen, dragProps, suggested, onDay, onUnplan,
 }: {
-  item: Item; today: string; fields: Set<CardField>; dragging: boolean; onOpen: () => void; dragProps?: DragProps; suggested?: string; onDay?: boolean;
+  item: Item; today: string; fields: Set<CardField>; dragging: boolean; onOpen: () => void; dragProps?: DragProps; suggested?: string; onDay?: boolean; onUnplan?: () => void;
 }) {
   const subs = i.kind === "task" ? progress(readSubtasks(i.row.Subtasks)) : { done: 0, total: 0 };
   const st = jobState(i.kind === "task" ? taskAsJob(i.row as Task) : (i.row as Job), today);
@@ -92,6 +92,11 @@ export function PlanCard({
             {dragProps && <span className="pcard-grip" aria-hidden="true" title="Drag to plan"><Icon name="grip" /></span>}
           </span>
         </span>
+      )}
+      {onUnplan && !i.done && suggested === undefined && (
+        <span role="button" tabIndex={0} className="pcard-unplan" title="Move back to unplanned" aria-label={`Move ${i.client || i.title} back to unplanned`}
+          onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onUnplan(); }}
+          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.stopPropagation(); e.preventDefault(); onUnplan(); } }}>Move to unplanned</span>
       )}
       {i.done && <span className="pcard-done"><Icon name="check" size={12} />Completed{i.doneOn ? ` ${fmtDate(i.doneOn, { weekday: true, year: false })}` : ""}</span>}
       <span className="pcard-client">{head}</span>
