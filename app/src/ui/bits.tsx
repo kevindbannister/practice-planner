@@ -1,4 +1,5 @@
 // Small shared pieces: routing, client badge, deadline chips, icons.
+import { ClientViewsSection, MENU_PREF_ITEMS, MenuPrefsButton, SideFavourites } from "./SideMenuExtras";
 import { CSSProperties, ReactNode, createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useBandSlot, usePracticeLayout, useStripSlot } from "./StripSlot";
@@ -56,7 +57,7 @@ export function DeadlineChip({ job, today = todayIso() }: { job: Job; today?: st
 
 export type IconName =
   | "check" | "close" | "search" | "left" | "right" | "alert" | "plan" | "clients" | "groups" | "settings" | "sun" | "moon"
-  | "plus" | "grip" | "mail" | "print" | "download" | "spark" | "home" | "clock" | "chart" | "building" | "list" | "flag" | "up" | "down" | "letter" | "refresh" | "copy" | "cog" | "layout" | "user" | "box" | "bank" | "coins" | "calc" | "book" | "scale" | "form" | "edit" | "briefcase" | "menu";
+  | "plus" | "grip" | "mail" | "print" | "download" | "spark" | "home" | "clock" | "chart" | "building" | "list" | "flag" | "up" | "down" | "letter" | "refresh" | "copy" | "cog" | "layout" | "user" | "box" | "bank" | "coins" | "calc" | "book" | "scale" | "form" | "edit" | "briefcase" | "menu" | "star" | "sliders";
 
 export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
   const common = { width: size, height: size, viewBox: "0 0 16 16", fill: "none", "aria-hidden": true } as const;
@@ -93,6 +94,10 @@ export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
       return <svg {...common}><path d="M8 2v12M4 14h8M2.5 4.5h11M4.5 4.5L2 9.5a2.5 2 0 005 0l-2.5-5zM11.5 4.5L9 9.5a2.5 2 0 005 0l-2.5-5z" {...stroke} /></svg>;
     case "check":
       return <svg {...common}><path d="M3 8.5l3 3 7-7" {...stroke} /></svg>;
+    case "star":
+      return <svg {...common}><path d="M8 2.2l1.75 3.6 3.95.55-2.86 2.78.68 3.94L8 11.2l-3.52 1.87.68-3.94L2.3 6.35l3.95-.55L8 2.2z" {...stroke} /></svg>;
+    case "sliders":
+      return <svg {...common}><path d="M2.5 4.5h6M11.5 4.5h2M2.5 11.5h2M7.5 11.5h6" {...stroke} /><circle cx="10" cy="4.5" r="1.5" {...stroke} /><circle cx="6" cy="11.5" r="1.5" {...stroke} /></svg>;
     case "menu":
       return <svg {...common}><path d="M2.5 4h11M2.5 8h11M2.5 12h11" {...stroke} /></svg>;
     case "close":
@@ -172,7 +177,7 @@ export type TabGroup = { label: string; items: TabItem[] };
 /** Two rows of tabs: the main row has a handful of groups, and the row under it has the views in the group you're in (shown only when the group has more than one).
  *  Every view keeps its own address, so older links and bookmarks still land on the right screen. */
 const SECTION_ICONS: Record<string, IconName> = { Clients: "clients", "Practice view": "layout", Chase: "mail", "Action Centre": "check", Plan: "plan", Sales: "chart", Settings: "cog", AML: "scale", Compliance: "scale", Email: "mail", Tasks: "check", Reports: "chart" };
-export function GroupedTabs({ groups, current, label, heading, plain, menu }: { groups: TabGroup[]; current: string; label: string; heading?: string; plain?: boolean; menu?: boolean }) {
+export function GroupedTabs({ groups, current, label, heading, plain, menu, itemKey }: { groups: TabGroup[]; current: string; label: string; heading?: string; plain?: boolean; menu?: boolean; itemKey?: string }) {
   const wideScreen = useMedia("(min-width: 721px)");
   const active = groups.find((g) => g.items.some((i) => i.key === current)) || groups[0];
   const item = active.items.find((i) => i.key === current) || active.items[0];
@@ -246,15 +251,17 @@ export function GroupedTabs({ groups, current, label, heading, plain, menu }: { 
       <>
         {createPortal(
           <nav className="rail" aria-label={label}>
-            <div className="rail-head"><span className="rail-icon" aria-hidden="true"><Icon name={icon} size={18} /></span><strong>{label}</strong></div>
+            <div className="rail-head"><span className="rail-icon" aria-hidden="true"><Icon name={icon} size={18} /></span><strong>{label}</strong>{itemKey && MENU_PREF_ITEMS.includes(itemKey) && <MenuPrefsButton itemKey={itemKey} />}</div>
+            <SideFavourites />
             {groups.map((g) => (
               <div key={g.label} className="rail-group">
-                <a className={`rail-link${g.items.length > 1 ? " multi" : ""}${g === active && g.items.length > 1 ? " open" : ""}`} href={g.items[0].to} aria-current={g === active && g.items.length === 1 ? "page" : undefined} aria-expanded={g.items.length > 1 ? g === active : undefined}>
+                <a className={`rail-link${g.items.length > 1 ? " multi" : ""}${g === active && g.items.length > 1 ? " open" : ""}`} href={g.items[0].to} aria-current={g === active && g.items.length === 1 && current !== NONE_LIT ? "page" : undefined} aria-expanded={g.items.length > 1 ? g === active : undefined}>
                   {g.items.length > 1 && <span className="rail-chev" aria-hidden="true">{g === active ? "▾" : "▸"}</span>}<span className="rail-name">{g.label}</span>{badge(count(g))}
                 </a>
                 {g === active && g.items.length > 1 && <div className="rail-sub">{subs}</div>}
               </div>
             ))}
+            {itemKey === "clients" && <ClientViewsSection />}
           </nav>, slot)}
         {head}
       </>
@@ -267,7 +274,7 @@ export function GroupedTabs({ groups, current, label, heading, plain, menu }: { 
       <span className="page-tabs-name"><Icon name={icon} size={20} />{label}</span>
       {!single && (
         <nav className="page-tabs-nav" aria-label={label} ref={nav}>
-          {groups.map((g) => <a key={g.label} href={g.items[0].to} aria-current={g === active ? "page" : undefined}>{g.label}{badge(count(g))}</a>)}
+          {groups.map((g) => <a key={g.label} href={g.items[0].to} aria-current={g === active && current !== NONE_LIT ? "page" : undefined}>{g.label}{badge(count(g))}</a>)}
         </nav>
       )}
       {active.items.length > 1 && !many && (compact
@@ -292,12 +299,15 @@ export function SectionTitle({ label, to }: { label: string; to: string }) {
 
 /** A menu item's page heading: its views as tabs along the top, and the view's options beside them. Which item and view
  *  come from the address, so every page under an item shows the same row. */
+/** Tells GroupedTabs that none of its pages is the one open (a saved client view is). */
+const NONE_LIT = "__none";
 export function ItemTabs({ item }: { item?: string }) {
-  const { parts } = useRoute();
+  const { parts, query } = useRoute();
   const at = locate(parts);
   const it = navItem(item || at?.item || "") || navItem(at?.item || "plan")!;
-  const current = at?.item === it.key ? at.key : "";
-  return <GroupedTabs groups={it.views} current={current} label={it.label} />;
+  // a saved client view is lit in its own section of the menu, not under All clients
+  const current = at?.item === it.key && !(it.key === "clients" && query.get("view")) ? at.key : at?.item === it.key ? NONE_LIT : "";
+  return <GroupedTabs groups={it.views} current={current} label={it.label} itemKey={it.key} />;
 }
 
 /** Older callers: a section's tabs are now its menu item's row. */

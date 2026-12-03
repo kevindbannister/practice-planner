@@ -1,5 +1,6 @@
 // The top menu: Home, then the three areas as words. Click an area and a gradient panel drops down under it with that
 // area's modules, the way the working papers menu button does.
+import { menuHref, useMenuPrefs } from "../lib/menuPrefs";
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { Icon, IconName } from "./bits";
 import { useClientHref } from "./WorkClientBar";
@@ -233,7 +234,8 @@ export function ModeMenu({ section, mode, kind, chase }: { section: string; mode
   const w = WORKSPACES[mode];
   // in Work, once a client is chosen the menu goes to that client's working papers, tax return and so on
   const clientTo = useClientHref();
-  const to = (k: string) => (mode !== "practice" ? clientTo(k) : itemHref(k));
+  const prefs = useMenuPrefs();
+  const to = (k: string) => (mode !== "practice" ? clientTo(k) : menuHref(prefs, k, itemHref(k)));
   return (
     <nav className="nv-nav mode-nav" aria-label={`${w.name} menu`}>
       <ModeSwitch kind={kind} mode={mode} />

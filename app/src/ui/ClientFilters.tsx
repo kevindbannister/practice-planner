@@ -74,6 +74,7 @@ export function FilterPanel({ f, set, groups, services, custom = [] }: { f: Crit
             <ServicePicker chosen={f.services} services={services} set={(keys) => set({ services: keys })} />
           </div>
         </div>
+        <Pick label="Status" value={f.stage} onChange={(v) => set({ stage: v as Criteria["stage"] })} options={[["", "Any"], ["active", "Active"], ["prospect", "Prospect"], ["onboarding", "Onboarding"], ["archived", "Archived"]]} />
         <Pick label="Group" value={f.group} onChange={(v) => set({ group: v })} options={[["", "Any group"], ...groups.map((g): Option => [g.key, g.title])]} />
         <div className="field">
           <span>Annual fees</span>
@@ -116,10 +117,14 @@ function CustomFilter({ def, test, set }: { def: CustomDef; test?: CustomTest; s
 }
 
 /** Saved filter combinations ("VAT clients", "Key clients without a signed letter"), kept in Settings. */
-export function ViewsBar({ f, apply }: { f: Criteria; apply: (c: Criteria) => void }) {
+/** A saved view has its own address, so it can sit in the Clients menu and be bookmarked. */
+const openView = (name: string) => { window.location.hash = `#/clients/all?view=${encodeURIComponent(name)}`; };
+
+export function ViewsBar({ f, apply, current: opened = "" }: { f: Criteria; apply: (c: Criteria) => void; current?: string }) {
   const { data, saveSetting } = useData();
   const views: View[] = useMemo(() => readViews(readSetting<unknown>(data.settings, VIEWS_KEY)), [data.settings]);
-  const [current, setCurrent] = useState("");
+  const [current, setCurrent] = useState(opened);
+  useEffect(() => { setCurrent(opened); }, [opened]);
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState("");
   const [error, setError] = useState("");
@@ -136,14 +141,14 @@ export function ViewsBar({ f, apply }: { f: Criteria; apply: (c: Criteria) => vo
     <div className="row-wrap" style={{ gap: 8 }}>
       {views.length > 0 && (
         <select className="input" aria-label="Saved views" value={current} style={{ width: "auto" }}
-          onChange={(e) => { const v = views.find((x) => x.name === e.target.value); setCurrent(e.target.value); if (v) apply(v.criteria); }}>
+          onChange={(e) => { const v = views.find((x) => x.name === e.target.value); setCurrent(e.target.value); if (v) { apply(v.criteria); openView(v.name); } }}>
           <option value="">Saved views</option>
           {views.map((v) => <option key={v.name} value={v.name}>{v.name}</option>)}
         </select>
       )}
-      {current && <button type="button" className="linkbtn" onClick={() => void store(withoutView(views, current), () => setCurrent(""))}>Delete “{current}”</button>}
+      {current && <button type="button" className="linkbtn" onClick={() => void store(withoutView(views, current), () => { setCurrent(""); if (opened) window.location.hash = "#/clients/all"; })}>Delete “{current}”</button>}
       {naming ? (
-        <form className="row-wrap" style={{ gap: 6 }} onSubmit={(e) => { e.preventDefault(); if (!name.trim()) return; void store(withView(views, name, f), () => { setCurrent(name.trim()); setNaming(false); setName(""); }); }}>
+        <form className="row-wrap" style={{ gap: 6 }} onSubmit={(e) => { e.preventDefault(); if (!name.trim()) return; const n = name.trim(); void store(withView(views, n, f), () => { setCurrent(n); setNaming(false); setName(""); openView(n); }); }}>
           <input className="input" autoFocus placeholder="Name this view" aria-label="View name" value={name} onChange={(e) => setName(e.target.value)} style={{ width: 200 }} />
           <button type="submit" className="btn small primary" disabled={!name.trim()}>Save</button>
           <button type="button" className="btn small" onClick={() => { setNaming(false); setName(""); }}>Cancel</button>

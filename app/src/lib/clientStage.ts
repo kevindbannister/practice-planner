@@ -33,3 +33,17 @@ export function currentOpportunity(clientKey: string, opportunities: Row[]): Row
 export function currentOnboarding(clientKey: string, onboardings: Row[]): Row | undefined {
   return onboardings.filter((o) => str(o.ClientKey) === clientKey && liveOnboarding(o)).sort((a, b) => str(b.Created).localeCompare(str(a.Created)))[0];
 }
+
+/** Every client's stage at once (the sets are built once, so a long client list stays quick). */
+export function stagesFor(clients: Row[], d: { onboardings: Row[]; opportunities: Row[]; jobs: Row[]; clientServices: Row[] }): Map<string, ClientStage> {
+  const onboarding = new Set(d.onboardings.filter(liveOnboarding).map((o) => str(o.ClientKey)));
+  const worked = new Set([...d.jobs.map((j) => str(j.ClientKey)), ...d.clientServices.filter((s) => s.Off !== true && s.Off !== "true").map((s) => str(s.ClientKey))]);
+  const selling = new Set(d.opportunities.filter(openOpp).map((o) => str(o.ClientKey)));
+  const out = new Map<string, ClientStage>();
+  for (const c of clients) {
+    const key = str(c.Key);
+    const status = str(c.Status).toLowerCase();
+    out.set(key, status === "archived" || status === "ceased" ? "archived" : onboarding.has(key) ? "onboarding" : status === "prospect" ? "prospect" : !worked.has(key) && selling.has(key) ? "prospect" : "active");
+  }
+  return out;
+}

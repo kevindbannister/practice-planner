@@ -6491,3 +6491,42 @@ html[data-white] .pside-item[aria-current="page"], html[data-white] .pside-view[
 @media (max-width: 720px) {
   html[data-white] .nav, html[data-white] .areas { background: #FFFFFF !important; -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
+
+/* V36.9: the second menu's extras: favourites at the top, the Clients menu's saved views, the small options button on a
+   section's heading and its pop-up (which page the section opens on; favourites), and dropping a page from the Recent bar */
+.sx-section { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 6px; }
+.sx-favs { padding-bottom: 6px; border-bottom: 1px solid var(--line-2); }
+.sx-label { display: flex; align-items: center; gap: 6px; margin: 8px 0 2px; padding: 0 8px; font-size: 12px; font-weight: 700; color: var(--ink); }
+.sx-label svg { color: #D99A1C; }
+.rail-slot .sx-link { font-weight: 500; }
+.sx-link .rail-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.sx-empty { margin: 2px 0 0; padding: 0 8px; font-size: 12.5px; color: var(--muted); }
+.rail-head .sx-head-btn { margin-left: auto; }
+.sx-head-btn { display: inline-grid; place-items: center; flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
+.sx-head-btn:hover, .sx-head-btn[aria-expanded="true"] { background: var(--line-2); color: var(--ink); }
+.sx-pop { position: fixed; z-index: 9800; width: 300px; max-height: calc(100vh - 80px); overflow-y: auto; padding: 12px 12px 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: 0 14px 36px rgba(20, 40, 80, 0.22); font-size: 13px; color: var(--ink); }
+.sx-pop h3 { margin: 2px 0 6px; font-size: 12px; font-weight: 700; color: var(--ink); }
+.sx-pop h3 + * { margin-bottom: 12px; }
+.sx-opts { display: flex; flex-direction: column; gap: 1px; }
+.sx-opts label { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 6px; border-radius: 6px; cursor: pointer; }
+.sx-opts label:hover { background: var(--line-2); }
+.sx-opts label.on { background: var(--line-2); font-weight: 600; }
+.sx-opts small { margin-left: auto; color: var(--muted); font-size: 11px; font-weight: 400; }
+.sx-favlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.sx-favlist li { display: flex; align-items: center; gap: 2px; min-height: 28px; padding-left: 6px; border-radius: 6px; }
+.sx-favlist li:hover { background: var(--line-2); }
+.sx-favlist a { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); text-decoration: none; }
+.sx-favlist button { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--muted); cursor: pointer; }
+.sx-favlist button:hover:not(:disabled) { background: var(--surface); color: var(--ink); }
+.sx-favlist button:disabled { opacity: 0.3; cursor: default; }
+.sx-pop .btn.small { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sx-hint { margin: 8px 0 0; font-size: 11.5px; color: var(--muted); }
+/* dragging a page from the Recent bar: the menu says where to drop it */
+.recent-tab[draggable] { cursor: grab; }
+html[data-page-drag] .rail-slot:not(:empty) { outline: 2px dashed #2F6FD6; outline-offset: -4px; }
+html[data-page-drag] .rail-slot:not(:empty)::before { content: "Drop here to add to favourites"; position: sticky; top: 0; z-index: 2; display: block; margin: 6px 4px; padding: 8px 10px;
+  border-radius: 8px; background: #EAF1FD; color: #1D4FA8; font-size: 12.5px; font-weight: 600; text-align: center; }
+.rail-slot.sx-drop-over { outline-style: solid !important; background: #F3F7FE !important; }
+.pside-favs { padding-bottom: 6px; margin-bottom: 6px; border-bottom: 1px solid var(--line-2); }
+.pside-favs .pside-label svg { color: #D99A1C; vertical-align: -1px; }

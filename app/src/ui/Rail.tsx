@@ -1,4 +1,5 @@
 // The left rail: workspace switch at the top, the workspace's pages as icon-over-label items, pages with several views open a panel beside them.
+import { menuHref, useMenuPrefs } from "../lib/menuPrefs";
 import { Icon, IconName, useRoute } from "./bits";
 import { goToMode } from "./navPrefs";
 import { useClientHref } from "./WorkClientBar";
@@ -18,7 +19,8 @@ export function Rail({ section, mode, kind, chase, at, look }: { section: string
   const { modules, label } = modeModules(kind, mode);
   const w = WORKSPACES[mode];
   const clientTo = useClientHref();
-  const to = (k: string) => (mode !== "practice" ? clientTo(k) : itemHref(k));
+  const prefs = useMenuPrefs();
+  const to = (k: string) => (mode !== "practice" ? clientTo(k) : menuHref(prefs, k, itemHref(k)));
   const name = (k: string) => SHORT[k] || label(k);
   const [savedAt] = useRailModesAt();
   const modesAt = at || savedAt;
@@ -87,7 +89,8 @@ export function PhoneSideMenu({ section, mode, kind, chase }: { section: string;
   const { modules, label } = modeModules(kind, mode);
   const w = WORKSPACES[mode];
   const clientTo = useClientHref();
-  const to = (k: string) => (mode !== "practice" ? clientTo(k) : itemHref(k));
+  const prefs = useMenuPrefs();
+  const to = (k: string) => (mode !== "practice" ? clientTo(k) : menuHref(prefs, k, itemHref(k)));
   useEffect(() => { setOpen(false); }, [parts.join("/")]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!open) return;
@@ -114,6 +117,12 @@ export function PhoneSideMenu({ section, mode, kind, chase }: { section: string;
               </div>
               <button type="button" className="pside-close" aria-label="Close menu" onClick={() => setOpen(false)}><Icon name="close" size={18} /></button>
             </div>
+            {prefs.favourites.length > 0 && (
+              <div className="pside-favs">
+                <div className="pside-label"><Icon name="star" size={12} /> Favourites</div>
+                {prefs.favourites.map((f) => <a key={f.to} className="pside-view" href={f.to}>{f.label}</a>)}
+              </div>
+            )}
             <a className="pside-item" href={w.home} aria-current={section === w.homeSection ? "page" : undefined}><Icon name="home" size={18} /><span>{mode === "advisory" ? "Overview" : "Home"}</span></a>
             {modules.map((k) => (
               <div key={k} className="pside-group">

@@ -22,7 +22,10 @@ export const PRACTICE_ITEMS: NavItem[] = [
     V("Tasks", [I("tasks", "Open", "#/plan/tasks"), I("projects", "Projects", "#/plan/projects"), I("done", "Done", "#/plan/done")]),
     one("notes", "Notes", "#/practice/notes"),
   ] },
-  { key: "clients", label: "Clients", to: "#/clients", views: [one("groups", "Groups", "#/clients"), one("all", "All clients", "#/clients/all")] },
+  { key: "clients", label: "Clients", to: "#/clients", views: [
+    one("groups", "Groups", "#/clients"), one("all", "All clients", "#/clients/all"), one("active", "Active clients", "#/clients/active"),
+    one("prospects", "Prospects", "#/clients/prospects"), one("archived", "Archived clients", "#/clients/archived"),
+  ] },
   { key: "sales", label: "Sales", to: "#/sales", views: [
     one("overview", "Overview", "#/sales"),
     V("Pipeline", [I("pipeline", "Pipeline", "#/sales/pipeline"), I("leads", "Leads", "#/sales/leads")]),

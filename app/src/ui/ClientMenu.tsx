@@ -7,6 +7,7 @@ import { Client } from "../lib/domain";
 import { logoSrc } from "../lib/logo";
 import { Icon, IconName, href } from "./bits";
 import { usePracticeLayout, useStripSlot } from "./StripSlot";
+import { SideFavourites } from "./SideMenuExtras";
 
 export type ClientTab = "overview" | "details" | "fees" | "people" | "work" | "tasks" | "papers" | "timeline" | "memos" | "comms" | "meetings" | "activity" | "portal" | "signing" | "forms" | "invoices" | "tax" | "numbers" | "cis" | "aml" | "clearance" | "disengage";
 export type MenuEntry = { key: ClientTab | "stage"; label: string; icon: IconName; to: string; count?: number; tone?: "amber" | "blue" };
@@ -71,6 +72,7 @@ export function ClientSideMenu({ client: c, sections, tab }: { client: Client; s
     <nav className="rail cm-rail" aria-label={`${c.Title} menu`}>
       <a className="cm-back" href={href("clients", "all")}><Icon name="left" size={12} />All clients</a>
       <div className="cm-head"><ClientMark client={c} /><strong title={c.Title}>{c.Title}</strong></div>
+      <SideFavourites />
       <List sections={sections} tab={tab} />
     </nav>,
     slot,

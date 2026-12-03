@@ -1,5 +1,7 @@
 // App shell: top bar, save indicator, and routing between pages.
 declare const __DEMO__: boolean;
+import { SideDrop } from "./SideMenuExtras";
+import { menuHref, useMenuPrefs } from "../lib/menuPrefs";
 import { QuickAddProvider, useQuickAdd } from "./QuickAdd";
 import { VERSION } from "../version";
 import { useBandHidden } from "../lib/bandPref";
@@ -139,7 +141,7 @@ export function App({ demo }: { demo: boolean }) {
     );
   } else if (status === "needs-setup" || section === "setup") {
     body = <SetupPage />;
-  } else if (section === "clients" && parts[1] === "all") {
+  } else if (section === "clients" && ["all", "active", "prospects", "archived"].includes(parts[1]) && !parts[2]) {
     body = <ClientsPage />;
   } else if (section === "clients" && parts[1]) {
     body = <ClientPage clientKey={parts[1]} tab={(["details", "fees", "people", "memos", "cis", "work", "tasks", "papers", "numbers", "comms", "meetings", "tax", "activity", "timeline", "signing", "invoices", "clearance", "disengage", "aml", "forms", "portal"].includes(parts[2]) ? parts[2] : "overview") as "overview"} />;
@@ -292,11 +294,13 @@ function TopBar({ section, routeKey, demo, ready, scrolls = false }: { section: 
   const ICONS: Record<string, IconName> = { settings: "cog", tasks: "check", compliance: "scale", reports: "chart", plan: "plan", clients: "clients",  sales: "chart", comms: "mail", practice: "layout", aml: "scale", papers: "list", tax: "calc", payroll: "coins", cosec: "building", reporting: "chart", advisory: "flag", taxplan: "calc" };
   const AREA_ICONS: Record<AreaId, IconName> = { run: "layout", deliver: "check", grow: "chart" };
   const phoneMods = modeModules(menuKind, mode);
+  const menuPrefs = useMenuPrefs();
   const ICON_TITLES: Record<string, string> = { "": "Home" };
   const PHONE_LABELS: Record<string, string> = { papers: "Papers", advisory: "Plans", practice: "Practice", taxplan: "Tax plan", reporting: "Reports" };
   return (
     <>
     {rail && <Rail section={section} mode={mode} kind={menuKind} chase={ready ? chase : 0} />}
+    {rail && <SideDrop />}
     <header className={`topbar${two ? " two" : ""}${toggle ? " mode-bar" : ""}${work || advisory ? " mode-work" : ""}${advisory ? " mode-advisory" : ""}${scrolls ? " scrolls" : ""}`}>
       <div className="topbar-left">
         <Brand />
@@ -314,7 +318,7 @@ function TopBar({ section, routeKey, demo, ready, scrolls = false }: { section: 
                 <a href={WORKSPACES[mode].home} aria-current={section === WORKSPACES[mode].homeSection ? "page" : undefined}><Icon name="home" size={22} />{mode === "advisory" ? "Overview" : "Home"}</a>
               )}
               {phoneMods.modules.filter((k) => mode !== "practice" || k !== "compliance").slice(0, 6).map((k) => (
-                <a key={k} href={mode === "practice" ? itemHref(k) : `#/${k}`} aria-current={(mode === "practice" ? locate(routeParts)?.item || current : current) === k ? "page" : undefined}>
+                <a key={k} href={mode === "practice" ? menuHref(menuPrefs, k, itemHref(k)) : `#/${k}`} aria-current={(mode === "practice" ? locate(routeParts)?.item || current : current) === k ? "page" : undefined}>
                   <Icon name={ICONS[k] || "list"} size={22} />
                   {PHONE_LABELS[k] || phoneMods.label(k)}
                   {k === "plan" && ready && chase > 0 && <span className="nav-count" aria-label={`${chase} to chase`}>{chase}</span>}

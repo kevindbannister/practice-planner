@@ -26,20 +26,23 @@ export type Criteria = {
   work: "" | "overdue" | "open" | "none";
   /** Tests on the practice's own client fields. */
   custom: CustomTest[];
+  /** Where the client stands: active, a prospect, being onboarded, or archived ("" for any). */
+  stage: "" | "active" | "prospect" | "onboarding" | "archived";
 };
 
 export const NO_FILTERS: Criteria = {
   search: "", kind: "all", attention: false, group: "", services: [], serviceMode: "any", feeMin: null, feeMax: null, feeNone: false,
-  importance: "", vat: "", yearEnd: "", aml: "", loe: "", work: "", custom: [],
+  importance: "", vat: "", yearEnd: "", aml: "", loe: "", work: "", custom: [], stage: "",
 };
 
 /** What the screen knows about one client. `services` are the work the client currently has (not stopped). */
-export type FilterRow = { client: Client; groups: string[]; services: string[]; attention: boolean; open: number; overdue: number; /** values of the practice's own fields */ custom?: Values };
+export type FilterRow = { client: Client; groups: string[]; services: string[]; attention: boolean; open: number; overdue: number; /** values of the practice's own fields */ custom?: Values; /** active, prospect, onboarding or archived */ stage?: string };
 
 const isCompany = (c: Client) => c.Kind === "Ltd" || c.Kind === "LLP";
 
 export function matchRow(f: Criteria, r: FilterRow, defs: CustomDef[] = []): boolean {
   const c = r.client;
+  if (f.stage && (r.stage || "active") !== f.stage) return false;
   if (f.custom.length && !matchCustom(defs, f.custom, r.custom || {})) return false;
   if (f.kind === "companies" && !isCompany(c)) return false;
   if (f.kind === "individuals" && isCompany(c)) return false;
@@ -77,7 +80,7 @@ export function matchRow(f: Criteria, r: FilterRow, defs: CustomDef[] = []): boo
 /** How many filters are switched on, not counting the search box and the client type buttons (which are always in view). */
 export function activeFilters(f: Criteria): number {
   return [
-    f.attention, !!f.group, f.services.length > 0, f.feeMin !== null || f.feeMax !== null || f.feeNone, !!f.importance, !!f.vat, !!f.yearEnd, !!f.aml, !!f.loe, !!f.work, f.custom.some(hasTest),
+    f.attention, !!f.stage, !!f.group, f.services.length > 0, f.feeMin !== null || f.feeMax !== null || f.feeNone, !!f.importance, !!f.vat, !!f.yearEnd, !!f.aml, !!f.loe, !!f.work, f.custom.some(hasTest),
   ].filter(Boolean).length;
 }
 
@@ -108,6 +111,7 @@ export function readCriteria(raw: unknown): Criteria {
     loe: pick(o.loe, ["", "signed", "missing"] as const, ""),
     work: pick(o.work, ["", "overdue", "open", "none"] as const, ""),
     custom: readTests(o.custom),
+    stage: pick(o.stage, ["", "active", "prospect", "onboarding", "archived"] as const, ""),
   };
 }
 

@@ -1,28 +1,38 @@
 // Clients list with filters, and the quick look panel for the selected client.
 import { useCustomDefs } from "./CustomFields";
 import { valuesOf } from "../lib/customFields";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Client, Job, KIND_LABEL, amlLabel, contactName, fmtDate, fmtMoney, holdLabel, importanceLabel, importanceOf, isOnHold, jobState, loeLabel, recordGaps, todayIso } from "../lib/domain";
 import { ClientBadge, ClientsTabs, CopyButton, DeadlineChip, ElementsLink, Icon, companiesHouseUrl, go, href, useRoute } from "./bits";
 import { elementsUrl } from "../lib/elements";
 import { ElementsImport } from "./ElementsImport";
-import { useData, useIndex } from "./data";
+import { readSetting, useData, useIndex } from "./data";
 import { svcClass } from "../lib/serviceColour";
-import { Criteria, ExportRow, NO_FILTERS, activeFilters, matchRow } from "../lib/clientFilter";
+import { Criteria, ExportRow, NO_FILTERS, VIEWS_KEY, activeFilters, matchRow, readViews } from "../lib/clientFilter";
+import { STAGE_CHIP, STAGE_LABEL, stagesFor } from "../lib/clientStage";
 import { ActionBar, FilterPanel, ViewsBar } from "./ClientFilters";
 
 export function ClientsPage() {
   const { data } = useData();
   const idx = useIndex();
-  const { query } = useRoute();
+  const { parts, query } = useRoute();
   const selectedKey = query.get("c");
   const today = todayIso();
+  // the page in the Clients menu: all clients, active ones, prospects or archived ones, or a saved view (?view=name)
+  const list = (["active", "prospects", "archived"].includes(parts[1]) ? parts[1] : "all") as "all" | "active" | "prospects" | "archived";
+  const routeStage: Criteria["stage"] = list === "active" ? "active" : list === "prospects" ? "prospect" : list === "archived" ? "archived" : "";
+  const viewName = query.get("view") || "";
+  const savedViews = useMemo(() => readViews(readSetting<unknown>(data.settings, VIEWS_KEY)), [data.settings]);
+  const fromRoute = (): Criteria => savedViews.find((v) => v.name === viewName)?.criteria || { ...NO_FILTERS, stage: routeStage };
 
-  const [f, setF] = useState<Criteria>(NO_FILTERS);
+  const [f, setF] = useState<Criteria>(fromRoute);
+  // another page in the menu (or another saved view) starts from its own filters
+  useEffect(() => { setF(fromRoute()); }, [list, viewName, savedViews.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (p: Partial<Criteria>) => setF((x) => ({ ...x, ...p }));
   const [moreOpen, setMoreOpen] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
 
+  const stages = useMemo(() => stagesFor(data.clients, { onboardings: data.onboardings, opportunities: data.opportunities, jobs: data.jobs, clientServices: data.clientServices }), [data.clients, data.onboardings, data.opportunities, data.jobs, data.clientServices]);
   const rows = useMemo(
     () =>
       data.clients.map((c) => {
@@ -32,9 +42,9 @@ export function ClientsPage() {
         const attention = live.some((j) => j.Priority === "urgent" || jobState(j, today).state === "overdue");
         const services = [...(idx.servicesByClient.get(c.Key) || [])].filter((k) => !idx.servicesOff.has(`${c.Key}|${k}`));
         const groupRows = idx.groupsByMember.get(c.Key) || [];
-        return { client: c, next: jobs[0], groupRows, groups: groupRows.map((g) => String(g.Key)), services, attention, open: jobs.length, overdue, custom: valuesOf(data.customValues, "client", c.Key) };
+        return { client: c, next: jobs[0], groupRows, groups: groupRows.map((g) => String(g.Key)), services, attention, open: jobs.length, overdue, custom: valuesOf(data.customValues, "client", c.Key), stage: stages.get(String(c.Key)) || "active" };
       }),
-    [data.clients, data.customValues, idx, today],
+    [data.clients, data.customValues, idx, today, stages],
   );
   const attentionCount = rows.filter((r) => r.attention).length;
   const customDefs = useCustomDefs();
@@ -56,7 +66,9 @@ export function ClientsPage() {
   const toggleOne = (key: string) => setPicked((p) => { const n = new Set(p); if (n.has(key)) n.delete(key); else n.add(key); return n; });
 
   const selected = selectedKey ? idx.clientByKey.get(selectedKey) : undefined;
-  const select = (key?: string) => go(key ? `/clients/all?c=${encodeURIComponent(key)}` : "/clients/all");
+  const here = `/clients/${list}`;
+  const keep = viewName ? `view=${encodeURIComponent(viewName)}` : "";
+  const select = (key?: string) => go(key ? `${here}?${keep ? `${keep}&` : ""}c=${encodeURIComponent(key)}` : `${here}${keep ? `?${keep}` : ""}`);
 
   return (
     <div className="split">
@@ -64,7 +76,7 @@ export function ClientsPage() {
         <ClientsTabs current="all" />
         <div className="page-head">
           <p className="muted" style={{ margin: 0 }}>
-            {data.clients.length} clients · {attentionCount} need attention
+            {viewName && savedViews.some((v) => v.name === viewName) ? <><strong style={{ color: "var(--ink)" }}>{viewName}</strong> · </> : null}{data.clients.length} clients · {attentionCount} need attention
           </p>
           <div className="row-wrap"><ElementsImport /></div>
         </div>
@@ -99,11 +111,11 @@ export function ClientsPage() {
           <button type="button" className="btn" aria-expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)}>
             More filters{nFilters - (f.attention ? 1 : 0) > 0 ? ` (${nFilters - (f.attention ? 1 : 0)})` : ""}
           </button>
-          {(nFilters > 0 || f.search || f.kind !== "all") && <button type="button" className="linkbtn" onClick={() => setF(NO_FILTERS)}>Clear filters</button>}
+          {(nFilters > (routeStage ? 1 : 0) || f.search || f.kind !== "all") && <button type="button" className="linkbtn" onClick={() => setF({ ...NO_FILTERS, stage: routeStage })}>Clear filters</button>}
         </div>
         {moreOpen && <FilterPanel f={f} set={set} groups={groupOptions} services={serviceOptions} custom={customDefs} />}
         <div className="row-wrap" style={{ justifyContent: "space-between" }}>
-          <ViewsBar f={f} apply={setF} />
+          <ViewsBar f={f} apply={setF} current={viewName} />
           <span className="muted" aria-live="polite">{shown.length} of {data.clients.length} clients</span>
         </div>
         {shown.length > 0 && (
@@ -125,7 +137,7 @@ export function ClientsPage() {
               </tr>
             </thead>
             <tbody>
-              {shown.map(({ client: c, next, groupRows, services }) => {
+              {shown.map(({ client: c, next, groupRows, services, stage }) => {
                 const aml = amlLabel(c.XamaStatus);
                 return (
                   <tr key={c.Key} className={`clickable${c.Key === selectedKey ? " selected" : ""}`} onClick={() => select(c.Key)}>
@@ -142,7 +154,7 @@ export function ClientsPage() {
                           >
                             {c.Title}
                           </a>
-                          <div className="cell-sub">{KIND_LABEL[c.Kind || ""] || c.Kind}{importanceOf(c) !== "normal" ? ` · ${importanceLabel(c)}` : ""}</div>
+                          <div className="cell-sub">{KIND_LABEL[c.Kind || ""] || c.Kind}{importanceOf(c) !== "normal" ? ` · ${importanceLabel(c)}` : ""}{stage !== "active" && <span className={`chip small ${STAGE_CHIP[stage as keyof typeof STAGE_CHIP] || ""}`} style={{ marginLeft: 6 }}>{STAGE_LABEL[stage as keyof typeof STAGE_LABEL]}</span>}</div>
                         </div>
                       </div>
                     </td>

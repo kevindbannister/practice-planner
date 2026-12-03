@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon, useRoute } from "./bits";
 import { useData } from "./data";
+import { endPageDrag, startPageDrag } from "./SideMenuExtras";
 import { locate } from "../lib/navItems";
 import { RECENT_EVENT, dropRecent, pushRecent, readRecent, recentLabel, writeRecent, type RecentTab } from "../lib/recentTabs";
 
@@ -75,7 +76,8 @@ export function RecentBar() {
       <span className="recent-title"><Icon name="clock" size={14} />Recent</span>
       <div className="recent-tabs">
         {list.map((t) => (
-          <span key={t.path} className={`recent-tab${t.path === path ? " on" : ""}`}>
+          <span key={t.path} className={`recent-tab${t.path === path ? " on" : ""}`} draggable title="Drag onto the menu on the left to make it a favourite"
+            onDragStart={(e) => startPageDrag(e, { to: `#/${t.path}`, label: t.label })} onDragEnd={endPageDrag}>
             <a href={`#/${t.path === "home" ? "home" : t.path}`} aria-current={t.path === path ? "page" : undefined} title={t.label}>{t.label}</a>
             {t.path !== path && <button type="button" aria-label={`Close ${t.label}`} onClick={() => close(t.path)}><Icon name="close" size={12} /></button>}
           </span>
