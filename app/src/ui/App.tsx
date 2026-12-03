@@ -25,7 +25,7 @@ import { useData, useIndex } from "./data";
 import { EditorProvider, useEditor } from "./Editors";
 import { useChaseCount } from "./chaseCount";
 import { SettingsTabs } from "./SettingsTabs";
-import { setBandSlot, setStripSlot } from "./StripSlot";
+import { setBandSlot, setStripSlot, usePracticeLayout } from "./StripSlot";
 import { RecentBar, SideResizer } from "./RailExtras";
 import { AdvisoryLine } from "./AdvisoryLine";
 import { AppearanceSync, devicePersonal, useSavePersonal } from "./appearanceKit";
@@ -258,6 +258,10 @@ function TopBar({ section, routeKey, demo, ready, scrolls = false }: { section: 
   useEffect(() => { const m = matchMedia("(min-width: 721px)"); const f = () => setWide(m.matches); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
   const rail = railPref && toggle && wide && nav.ready;
   useEffect(() => { document.documentElement.toggleAttribute("data-rail", rail); }, [rail]);
+  // with the rail and "List down the left", every page (Home too) sits in the same frame, with no strip above it
+  const [practiceLayout] = usePracticeLayout();
+  const sideList = rail && practiceLayout === "side";
+  useEffect(() => { document.documentElement.toggleAttribute("data-side-list", sideList); }, [sideList]);
   // the sheet design (grey background, white sheet, navy table headings) is used in both Practice and Work
   useEffect(() => { document.documentElement.setAttribute("data-sheet", ""); }, []);
   // the width of the window's scroll bar, so edge-to-edge strips line up exactly on every page
@@ -361,8 +365,9 @@ function TopBar({ section, routeKey, demo, ready, scrolls = false }: { section: 
     {ready && <div className="rail-slot" ref={setStripSlot} />}
     {ready && rail && <SideResizer />}
     {ready && rail && <RecentBar />}
+    {ready && rail && <div className="page-frame" aria-hidden="true" />}
     {/* the white line under the bar is permanent: every workspace always has it, in the same place, and only its contents change */}
-    {ready && wide && !bandHidden && !work && !advisory && (
+    {ready && wide && !bandHidden && !sideList && !work && !advisory && (
       <div className="band-slot" ref={setBandSlot}>
         <div className="band-default"><span className="page-tabs-name"><Icon name={ICONS[section] || "home"} size={20} />{section === "" || section === "home" ? "Home" : (ICON_TITLES[section] || phoneMods.label(section))}</span></div>
       </div>

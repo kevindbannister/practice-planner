@@ -6177,3 +6177,49 @@ html .seg button[aria-pressed="true"] { background: var(--surface); color: var(-
 }
 @media (max-width: 720px) { .recent-bar, .side-resizer { display: none; } }
 .ap-has-rail .topbar { min-height: 40px !important; height: 40px; padding: 0 8px !important; }
+
+/* V36.3: with the left rail, the page sits in a fixed frame: its border and rounded corners stay put while the page scrolls
+   inside it, and the background colour fills everything round it (so nothing shows under the bottom strip). Logo 23px,
+   6px in from the left. Three looks for the rail's selected item: square, circle or the whole item filled */
+@media (min-width: 721px) {
+  html[data-rail] .topbar .brand-logo { height: 23px !important; width: calc(23px * 439 / 96) !important; }
+  html[data-rail] .topbar .brand { margin-left: 6px; }
+
+  html[data-rail] { --frame-top: 46px; --frame-left: 72px; }
+  html[data-rail]:has(.band-slot) { --frame-top: 102px; }
+  html[data-rail]:not([data-side-folded]):has(.rail-slot:not(:empty)) { --frame-left: calc(72px + var(--side-w, 218px)); }
+  .page-frame { display: none; }
+  html[data-rail]:not([data-work]):not([data-advisory]) .page-frame { display: block; position: fixed; z-index: 9; pointer-events: none;
+    top: var(--frame-top); left: var(--frame-left); right: 6px; bottom: 44px; border: 1px solid var(--line); border-radius: 8px;
+    box-shadow: 0 0 0 100vmax var(--canvas-practice); }
+  html[data-rail]:not([data-work]):not([data-advisory]):not([data-side-folded]):has(.rail-slot:not(:empty)) .page-frame { border-left: 0; border-radius: 0 8px 8px 0; }
+  /* Work and Advisory keep their own page shapes: only the strip under the bottom bar is filled */
+  html[data-rail]:is([data-work], [data-advisory]) .page-frame { display: block; position: fixed; z-index: 9; pointer-events: none; left: 0; right: 0; bottom: 0; height: 44px; background: var(--canvas-work); }
+  html[data-rail] .rail-slot:not(:empty) { z-index: 12 !important; }
+  html[data-rail]:not([data-side-folded]) body:has(.rail-slot:not(:empty)) .side-resizer { z-index: 13; }
+  html[data-rail] .version-badge { z-index: 21; }
+
+  /* the page fills the frame exactly; the frame draws the border, so the page has none of its own */
+  html[data-rail]:not([data-work]):not([data-advisory]) body { background: var(--surface) !important; }
+  html[data-rail]:not([data-work]):not([data-advisory]) #root > :is(.page, .plan, .split):not(.paper-page) {
+    margin: calc(var(--frame-top) - 40px) 6px 0 calc(var(--frame-left) - 72px) !important; max-width: none !important; min-height: 0 !important;
+    border: 0 !important; border-radius: 0 !important; box-shadow: none !important; background: var(--surface); box-sizing: border-box; }
+  html[data-rail]:not([data-work]):not([data-advisory]) #root > :is(.page, .plan, .split):not(.paper-page) ~ :is(.page, .plan, .split) { margin-top: 0 !important; }
+  html[data-rail]:not([data-work]):not([data-advisory]) #root > .split > .split-main { border: 0 !important; border-radius: 0 !important; min-height: 0 !important; }
+
+  /* the rail's selected item: circle */
+  .lrail.lrail-look-circle .lrail-ic { border-radius: 50%; }
+  /* the rail's selected item: the whole item (icon and label) filled */
+  .lrail.lrail-look-fill .lrail-item { width: 52px; padding: 2px 0 6px; border-radius: 8px; }
+  .lrail.lrail-look-fill .lrail-item:hover { background: rgba(255, 255, 255, 0.12) !important; }
+  .lrail.lrail-look-fill .lrail-item[aria-current="page"] { background: rgba(255, 255, 255, 0.2) !important; color: #fff; }
+  .lrail.lrail-look-fill .lrail-item:hover .lrail-ic, .lrail.lrail-look-fill .lrail-item[aria-current="page"] .lrail-ic { background: transparent; }
+  .lrail.lrail-practice.lrail-look-fill .lrail-item:hover { background: rgba(27, 48, 73, 0.08) !important; }
+  .lrail.lrail-practice.lrail-look-fill .lrail-item[aria-current="page"] { background: #1B3049 !important; color: #fff; }
+  .lrail.lrail-practice.lrail-look-fill .lrail-item[aria-current="page"] .lrail-ic { background: transparent; color: #fff; }
+}
+@media (min-width: 721px) {
+  /* things that stick while the page scrolls stick to the frame's top edge, and the scroll fade under the menu is not needed */
+  html[data-rail]:not([data-work]):not([data-advisory]) #root > :is(.page, .plan, .split) { --topbar-h: calc(var(--frame-top) + 1px); }
+  html[data-rail]:not([data-work]):not([data-advisory]) body::before { display: none; }
+}

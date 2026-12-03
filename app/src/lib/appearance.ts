@@ -28,6 +28,7 @@ export const CANVASES: Canvas[] = [
   { key: "light", label: "Light", practice: "#F4F6F9", work: "#E7EBF0" },
   { key: "lighter", label: "Lighter", practice: "#F8F9FB", work: "#EEF1F5" },
   { key: "deeper", label: "Deeper", practice: "#EEF1F5", work: "#E1E6EC" },
+  { key: "white", label: "White", practice: "#FFFFFF", work: "#FFFFFF" },
 ];
 /** The eight colours a type of work can have (0 is the neutral one); the CSS variables --svc-0 to --svc-7 hold them. */
 export const SLOT_NAMES = ["Grey", "Blue", "Terracotta", "Teal", "Slate", "Orchid", "Sea green", "Violet"];

@@ -10,7 +10,7 @@ import { WorkDisplay, type Item } from "./HomeWork";
 import { Brand, Icon } from "./bits";
 import { useData } from "./data";
 import { Rail } from "./Rail";
-import type { RailModesAt } from "../lib/railPref";
+import type { RailLook, RailModesAt } from "../lib/railPref";
 
 const WIDTH = 1240;
 const SECTION: Record<Mode, string> = { practice: "home", work: "work", advisory: "advisory-overview" };
@@ -22,8 +22,8 @@ const SAMPLE = [
 
 export type PreviewTypes = { key: string; name: string; slot: number }[];
 
-export function MenuPreview({ kind, look, layout, workView, types, mode, rail = false, railAt = "top", bandHidden = false }: {
-  kind: MenuKind; look: PracticeLook; layout: "top" | "side"; workView: WorkViewChoice; types: PreviewTypes; mode: Mode; rail?: boolean; railAt?: RailModesAt; bandHidden?: boolean;
+export function MenuPreview({ kind, look, layout, workView, types, mode, rail = false, railAt = "top", railLook = "square", bandHidden = false }: {
+  kind: MenuKind; look: PracticeLook; layout: "top" | "side"; workView: WorkViewChoice; types: PreviewTypes; mode: Mode; rail?: boolean; railAt?: RailModesAt; railLook?: RailLook; bandHidden?: boolean;
 }) {
   const { user } = useData();
   const box = useRef<HTMLDivElement>(null);
@@ -85,7 +85,7 @@ export function MenuPreview({ kind, look, layout, workView, types, mode, rail = 
           {two && <TwoLineModules section={section} area={area} chase={3} />}
         </header>
         <div className="ap-rail-row">
-        {rail && <Rail section={section} mode={shownMode} kind={kind} chase={3} at={railAt} />}
+        {rail && <Rail section={section} mode={shownMode} kind={kind} chase={3} at={railAt} look={railLook} />}
         <div className="ap-stage-main">
 
         {work ? (

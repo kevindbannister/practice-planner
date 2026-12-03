@@ -5,12 +5,12 @@ import { useClientHref } from "./WorkClientBar";
 import { modeModules } from "./AreaMenu";
 import { MODES, WORKSPACES, navKeyOf, type MenuKind, type Mode } from "../lib/navAreas";
 import { itemHref, locate } from "../lib/navItems";
-import { useRailModesAt, type RailModesAt } from "../lib/railPref";
+import { useRailLook, useRailModesAt, type RailLook, type RailModesAt } from "../lib/railPref";
 
 const ICONS: Record<string, IconName> = { tasks: "check", compliance: "scale", reports: "chart", plan: "plan", clients: "clients", sales: "chart", comms: "mail", practice: "layout", aml: "scale", papers: "list", tax: "calc", payroll: "coins", cosec: "building", reporting: "chart", advisory: "flag", taxplan: "calc" };
 const SHORT: Record<string, string> = { papers: "Papers", advisory: "Plans", practice: "Practice", taxplan: "Tax plan", reporting: "Reports", comms: "Email", compliance: "Comply" };
 
-export function Rail({ section, mode, kind, chase, at }: { section: string; mode: Mode; kind: MenuKind; chase: number; at?: RailModesAt }) {
+export function Rail({ section, mode, kind, chase, at, look }: { section: string; mode: Mode; kind: MenuKind; chase: number; at?: RailModesAt; look?: RailLook }) {
   const { parts } = useRoute();
   const here = mode === "practice" ? locate(parts)?.item || navKeyOf(section) : navKeyOf(section);
   const { modules, label } = modeModules(kind, mode);
@@ -20,6 +20,8 @@ export function Rail({ section, mode, kind, chase, at }: { section: string; mode
   const name = (k: string) => SHORT[k] || label(k);
   const [savedAt] = useRailModesAt();
   const modesAt = at || savedAt;
+  const [savedLook] = useRailLook();
+  const shows = look || savedLook;
   const switcher = (
         <div className="lrail-modes" role="radiogroup" aria-label="Workspace">
         {MODES.map((m) => (
@@ -30,7 +32,7 @@ export function Rail({ section, mode, kind, chase, at }: { section: string; mode
       </div>
   );
   return (
-    <nav className={`lrail lrail-${mode} lrail-modes-${modesAt}`} aria-label={`${w.name} menu`}>
+    <nav className={`lrail lrail-${mode} lrail-modes-${modesAt} lrail-look-${shows}`} aria-label={`${w.name} menu`}>
       {modesAt === "top" && switcher}
       <a className="lrail-item" href={w.home} aria-current={section === w.homeSection ? "page" : undefined}><span className="lrail-ic"><Icon name="home" size={18} /></span><span>{mode === "advisory" ? "Overview" : "Home"}</span></a>
       {modules.map((k) => {

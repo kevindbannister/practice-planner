@@ -30,3 +30,19 @@ export function useRailModesAt(): [RailModesAt, (v: RailModesAt) => void] {
   const at = useSyncExternalStore((f) => { window.addEventListener(EVENT, f); window.addEventListener("storage", f); return () => { window.removeEventListener(EVENT, f); window.removeEventListener("storage", f); }; }, () => readRailModesAt(), () => "top" as RailModesAt);
   return [at, setRailModesAt];
 }
+
+// How the rail shows the page you are on: a rounded square round the icon (the default), a circle round the icon, or the
+// whole item (icon and label) filled. Kept on this device.
+export const RAIL_LOOK_KEY = "pp.raillook";
+export type RailLook = "square" | "circle" | "fill";
+export const readRailLook = (store: Pick<Storage, "getItem"> | undefined = typeof localStorage === "undefined" ? undefined : localStorage): RailLook => {
+  try { const v = store?.getItem(RAIL_LOOK_KEY); return v === "circle" || v === "fill" ? v : "square"; } catch { return "square"; }
+};
+export function setRailLook(v: RailLook): void {
+  try { if (v === "square") localStorage.removeItem(RAIL_LOOK_KEY); else localStorage.setItem(RAIL_LOOK_KEY, v); } catch { /* not remembered */ }
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(EVENT));
+}
+export function useRailLook(): [RailLook, (v: RailLook) => void] {
+  const v = useSyncExternalStore((f) => { window.addEventListener(EVENT, f); window.addEventListener("storage", f); return () => { window.removeEventListener(EVENT, f); window.removeEventListener("storage", f); }; }, () => readRailLook(), () => "square" as RailLook);
+  return [v, setRailLook];
+}
