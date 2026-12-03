@@ -60,11 +60,11 @@ export interface Workspace {
 
 export const WORKSPACES: Record<Mode, Workspace> = {
   practice: { id: "practice", name: "Practice", icon: "building", home: "#/", homeSection: "home", homeLabel: "Home", modules: ["plan", "clients", "sales", "comms", "practice", "aml"], labels: {}, theme: "glass" },
-  work: { id: "work", name: "Work", icon: "briefcase", home: "#/work", homeSection: "work", homeLabel: "Work home", modules: ["clients", "papers", "tax", "payroll", "cosec"], labels: { papers: "Working papers" }, theme: "navy" },
-  advisory: { id: "advisory", name: "Advisory", icon: "chart", home: "#/advisory-overview", homeSection: "advisory-overview", homeLabel: "Advisory overview", modules: ["clients", "reporting", "advisory", "taxplan"], labels: { advisory: "Freedom Plans" }, theme: "indigo" },
+  work: { id: "work", name: "Work", icon: "briefcase", home: "#/work", homeSection: "work", homeLabel: "Work home", modules: ["papers", "tax", "payroll", "cosec"], labels: { papers: "Working papers" }, theme: "navy" },
+  advisory: { id: "advisory", name: "Advisory", icon: "chart", home: "#/advisory-overview", homeSection: "advisory-overview", homeLabel: "Advisory overview", modules: ["reporting", "advisory", "taxplan"], labels: { advisory: "Freedom Plans" }, theme: "indigo" },
 };
 /** The older two-way switch keeps Advisory's modules inside Work. */
-export const LEGACY_WORK_MODULES = ["clients", "papers", "tax", "payroll", "cosec", "reporting", "advisory", "taxplan"];
+export const LEGACY_WORK_MODULES = ["papers", "tax", "payroll", "cosec", "reporting", "advisory", "taxplan"];
 export const LEGACY_WORK_LABELS: Record<string, string> = { papers: "Working papers", reporting: "Reports" };
 
 /** Every menu style. The last three switch between the three workspaces. */
