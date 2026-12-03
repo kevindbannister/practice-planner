@@ -5971,3 +5971,21 @@ html .seg button[aria-pressed="true"] { background: var(--surface); color: var(-
 .set-card nav a > svg:last-child { margin-left: auto; color: var(--muted); }
 .set-card nav a:hover { color: var(--blue-ink); background: var(--blue-soft); border-radius: 8px; }
 .set-back { display: inline-flex; align-items: center; gap: 6px; margin: 2px 0 10px; padding: 6px 10px; border: 1px solid var(--blue-line); border-radius: 9px; color: var(--blue-ink); background: var(--surface); text-decoration: none; font-weight: 600; font-size: 13px; }
+
+/* V35.94: the left rail takes its workspace's colours (Practice pale blue, Work navy, Advisory indigo), smaller labels, and the mode switch can sit at the bottom */
+@media (min-width: 721px) {
+  .rail .rail-item { font-size: 9px; font-weight: 600; letter-spacing: 0.01em; }
+  .rail.rail-modes-bottom .rail-modes { margin: auto 0 0; }
+  .rail.rail-practice { background: linear-gradient(180deg, #E7FAFF 0%, #F2F8FE 50%, #F2F3FF 100%); color: #1B3049; border-right: 1px solid #DCE8F5; }
+  .rail.rail-practice .rail-item { color: #3B5170; }
+  .rail.rail-practice .rail-item:hover, .rail.rail-practice .rail-item.open { background: rgba(27, 48, 73, 0.07); color: #1B3049; }
+  .rail.rail-practice .rail-item[aria-current="page"] { background: #1B3049; color: #fff; }
+  .rail.rail-practice .rail-modes { background: rgba(27, 48, 73, 0.07); }
+  .rail.rail-practice .rail-mode { color: #3B5170; }
+  .rail.rail-practice .rail-mode:not(.on):hover { background: rgba(27, 48, 73, 0.08); }
+  .rail.rail-practice .rail-mode.on { background: #1B3049; color: #fff; }
+  .rail.rail-work { background: linear-gradient(180deg, #1E3550, #182C44); }
+  .rail.rail-work .rail-mode.on { color: #1B3049; }
+  .rail.rail-advisory { background: linear-gradient(180deg, var(--adv-deep), var(--adv-deep-2, var(--adv-deep))); }
+  .rail.rail-advisory .rail-mode.on { color: var(--adv-deep); }
+}
