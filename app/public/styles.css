@@ -6109,7 +6109,7 @@ html .seg button[aria-pressed="true"] { background: var(--surface); color: var(-
   html[data-rail] .practice-strip.paper-top, html[data-rail][data-advisory] .paper-top:not(.work-client) { top: 40px; }
 
   /* the rail */
-  html[data-rail] .lrail { top: 46px; bottom: 44px; left: 6px; width: 60px; padding: 10px 0 8px; gap: 4px; border-radius: 8px; }
+  html[data-rail] .lrail { top: 46px; bottom: 6px; left: 6px; width: 60px; padding: 10px 0 8px; gap: 4px; border-radius: 8px; }
   .lrail .lrail-item, .lrail.lrail-practice .lrail-item { width: 60px; padding: 0 0 4px; gap: 5px; font-size: 10px; line-height: 1.15; border-radius: 0; background: transparent !important; }
   .lrail .lrail-ic { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; flex: none; }
   .lrail .lrail-ic svg { width: 18px; height: 18px; }
@@ -6162,7 +6162,7 @@ html .seg button[aria-pressed="true"] { background: var(--surface); color: var(-
   html[data-side-drag], html[data-side-drag] * { cursor: col-resize !important; user-select: none !important; }
 
   /* recent pages along the bottom, from under the rail to the right-hand edge */
-  .recent-bar { position: fixed; z-index: 20; left: 6px; right: 6px; bottom: 6px; height: 32px; box-sizing: border-box; display: flex; align-items: center; gap: 6px; padding: 0 4px 0 10px;
+  .recent-bar { position: fixed; z-index: 20; left: 72px; right: 6px; bottom: 6px; height: 32px; box-sizing: border-box; display: flex; align-items: center; gap: 6px; padding: 0 4px 0 10px;
     background: var(--surface); border: 1px solid var(--line); border-radius: 8px; font-size: 12px; }
   .recent-title { display: inline-flex; align-items: center; gap: 6px; flex: none; padding-right: 8px; border-right: 1px solid var(--line-2); color: var(--muted); font-weight: 600; }
   .recent-tabs { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; }
