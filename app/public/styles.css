@@ -6460,3 +6460,34 @@ html[data-phone-menu-open] { overflow: hidden; }
   html[data-rail] :is(.hours-head, .hours-body, .hours-foot) { grid-template-columns: 40px repeat(5, minmax(0, 1fr)) !important; }
   html[data-rail] .dtype-pick, html[data-rail] .dtype-pick select { max-width: 100%; min-width: 0; }
 }
+
+/* V36.8: the White theme. The light theme with the top bar, the rail, the page and every background behind it white, and the
+   second menu (the list beside the rail, or a client's menu) a light grey, #F9F9F9. These override the practice look's colours. */
+html[data-white] {
+  --canvas-practice: #FFFFFF !important; --canvas-work: #FFFFFF !important; --ground: #FFFFFF;
+  --practice-bar: #FFFFFF !important; --practice-line: #FFFFFF !important; --topbar-bg: #FFFFFF;
+  --side-grey: #F9F9F9;
+}
+html[data-white], html[data-white] body { background: #FFFFFF !important; }
+html[data-white] .topbar, html[data-white] .topbar::before { background: #FFFFFF !important; -webkit-backdrop-filter: none; backdrop-filter: none; }
+html[data-white] .topbar { border-bottom: 1px solid #EDEDED; }
+html[data-white] .band-slot { background: #FFFFFF !important; }
+html[data-white] .lrail.lrail-practice { background: #FFFFFF !important; border-color: #EDEDED !important; box-shadow: none; }
+html[data-white] .lrail.lrail-practice .lrail-modes { background: #F4F4F5; }
+html[data-white] .lrail.lrail-practice .lrail-item:hover .lrail-ic, html[data-white] .lrail.lrail-practice .lrail-item.open .lrail-ic { background: #F1F1F2; }
+html[data-white] .recent-bar { background: #FFFFFF !important; border-color: #EDEDED !important; }
+html[data-white] .page-frame { border-color: #EDEDED !important; }
+@media (min-width: 721px) {
+  html[data-white][data-white][data-white] .rail-slot:not(:empty), html[data-white][data-rail][data-pflat] .rail-slot:not(:empty), html[data-white][data-rail][data-work] .rail-slot:not(:empty) { background: var(--side-grey) !important; border-color: #EDEDED !important; }
+  html[data-white] .rail-slot .rail-link:hover, html[data-white] .rail-slot .rail-sub a:hover, html[data-white] .cm-item:hover { background: #EFEFEF; }
+  html[data-white] .rail-slot .rail-link[aria-current], html[data-white] .rail-slot .rail-sub a[aria-current], html[data-white] .cm-item[aria-current="page"] { background: #FFFFFF !important; box-shadow: 0 0 0 1px #E6E6E6; }
+  html[data-white] .cm-head { border-bottom-color: #ECECEC; }
+  html[data-white] .cm-item[aria-current="page"] .cm-count { background: #F1F1F2; }
+  html[data-white] .lrail-peek { background: #FFFFFF; }
+}
+/* the phone's menus: the side menu and a client's centred menu use the same light grey */
+html[data-white] .pside, html[data-white] .cm-phone-menu { background: var(--side-grey); }
+html[data-white] .pside-item[aria-current="page"], html[data-white] .pside-view[aria-current="page"] { background: #FFFFFF; box-shadow: 0 0 0 1px #E6E6E6; }
+@media (max-width: 720px) {
+  html[data-white] .nav, html[data-white] .areas { background: #FFFFFF !important; -webkit-backdrop-filter: none; backdrop-filter: none; }
+}

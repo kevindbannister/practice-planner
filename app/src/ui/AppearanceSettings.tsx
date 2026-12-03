@@ -123,9 +123,9 @@ export function AppearanceSettings() {
           </fieldset>
 
           <fieldset className="ap-field">
-            <legend>Light or dark</legend>
+            <legend>Theme</legend>
             <div className="ap-seg" role="radiogroup">
-              {([["system", "Same as this computer"], ["light", "Light"], ["dark", "Dark"]] as const).map(([k, label]) => (
+              {([["system", "Same as this computer"], ["light", "Light"], ["white", "White"], ["dark", "Dark"]] as const).map(([k, label]) => (
                 <label key={k} className={mine.theme === k ? "on" : ""}><input type="radio" name="ap-theme" checked={mine.theme === k} onChange={() => set("theme", k)} />{label}</label>
               ))}
             </div>

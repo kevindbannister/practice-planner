@@ -11,3 +11,9 @@ test("the phone menu follows the left rail unless chosen", () => {
   assert.equal(readPhoneMenu({ getItem: () => "junk" }), "auto");
   assert.equal(readPhoneMenu({ getItem: () => null }), "auto");
 });
+
+test("the White theme is kept with the rest of a person's view", async () => {
+  const { readPersonal } = await import("../src/lib/appearance");
+  assert.equal(readPersonal({ theme: "white" }).theme, "white");
+  assert.equal(readPersonal({ theme: "pink" }).theme, "system");
+});

@@ -80,7 +80,7 @@ export function lookVars(look: PracticeLook): Record<string, string> {
 
 export type Layout = "top" | "side";
 export type WorkViewChoice = "table" | "cards" | "bars" | "summary";
-export type ThemeChoice = "system" | "light" | "dark";
+export type ThemeChoice = "system" | "light" | "dark" | "white";
 /** How the job card is laid out: 1 the original single column, 2 the wide two-column card, 3 half the screen with everything in view. */
 export type JobCardVersion = "1" | "2" | "3" | "4";
 export const JOB_CARDS: [JobCardVersion, string, string][] = [
@@ -100,7 +100,7 @@ export function readPersonal(raw: unknown): Personal | undefined {
     layout: o.layout === "side" ? "side" : "top",
     workView: o.workView === "cards" || o.workView === "bars" || o.workView === "summary" ? o.workView : "table",
     tips: o.tips === true,
-    theme: o.theme === "light" || o.theme === "dark" ? o.theme : "system",
+    theme: o.theme === "light" || o.theme === "dark" || o.theme === "white" ? o.theme : "system",
     jobCard: o.jobCard === "1" || o.jobCard === "2" || o.jobCard === "3" ? o.jobCard : "4",
     updated: typeof o.updated === "string" ? o.updated : "",
   };

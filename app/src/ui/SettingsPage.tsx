@@ -233,7 +233,7 @@ function DayTypesCard() {
 function AppearanceCard() {
   const { choice, set } = useTheme();
   const { user } = useData();
-  const options: [ThemeChoice, string][] = [["system", "Match this device"], ["light", "Light"], ["dark", "Dark"]];
+  const options: [ThemeChoice, string][] = [["system", "Match this device"], ["light", "Light"], ["white", "White"], ["dark", "Dark"]];
   return (
     <section className="card pad stack" aria-labelledby="look-h" style={{ maxWidth: 560 }}>
       <h2 id="look-h">Appearance and account</h2>
