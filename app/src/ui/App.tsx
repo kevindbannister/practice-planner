@@ -26,6 +26,7 @@ import { EditorProvider, useEditor } from "./Editors";
 import { useChaseCount } from "./chaseCount";
 import { SettingsTabs } from "./SettingsTabs";
 import { setBandSlot, setStripSlot } from "./StripSlot";
+import { RecentBar, SideResizer } from "./RailExtras";
 import { AdvisoryLine } from "./AdvisoryLine";
 import { AppearanceSync, devicePersonal, useSavePersonal } from "./appearanceKit";
 import { InvoiceStageTidy } from "./InvoiceStageTidy";
@@ -358,6 +359,8 @@ function TopBar({ section, routeKey, demo, ready, scrolls = false }: { section: 
       {two && <TwoLineModules section={section} area={area} chase={ready ? chase : 0} />}
     </header>
     {ready && <div className="rail-slot" ref={setStripSlot} />}
+    {ready && rail && <SideResizer />}
+    {ready && rail && <RecentBar />}
     {/* the white line under the bar is permanent: every workspace always has it, in the same place, and only its contents change */}
     {ready && wide && !bandHidden && !work && !advisory && (
       <div className="band-slot" ref={setBandSlot}>

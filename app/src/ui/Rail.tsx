@@ -32,10 +32,10 @@ export function Rail({ section, mode, kind, chase, at }: { section: string; mode
   return (
     <nav className={`lrail lrail-${mode} lrail-modes-${modesAt}`} aria-label={`${w.name} menu`}>
       {modesAt === "top" && switcher}
-      <a className="lrail-item" href={w.home} aria-current={section === w.homeSection ? "page" : undefined}><Icon name="home" size={18} /><span>{mode === "advisory" ? "Overview" : "Home"}</span></a>
+      <a className="lrail-item" href={w.home} aria-current={section === w.homeSection ? "page" : undefined}><span className="lrail-ic"><Icon name="home" size={18} /></span><span>{mode === "advisory" ? "Overview" : "Home"}</span></a>
       {modules.map((k) => {
         const on = here === k;
-        const inner = (<><Icon name={ICONS[k] || "list"} size={18} /><span>{name(k)}</span>{k === "plan" && chase > 0 && <b className="lrail-badge">{chase}</b>}</>);
+        const inner = (<><span className="lrail-ic"><Icon name={ICONS[k] || "list"} size={18} /></span><span>{name(k)}</span>{k === "plan" && chase > 0 && <b className="lrail-badge">{chase}</b>}</>);
         return <a key={k} className="lrail-item" href={to(k)} aria-current={on ? "page" : undefined}>{inner}</a>;
       })}
       {modesAt === "bottom" && switcher}

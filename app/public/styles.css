@@ -6087,3 +6087,93 @@ html .seg button[aria-pressed="true"] { background: var(--surface); color: var(-
 @media (min-width: 901px) {
   body:has(.rail-slot:not(:empty)) :is(.hours-head, .hours-body, .hours-foot) { grid-template-columns: 46px repeat(5, minmax(88px, 1fr)); gap: 0 6px; }
 }
+
+/* V36.1: exact sizes with the left rail. Global header 40px (logo 28px, 14px icons 12px apart, 24px avatar); the rail and the
+   page list sit 6px in from every edge with 6px between them; the page list is 218px and can be dragged wider or narrower
+   (dragged right down it folds away until a menu item is clicked); a strip of recent pages runs along the bottom */
+@media (min-width: 721px) {
+  html[data-rail] { --topbar-h: 40px; }
+  html[data-rail] body { padding-bottom: 44px; }
+  html[data-rail] body .topbar, html[data-rail] body .topbar.mode-bar, html[data-rail] body .topbar.mode-work, html[data-rail] body .topbar.mode-work.scrolls,
+  html[data-rail][data-pflat]:not([data-work]):not([data-advisory]) .topbar.mode-bar:not(.mode-work) {
+    min-height: 40px !important; height: 40px !important; padding: 0 8px !important; }
+  html[data-rail] .topbar .brand-logo { height: 28px !important; max-height: none !important; width: calc(28px * 439 / 96) !important; }
+  html[data-rail] .topbar .topbar-right, html[data-rail] .topbar .bar-actions-in, html[data-rail] .topbar .bar-actions { gap: 12px !important; }
+  html[data-rail] .topbar svg { width: 14px !important; height: 14px !important; }
+  html[data-rail] .topbar .iconbtn, html[data-rail] .topbar .bell, html[data-rail] .topbar .topbar-icon, html[data-rail] .topbar .search-btn { width: 24px !important; min-width: 24px !important; height: 24px !important; min-height: 24px !important; }
+  html[data-rail] .topbar .btn { min-height: 24px; height: 24px; }
+  html[data-rail] .topbar .profile-btn, html[data-rail] .topbar .ap-avatar, html[data-rail] .topbar .avatar { width: 24px !important; height: 24px !important; min-width: 24px !important; font-size: 10px; }
+  html[data-rail] .band-slot, html[data-rail] .adv-band, html[data-rail][data-pflat]:not([data-work]):not([data-advisory]) .band-slot,
+  html[data-rail][data-pflat]:not([data-work]):not([data-advisory]) .page-tabs { top: 40px !important; }
+  html[data-rail][data-work] .work-client.paper-top, html[data-rail][data-work] .paper-page .paper-top:not(.work-client),
+  html[data-rail] .practice-strip.paper-top, html[data-rail][data-advisory] .paper-top:not(.work-client) { top: 40px; }
+
+  /* the rail */
+  html[data-rail] .lrail { top: 46px; bottom: 44px; left: 6px; width: 60px; padding: 10px 0 8px; gap: 4px; border-radius: 8px; }
+  .lrail .lrail-item, .lrail.lrail-practice .lrail-item { width: 60px; padding: 0 0 4px; gap: 5px; font-size: 10px; line-height: 1.15; border-radius: 0; background: transparent !important; }
+  .lrail .lrail-ic { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; flex: none; }
+  .lrail .lrail-ic svg { width: 18px; height: 18px; }
+  .lrail .lrail-item:hover .lrail-ic { background: rgba(255, 255, 255, 0.12); }
+  .lrail .lrail-item[aria-current="page"] .lrail-ic { background: rgba(255, 255, 255, 0.2); }
+  .lrail.lrail-practice .lrail-item:hover .lrail-ic { background: rgba(27, 48, 73, 0.08); }
+  .lrail.lrail-practice .lrail-item[aria-current="page"] { color: #1B3049; font-weight: 700; }
+  .lrail.lrail-practice .lrail-item[aria-current="page"] .lrail-ic { background: #1B3049; color: #fff; }
+  .lrail .lrail-mode { width: 32px; height: 32px; border-radius: 8px; }
+  .lrail .lrail-modes { border-radius: 10px; }
+  .lrail .lrail-badge { top: -3px; right: 6px; }
+
+  /* the page list beside the rail */
+  html[data-rail] .rail-slot:not(:empty), html[data-rail][data-pflat] .rail-slot:not(:empty), html[data-rail][data-work] .rail-slot:not(:empty) {
+    left: 72px !important; top: 46px !important; bottom: 44px !important; width: var(--side-w, 218px) !important; padding: 0 8px 10px !important;
+    border-radius: 8px 0 0 8px; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: rgba(23, 38, 58, 0.22) transparent; }
+  html[data-rail] .rail-slot::-webkit-scrollbar { width: 6px; }
+  html[data-rail] .rail-slot::-webkit-scrollbar-thumb { background: rgba(23, 38, 58, 0.22); border-radius: 3px; }
+  html[data-rail] .rail-slot::-webkit-scrollbar-track { background: transparent; }
+  html[data-rail] .rail-slot .rail, html[data-rail] .rail-slot .rail-group, html[data-rail] .rail-slot .rail-sub { gap: 2px; }
+  html[data-rail] .rail-slot .rail-head { height: 48px; margin: 0 0 4px; padding: 0 8px; gap: 10px; font-size: 16px; border-bottom: 1px solid var(--line-2); }
+  html[data-rail] .rail-slot .rail-head strong { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  html[data-rail] .rail-slot .rail-icon { width: 24px; height: 24px; flex: none; }
+  html[data-rail] .rail-slot .rail-icon svg { width: 16px; height: 16px; }
+  html[data-rail] .rail-slot .rail-link, html[data-rail] .rail-slot .rail-sub a { min-height: 28px; height: 28px; padding: 0 8px; gap: 10px; border-radius: 6px; font-size: 14px; white-space: nowrap; }
+  html[data-rail] .rail-slot .rail-link svg, html[data-rail] .rail-slot .rail-sub a svg { width: 16px; height: 16px; flex: none; }
+  html[data-rail] .rail-slot .rail-link .rail-name { overflow: hidden; text-overflow: ellipsis; }
+  html[data-rail] .rail-slot .rail-link.multi { font-size: 12px; font-weight: 600; color: var(--muted); margin-top: 6px; }
+  html[data-rail] .rail-slot .rail-link.multi.open { color: var(--ink-2); }
+  html[data-rail] .rail-slot .rail-sub { margin: 0 0 4px 8px; }
+  html[data-rail] body:has(.rail-slot:not(:empty)) .page:not(.paper-page), html[data-rail] body:has(.rail-slot:not(:empty)) .plan {
+    margin: 6px 6px 0 var(--side-w, 218px) !important; min-height: calc(100vh - 90px); border-radius: 0 8px 8px 0 !important; }
+  html[data-rail] body:has(.rail-slot:not(:empty)) .split { margin: 6px 6px 0 var(--side-w, 218px) !important; }
+  html[data-rail] body:has(.rail-slot:not(:empty)) .split > .split-main { min-height: calc(100vh - 90px); border-radius: 0 8px 8px 0 !important; }
+  html[data-rail] .page:not(.paper-page), html[data-rail] .plan { border-radius: 8px !important; }
+
+  /* folded away: the page takes the room, until a menu item is clicked */
+  html[data-rail][data-side-folded] .rail-slot:not(:empty) { display: none !important; }
+  html[data-rail][data-side-folded] body:has(.rail-slot:not(:empty)) .page:not(.paper-page), html[data-rail][data-side-folded] body:has(.rail-slot:not(:empty)) .plan,
+  html[data-rail][data-side-folded] body:has(.rail-slot:not(:empty)) .split { margin-left: 0 !important; }
+  html[data-rail][data-side-folded] body:has(.rail-slot:not(:empty)) .page:not(.paper-page), html[data-rail][data-side-folded] body:has(.rail-slot:not(:empty)) .plan,
+  html[data-rail][data-side-folded] body:has(.rail-slot:not(:empty)) .split > .split-main { border-radius: 8px !important; border-left: 1px solid var(--line) !important; }
+
+  /* the drag handle on the list's right-hand edge */
+  .side-resizer { display: none; }
+  html[data-rail]:not([data-side-folded]) body:has(.rail-slot:not(:empty)) .side-resizer { display: block; position: fixed; z-index: 8; top: 46px; bottom: 44px; left: calc(72px + var(--side-w, 218px) - 3px); width: 6px; cursor: col-resize; touch-action: none; }
+  .side-resizer::after { content: ""; position: absolute; top: 0; bottom: 0; left: 2px; width: 2px; background: transparent; transition: background 0.15s; }
+  .side-resizer:hover::after, .side-resizer:focus-visible::after, html[data-side-drag] .side-resizer::after { background: #2F6FD6; }
+  .side-resizer:focus-visible { outline: none; }
+  html[data-side-drag], html[data-side-drag] * { cursor: col-resize !important; user-select: none !important; }
+
+  /* recent pages along the bottom, from under the rail to the right-hand edge */
+  .recent-bar { position: fixed; z-index: 20; left: 6px; right: 6px; bottom: 6px; height: 32px; box-sizing: border-box; display: flex; align-items: center; gap: 6px; padding: 0 4px 0 10px;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 8px; font-size: 12px; }
+  .recent-title { display: inline-flex; align-items: center; gap: 6px; flex: none; padding-right: 8px; border-right: 1px solid var(--line-2); color: var(--muted); font-weight: 600; }
+  .recent-tabs { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; }
+  .recent-tab { display: inline-flex; align-items: center; flex: none; max-width: 200px; height: 24px; border-radius: 6px; color: var(--ink-2); }
+  .recent-tab a { padding: 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; text-decoration: none; line-height: 24px; }
+  .recent-tab:hover { background: var(--line-2); color: var(--ink); }
+  .recent-tab.on { background: var(--line-2); color: var(--ink); font-weight: 600; }
+  .recent-tab button { display: grid; place-items: center; width: 18px; height: 18px; margin: 0 3px 0 -6px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--muted); cursor: pointer; opacity: 0; }
+  .recent-tab:hover button, .recent-tab button:focus-visible { opacity: 1; }
+  .recent-tab button:hover { background: rgba(23, 38, 58, 0.1); color: var(--ink); }
+  html[data-rail] .version-badge { bottom: 44px; }
+}
+@media (max-width: 720px) { .recent-bar, .side-resizer { display: none; } }
+.ap-has-rail .topbar { min-height: 40px !important; height: 40px; padding: 0 8px !important; }
