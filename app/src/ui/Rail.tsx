@@ -23,14 +23,14 @@ export function Rail({ section, mode, kind, chase }: { section: string; mode: Mo
       <div className="rail-modes" role="radiogroup" aria-label="Workspace">
         {MODES.map((m) => (
           <button key={m} type="button" role="radio" aria-checked={mode === m} className={`rail-mode mode-${m}${mode === m ? " on" : ""}`} aria-label={WORKSPACES[m].name} title={WORKSPACES[m].name} onClick={() => { if (mode !== m) goToMode(m); }}>
-            <Icon name={WORKSPACES[m].icon} size={18} />
+            <Icon name={WORKSPACES[m].icon} size={16} />
           </button>
         ))}
       </div>
-      <a className="rail-item" href={w.home} aria-current={section === w.homeSection ? "page" : undefined}><Icon name="home" size={22} /><span>{mode === "advisory" ? "Overview" : "Home"}</span></a>
+      <a className="rail-item" href={w.home} aria-current={section === w.homeSection ? "page" : undefined}><Icon name="home" size={18} /><span>{mode === "advisory" ? "Overview" : "Home"}</span></a>
       {modules.map((k) => {
         const on = here === k;
-        const inner = (<><Icon name={ICONS[k] || "list"} size={22} /><span>{name(k)}</span>{k === "plan" && chase > 0 && <b className="rail-badge">{chase}</b>}</>);
+        const inner = (<><Icon name={ICONS[k] || "list"} size={18} /><span>{name(k)}</span>{k === "plan" && chase > 0 && <b className="rail-badge">{chase}</b>}</>);
         if (hasMenu(k) && (mode === "practice" || k === "plan")) {
           const at = on ? whereIs(k, parts) : { group: "", text: "" };
           return <PageMenu key={k} side groups={menuEntries(k)} current={at.group} here={on} label={name(k)} className="rail-item" title={`${name(k)}: choose a page`}>{inner}</PageMenu>;

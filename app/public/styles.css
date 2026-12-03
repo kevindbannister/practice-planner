@@ -5940,18 +5940,18 @@ html .seg button[aria-pressed="true"] { background: var(--surface); color: var(-
 /* V35.91: left rail menu (Appearance > "Left rail menu"), desktop only */
 .rail { display: none; }
 @media (min-width: 721px) {
-  .rail { display: flex; flex-direction: column; align-items: center; gap: 4px; position: fixed; z-index: 30; left: 0; top: 0; bottom: 0; width: 84px; padding: 14px 6px; background: #14284A; color: #C9D6EA; overflow-y: auto; }
-  .rail-modes { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; padding: 6px; border-radius: 14px; background: rgba(255,255,255,0.07); }
-  .rail-mode { width: 40px; height: 40px; padding: 0; border: 0; border-radius: 11px; background: transparent; color: #C9D6EA; display: grid; place-items: center; cursor: pointer; }
+  .rail { display: flex; flex-direction: column; align-items: center; gap: 4px; position: fixed; z-index: 30; left: 0; top: 0; bottom: 0; width: 60px; padding: 10px 4px; gap: 2px; background: #14284A; color: #C9D6EA; overflow-y: auto; }
+  .rail-modes { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; padding: 4px; border-radius: 12px; gap: 4px; background: rgba(255,255,255,0.07); }
+  .rail-mode { width: 32px; height: 32px; padding: 0; border: 0; border-radius: 9px; background: transparent; color: #C9D6EA; display: grid; place-items: center; cursor: pointer; }
   .rail-mode.on { background: #fff; color: #14284A; }
   .rail-mode:not(.on):hover { background: rgba(255,255,255,0.12); }
-  .rail-item { position: relative; width: 72px; padding: 9px 2px 7px; border: 0; border-radius: 12px; background: transparent; color: #C9D6EA; display: flex; flex-direction: column; align-items: center; gap: 4px; font: 600 11.5px/1.15 inherit; text-align: center; text-decoration: none; cursor: pointer; }
+  .rail-item { position: relative; width: 52px; padding: 6px 1px 5px; border: 0; border-radius: 10px; background: transparent; color: #C9D6EA; display: flex; flex-direction: column; align-items: center; gap: 2px; font: 600 10px/1.1 inherit; text-align: center; text-decoration: none; cursor: pointer; }
   .rail-item:hover, .rail-item.open { background: rgba(255,255,255,0.1); color: #fff; }
   .rail-item[aria-current="page"] { background: rgba(255,255,255,0.16); color: #fff; }
-  .rail-badge { position: absolute; top: 4px; right: 10px; min-width: 18px; padding: 1px 5px; border-radius: 999px; background: #E5484D; color: #fff; font-size: 10.5px; line-height: 1.3; }
-  html[data-rail] body { padding-left: 84px; }
+  .rail-badge { position: absolute; top: 1px; right: 3px; min-width: 15px; padding: 0 4px; border-radius: 999px; background: #E5484D; color: #fff; font-size: 9.5px; line-height: 1.4; }
+  html[data-rail] body { padding-left: 60px; }
   html[data-rail] .topbar-left > .hide-phone { display: none; }
   html[data-rail] .topbar-left { gap: 0; }
-  html[data-rail] .band-slot, html[data-rail] .adv-band { left: 84px !important; }
-  html[data-rail][data-pflat]:not([data-work]):not([data-advisory]) .page-tabs { width: calc(100vw - var(--sb, 0px) - 84px); margin-left: calc(50% - (100vw - var(--sb, 0px) - 84px) / 2); }
+  html[data-rail] .band-slot, html[data-rail] .adv-band { left: 60px !important; }
+  html[data-rail][data-pflat]:not([data-work]):not([data-advisory]) .page-tabs { width: calc(100vw - var(--sb, 0px) - 60px); margin-left: calc(50% - (100vw - var(--sb, 0px) - 60px) / 2); }
 }
