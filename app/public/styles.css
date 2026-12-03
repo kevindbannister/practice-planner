@@ -6143,7 +6143,7 @@ html .seg button[aria-pressed="true"] { background: var(--surface); color: var(-
   html[data-rail] .practice-strip.paper-top, html[data-rail][data-advisory] .paper-top:not(.work-client) { top: 40px; }
 
   /* the rail */
-  html[data-rail] .lrail { top: 46px; bottom: 6px; left: 6px; width: 60px; padding: 10px 0 8px; gap: 4px; border-radius: 8px; }
+  html[data-rail] .lrail { top: 40px; bottom: 6px; left: 6px; width: 60px; padding: 10px 0 8px; gap: 4px; border-radius: 8px; }
   .lrail .lrail-item, .lrail.lrail-practice .lrail-item { width: 60px; padding: 0 0 4px; gap: 5px; font-size: 10px; line-height: 1.15; border-radius: 0; background: transparent !important; }
   .lrail .lrail-ic { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; flex: none; }
   .lrail .lrail-ic svg { width: 18px; height: 18px; }
@@ -6158,7 +6158,7 @@ html .seg button[aria-pressed="true"] { background: var(--surface); color: var(-
 
   /* the page list beside the rail */
   html[data-rail] .rail-slot:not(:empty), html[data-rail][data-pflat] .rail-slot:not(:empty), html[data-rail][data-work] .rail-slot:not(:empty) {
-    left: var(--rail-x, 72px) !important; top: 46px !important; bottom: 44px !important; width: var(--side-w, 218px) !important; padding: 0 8px 10px !important;
+    left: var(--rail-x, 72px) !important; top: 40px !important; bottom: 44px !important; width: var(--side-w, 218px) !important; padding: 0 8px 10px !important;
     border-radius: 8px 0 0 8px; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: rgba(23, 38, 58, 0.22) transparent; }
   html[data-rail] .rail-slot::-webkit-scrollbar { width: 6px; }
   html[data-rail] .rail-slot::-webkit-scrollbar-thumb { background: rgba(23, 38, 58, 0.22); border-radius: 3px; }
@@ -6189,7 +6189,7 @@ html .seg button[aria-pressed="true"] { background: var(--surface); color: var(-
 
   /* the drag handle on the list's right-hand edge */
   .side-resizer { display: none; }
-  html[data-rail]:not([data-side-folded]) body:has(.rail-slot:not(:empty)) .side-resizer { display: block; position: fixed; z-index: 8; top: 46px; bottom: 44px; left: calc(var(--rail-x, 72px) + var(--side-w, 218px) - 3px); width: 6px; cursor: col-resize; touch-action: none; }
+  html[data-rail]:not([data-side-folded]) body:has(.rail-slot:not(:empty)) .side-resizer { display: block; position: fixed; z-index: 8; top: 40px; bottom: 44px; left: calc(var(--rail-x, 72px) + var(--side-w, 218px) - 3px); width: 6px; cursor: col-resize; touch-action: none; }
   .side-resizer::after { content: ""; position: absolute; top: 0; bottom: 0; left: 2px; width: 2px; background: transparent; transition: background 0.15s; }
   .side-resizer:hover::after, .side-resizer:focus-visible::after, html[data-side-drag] .side-resizer::after { background: #2F6FD6; }
   .side-resizer:focus-visible { outline: none; }
@@ -6219,8 +6219,8 @@ html .seg button[aria-pressed="true"] { background: var(--surface); color: var(-
   html[data-rail] .topbar .brand-logo { height: 23px !important; width: calc(23px * 439 / 96) !important; }
   html[data-rail] .topbar .brand { margin-left: 6px; }
 
-  html[data-rail] { --frame-top: 46px; --frame-left: var(--rail-x, 72px); }
-  html[data-rail]:has(.band-slot) { --frame-top: 102px; }
+  html[data-rail] { --frame-top: 40px; --frame-left: var(--rail-x, 72px); }
+  html[data-rail]:has(.band-slot) { --frame-top: 96px; }
   html[data-rail]:not([data-side-folded]):has(.rail-slot:not(:empty)) { --frame-left: calc(var(--rail-x, 72px) + var(--side-w, 218px)); }
   .page-frame { display: none; }
   html[data-rail]:not([data-work]):not([data-advisory]) .page-frame { display: block; position: fixed; z-index: 9; pointer-events: none;
@@ -6262,7 +6262,7 @@ html .seg button[aria-pressed="true"] { background: var(--surface); color: var(-
    opened without clicking the item first */
 .lrail-peek { display: none; }
 @media (min-width: 721px) {
-  .lrail-peek { display: flex; flex-direction: column; gap: 2px; position: fixed; z-index: 31; left: var(--rail-x, 72px); top: 46px; bottom: 44px; width: 218px; box-sizing: border-box;
+  .lrail-peek { display: flex; flex-direction: column; gap: 2px; position: fixed; z-index: 31; left: var(--rail-x, 72px); top: 40px; bottom: 44px; width: 218px; box-sizing: border-box;
     padding: 0 8px 10px; overflow-y: auto; overflow-x: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
     box-shadow: 0 4px 12px rgba(20, 40, 80, 0.08), 0 16px 40px rgba(20, 40, 80, 0.16); animation: lrail-peek-in 0.12s ease-out;
     scrollbar-width: thin; scrollbar-color: rgba(23, 38, 58, 0.22) transparent; }
