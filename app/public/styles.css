@@ -5920,3 +5920,19 @@ html .topbar .search-btn .search-btn-text, html .topbar .search-btn .search-kbd 
 .me-client:hover, .me-client:focus-visible { border-color: var(--navy); background: color-mix(in srgb, var(--navy) 6%, var(--surface)); outline: none; }
 .me-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 .cwe { padding: 28px; text-align: left; max-width: 640px; }
+
+/* V35.90: modern clean look - floating header card, pale blue-grey ground, soft rounded cards, outlined toolbar buttons, segmented views */
+:root { --canvas-practice: #EEF2F8; --canvas-work: #E4EAF2; }
+html[data-sheet]:not([data-work]):not([data-advisory]), html[data-sheet]:not([data-work]):not([data-advisory]) body { background: var(--canvas-practice); }
+html .card, html .panel, html[data-sheet] .page:not(.home) .card, html[data-sheet] .page:not(.home) .panel, html[data-sheet] .plan .card { border-radius: 18px; border: 1px solid #E3E9F2; box-shadow: 0 1px 2px rgba(20, 40, 80, 0.04), 0 6px 20px rgba(20, 40, 80, 0.06); }
+html .btn { border-radius: 10px; }
+html .btn.small { border-radius: 9px; }
+html .seg { border-radius: 10px; padding: 3px; gap: 2px; background: var(--line-2); border-color: transparent; }
+html .seg button { border-radius: 8px; background: transparent; min-height: 36px; }
+html .seg button[aria-pressed="true"] { background: var(--surface); color: var(--blue-ink); box-shadow: 0 1px 3px rgba(20, 40, 80, 0.12); }
+/* the bar and its title band stay joined and edge to edge (as before) but are plain white over the pale ground, with a soft shadow */
+:root { --practice-bar: #FFFFFF; }
+@media (min-width: 721px) {
+  html[data-pflat]:not([data-work]):not([data-advisory]) .topbar.mode-bar:not(.mode-work) { background: #fff !important; background-color: #fff !important; box-shadow: 0 1px 0 #E3E9F2, 0 6px 20px rgba(20, 40, 80, 0.05); }
+  html[data-pflat]:not([data-work]):not([data-advisory]) .page-tabs { background: #fff !important; box-shadow: 0 1px 0 #E3E9F2, 0 8px 18px rgba(20, 40, 80, 0.04); }
+}
