@@ -6014,3 +6014,25 @@ html .seg button[aria-pressed="true"] { background: var(--surface); color: var(-
   .lrail.lrail-practice { border: 1px solid #DCE8F5; }
   .ap-stage .lrail { margin: 8px; min-height: calc(100% - 16px); }
 }
+
+/* V35.98: with the left rail, the top bar runs the full width (logo in the far corner) and is slimmer (52px); the rail sits under it and never scrolls sideways */
+@media (min-width: 721px) {
+  .lrail { overflow-x: hidden; overflow-y: auto; scrollbar-width: none; }
+  .lrail::-webkit-scrollbar { display: none; }
+  html[data-rail] { --topbar-h: 52px; }
+  html[data-rail] .lrail { top: 60px; }
+  html[data-rail] body .topbar, html[data-rail] body .topbar.mode-bar, html[data-rail] body .topbar.mode-work, html[data-rail] body .topbar.mode-work.scrolls,
+  html[data-rail][data-pflat]:not([data-work]):not([data-advisory]) .topbar.mode-bar:not(.mode-work) {
+    margin-left: -76px !important; min-height: 52px !important; height: 52px; padding: 0 16px 0 18px !important; }
+  html[data-rail] .topbar .brand-logo, html[data-rail] .topbar .brand img, html[data-rail] .topbar .brand svg { max-height: 22px; }
+  html[data-rail] .topbar .iconbtn, html[data-rail] .topbar .bell, html[data-rail] .topbar .topbar-icon, html[data-rail] .topbar .search-btn, html[data-rail] .topbar .ap-avatar { width: 36px !important; min-width: 36px !important; height: 36px !important; min-height: 36px !important; padding: 0 !important; }
+  html[data-rail] .topbar .btn { min-height: 36px; height: 36px; }
+  html[data-rail] .topbar .profile-btn, html[data-rail] .topbar .avatar { width: 36px; height: 36px; }
+  html[data-rail] .band-slot, html[data-rail] .adv-band, html[data-rail][data-pflat]:not([data-work]):not([data-advisory]) .band-slot,
+  html[data-rail][data-pflat]:not([data-work]):not([data-advisory]) .page-tabs { top: 52px !important; }
+  html[data-rail][data-work] .work-client.paper-top, html[data-rail][data-work] .paper-page .paper-top:not(.work-client),
+  html[data-rail] .practice-strip.paper-top, html[data-rail][data-advisory] .paper-top:not(.work-client) { top: 52px; }
+}
+.ap-stage.ap-has-rail { display: block; }
+.ap-has-rail .ap-rail-row { display: flex; align-items: stretch; }
+.ap-has-rail .topbar { min-height: 52px !important; height: 52px; padding: 0 16px 0 18px !important; }

@@ -64,8 +64,6 @@ export function MenuPreview({ kind, look, layout, workView, types, mode, rail = 
   return (
     <div ref={box} className="ap-preview" style={{ height }} aria-hidden="true">
       <div ref={stage} className={`ap-stage${work || advisory ? " ap-work" : ""}${rail ? " ap-has-rail" : ""}`} style={{ ...vars, width: WIDTH, transform: `scale(${scale})` }}>
-        {rail && <Rail section={section} mode={shownMode} kind={kind} chase={3} at={railAt} />}
-        <div className="ap-stage-main">
         <header className={`topbar${two ? " two" : ""}${toggle ? " mode-bar" : ""}${work || advisory ? " mode-work" : ""}${advisory ? " mode-advisory" : ""}`}>
           <div className="topbar-left">
             <Brand />
@@ -86,6 +84,9 @@ export function MenuPreview({ kind, look, layout, workView, types, mode, rail = 
           </div>
           {two && <TwoLineModules section={section} area={area} chase={3} />}
         </header>
+        <div className="ap-rail-row">
+        {rail && <Rail section={section} mode={shownMode} kind={kind} chase={3} at={railAt} />}
+        <div className="ap-stage-main">
 
         {work ? (
           <div className="ap-line ap-line-work">
@@ -122,6 +123,7 @@ export function MenuPreview({ kind, look, layout, workView, types, mode, rail = 
             <div className="ap-hw-head"><h2>Work by type</h2></div>
             <WorkDisplay view={workView} items={items} bands={bandsShown(false)} />
           </section>
+        </div>
         </div>
         </div>
       </div>
