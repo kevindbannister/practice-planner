@@ -12,7 +12,8 @@ const get = (k: string) => { try { return localStorage.getItem(k); } catch { ret
 const put = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* this visit only */ } };
 
 const JOB_CARD_KEY = "pp.jobcard";
-const readJobCard = (): JobCardVersion => { const v = get(JOB_CARD_KEY); return v === "1" || v === "2" || v === "3" ? v : "4"; };
+// the job card is always version 4 now
+const readJobCard = (): JobCardVersion => "4";
 /** Which job card layout this person uses (Settings, Appearance). */
 export function useJobCard(): JobCardVersion {
   const [v, setV] = useState<JobCardVersion>(readJobCard);
@@ -30,7 +31,7 @@ export function usePracticeLook(): PracticeLook {
 export function devicePersonal(): Personal {
   const v = get("pp.home.view");
   return {
-    layout: get("pp.practice.layout") === "side" ? "side" : "top",
+    layout: "side",
     workView: v === "cards" || v === "bars" || v === "summary" ? v : "table",
     tips: get("pp.tips") === "1",
     theme: storedTheme(),
@@ -49,7 +50,7 @@ export function applyPersonal(p: Personal) {
   put("pp.tips", p.tips ? "1" : "0");
   document.documentElement.toggleAttribute("data-tips", p.tips);
   setTheme(p.theme);
-  setPalette(p.palette);
+  setPalette("standard");
   put(JOB_CARD_KEY, p.jobCard);
   window.dispatchEvent(new Event("pp-jobcard"));
   if (p.updated) put(STAMP, p.updated);

@@ -44,7 +44,8 @@ export function InStrip({ children }: { children: ReactNode }) {
 /** How Practice pages show a section's views: along the top of the page, or listed down the left. Remembered on this device. */
 export type PracticeLayout = "top" | "side";
 const LAYOUT_KEY = "pp.practice.layout";
-const readLayout = (): PracticeLayout => { try { return localStorage.getItem(LAYOUT_KEY) === "side" ? "side" : "top"; } catch { return "top"; } };
+// both menu layouts (Vertical and Horizontal) list the views down the left, so this is always "side" now
+const readLayout = (): PracticeLayout => "side";
 export function usePracticeLayout(): [PracticeLayout, (v: PracticeLayout) => void] {
   const [v, setV] = useState<PracticeLayout>(readLayout);
   useEffect(() => {

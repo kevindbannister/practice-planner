@@ -60,12 +60,14 @@ export function useTheme(): { choice: ThemeChoice; dark: boolean; set: (c: Theme
 
 /* ---------- the colour scheme ---------- */
 
+// The White colours are no longer offered (the theme is just light, dark or the computer's), so the standard colours always show.
 export function storedPalette(): PaletteChoice {
   try {
-    return localStorage.getItem(PALETTE_KEY) === "white" || localStorage.getItem(KEY) === "white" ? "white" : "standard";
+    localStorage.removeItem(PALETTE_KEY);
   } catch {
-    return "standard";
+    /* nothing to clear */
   }
+  return "standard";
 }
 const paletteListeners = new Set<() => void>();
 export function setPalette(choice: PaletteChoice) {

@@ -8,7 +8,7 @@
 // - A change shows straight away, then is saved to the account. If that save fails the menu style goes back to the
 //   last one that did save, and the profile menu says so.
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import { DEFAULT_MENU, MenuKind, Mode, NavPrefs, defaultPrefs, effectiveMode, isThreeMode, landing, migrateLegacy, mergePrefs, noteVisit, prefsKey, readPrefs, sectionOfHash } from "../lib/navAreas";
+import { DEFAULT_MENU, MenuKind, Mode, NavPrefs, defaultPrefs, effectiveMode, isModeKind, isThreeMode, landing, migrateLegacy, mergePrefs, noteVisit, prefsKey, readPrefs, sectionOfHash } from "../lib/navAreas";
 import { readSetting, useData } from "./data";
 
 type State = {
@@ -89,7 +89,9 @@ export function useNavState(): State {
 /** The menu style in use, and a way to change it. */
 export function useMenuKind(): [MenuKind, (k: MenuKind) => void] {
   const s = useNavState();
-  return [s.ready ? s.prefs.menuStyle : DEFAULT_MENU, setMenuStyle];
+  // only the Practice/Work + Advisory switch is offered now; an older style saved on an account shows as that
+  const k = s.ready ? s.prefs.menuStyle : DEFAULT_MENU;
+  return [isModeKind(k) ? k : DEFAULT_MENU, setMenuStyle];
 }
 /** The workspace showing: the page's own, or on a shared page (Clients, Settings…) the one you were last in. */
 export function useMode(section: string): Mode {

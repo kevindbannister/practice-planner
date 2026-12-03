@@ -258,15 +258,20 @@ function TopBar({ section, routeKey, demo, ready, scrolls = false }: { section: 
   const [railPref] = useRail();
   const [wide, setWide] = useState(() => typeof matchMedia === "function" && matchMedia("(min-width: 721px)").matches);
   useEffect(() => { const m = matchMedia("(min-width: 721px)"); const f = () => setWide(m.matches); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
-  const rail = railPref && toggle && wide && nav.ready;
+  // two menu layouts, both with the second menu down the left in a framed page: Vertical (the icon rail down the left)
+  // and Horizontal (the menu across the top bar). "frame" is that shared layout; "rail" is the icon rail itself.
+  const frame = toggle && wide && nav.ready;
+  const rail = frame && railPref;
+  const horiz = frame && !railPref;
+  useEffect(() => { document.documentElement.toggleAttribute("data-horiz", horiz); }, [horiz]);
   // on a phone: the bar along the bottom, or the side menu from ☰ (by default, whenever the left rail is chosen)
   const [phonePref] = usePhoneMenu();
   const phoneSide = toggle && nav.ready && phoneMenuShown(phonePref, railPref) === "side";
   useEffect(() => { document.documentElement.toggleAttribute("data-phone-side", phoneSide); }, [phoneSide]);
-  useEffect(() => { document.documentElement.toggleAttribute("data-rail", rail); }, [rail]);
+  useEffect(() => { document.documentElement.toggleAttribute("data-rail", frame); }, [frame]);
   // with the rail and "List down the left", every page (Home too) sits in the same frame, with no strip above it
   const [practiceLayout] = usePracticeLayout();
-  const sideList = rail && practiceLayout === "side";
+  const sideList = frame && practiceLayout === "side";
   useEffect(() => { document.documentElement.toggleAttribute("data-side-list", sideList); }, [sideList]);
   // the sheet design (grey background, white sheet, navy table headings) is used in both Practice and Work
   useEffect(() => { document.documentElement.setAttribute("data-sheet", ""); }, []);
@@ -300,7 +305,7 @@ function TopBar({ section, routeKey, demo, ready, scrolls = false }: { section: 
   return (
     <>
     {rail && <Rail section={section} mode={mode} kind={menuKind} chase={ready ? chase : 0} />}
-    {rail && <SideDrop />}
+    {frame && <SideDrop />}
     <header className={`topbar${two ? " two" : ""}${toggle ? " mode-bar" : ""}${work || advisory ? " mode-work" : ""}${advisory ? " mode-advisory" : ""}${scrolls ? " scrolls" : ""}`}>
       <div className="topbar-left">
         <Brand />
@@ -373,9 +378,9 @@ function TopBar({ section, routeKey, demo, ready, scrolls = false }: { section: 
       {two && <TwoLineModules section={section} area={area} chase={ready ? chase : 0} />}
     </header>
     {ready && <div className="rail-slot" ref={setStripSlot} />}
-    {ready && rail && <SideResizer />}
-    {ready && rail && <RecentBar />}
-    {ready && rail && <div className="page-frame" aria-hidden="true" />}
+    {ready && frame && <SideResizer />}
+    {ready && frame && <RecentBar />}
+    {ready && frame && <div className="page-frame" aria-hidden="true" />}
     {/* the white line under the bar is permanent: every workspace always has it, in the same place, and only its contents change */}
     {ready && wide && !bandHidden && !sideList && !work && !advisory && (
       <div className="band-slot" ref={setBandSlot}>

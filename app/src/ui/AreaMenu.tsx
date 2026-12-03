@@ -10,7 +10,7 @@ import { goToMode, useNavState } from "./navPrefs";
 import { itemHref, locate } from "../lib/navItems";
 import { useRoute } from "./bits";
 
-const ICONS: Record<string, IconName> = { plan: "plan", clients: "clients", sales: "chart", comms: "mail", practice: "layout", aml: "scale", papers: "list", tax: "calc", payroll: "coins", cosec: "building", reporting: "chart", advisory: "flag", taxplan: "calc" };
+const ICONS: Record<string, IconName> = { tasks: "check", compliance: "scale", reports: "chart", plan: "plan", clients: "clients", sales: "chart", comms: "mail", practice: "layout", aml: "scale", papers: "list", tax: "calc", payroll: "coins", cosec: "building", reporting: "chart", advisory: "flag", taxplan: "calc" };
 
 export function AreaMenu({ section, chase = 0, rename = false, children }: { section: string; chase?: number; rename?: boolean; children?: ReactNode }) {
   const [open, setOpen] = useState<AreaId | null>(null);
@@ -239,9 +239,10 @@ export function ModeMenu({ section, mode, kind, chase }: { section: string; mode
   return (
     <nav className="nv-nav mode-nav" aria-label={`${w.name} menu`}>
       <ModeSwitch kind={kind} mode={mode} />
-      <a className="nv-link nv-home-link" href={w.home} aria-label={w.homeLabel} title={w.homeLabel} aria-current={section === w.homeSection ? "page" : undefined}><Icon name="home" size={18} /></a>
+      <a className="nv-link nv-home-link" href={w.home} aria-label={w.homeLabel} title={w.homeLabel} aria-current={section === w.homeSection ? "page" : undefined}><Icon name="home" size={16} /><span className="nv-home-text">{mode === "advisory" ? "Overview" : "Home"}</span></a>
       {modules.map((k) => (
-        <a key={k} className="nv-link" href={to(k)} aria-current={here === k ? "page" : undefined}>
+        <a key={k} className="nv-link" href={to(k)} title={label(k)} aria-current={here === k ? "page" : undefined}>
+          <Icon name={ICONS[k] || "list"} size={16} />
           {label(k)}
           {k === "plan" && chase > 0 && <span className="nav-count" aria-label={`${chase} to chase`}>{chase}</span>}
         </a>

@@ -105,7 +105,7 @@ export function readPersonal(raw: unknown): Personal | undefined {
     // "white" was briefly a theme: it meant light, with the White colours
     theme: o.theme === "light" || o.theme === "dark" ? o.theme : o.theme === "white" ? "light" : "system",
     palette: o.palette === "white" || o.theme === "white" ? "white" : "standard",
-    jobCard: o.jobCard === "1" || o.jobCard === "2" || o.jobCard === "3" ? o.jobCard : "4",
+    jobCard: "4",
     updated: typeof o.updated === "string" ? o.updated : "",
   };
 }

@@ -1,25 +1,24 @@
 // Settings, Appearance. Two parts:
-// - Your view: the menu style, how Practice pages show their tabs, how Work by type is drawn, light or dark, and tips. Saved to your
+// - Your view: the menu (Vertical or Horizontal), how Work by type is drawn, light or dark, the phone menu, and tips. Saved to your
 //   account, so it follows you to any computer.
 // - Practice look: the colours everyone sees. Only a partner or manager can change them (anyone, until people are set up).
 // The preview on the right shows the choices before they are saved. Nothing changes in the app until Save is pressed.
 import { useEffect, useMemo, useState } from "react";
-import { ADVISORY_BARS, CANVASES, JOB_CARDS, JobCardVersion, LOOK_KEY, PRACTICE_BARS, PracticeLook, Preset, SLOT_NAMES, WORK_BARS, WorkViewChoice } from "../lib/appearance";
-import { MENU_KINDS, MenuKind, Mode, isModeKind } from "../lib/navAreas";
+import { ADVISORY_BARS, CANVASES, LOOK_KEY, PRACTICE_BARS, PracticeLook, Preset, SLOT_NAMES, WORK_BARS, WorkViewChoice } from "../lib/appearance";
+import { DEFAULT_MENU, Mode } from "../lib/navAreas";
 import { can } from "../lib/checklist";
 import { builtInSlot, serviceSlot } from "../lib/serviceColour";
 import { useMenuKind } from "./AreaMenu";
 import { WORK_VIEWS } from "./HomeWork";
 import { MenuPreview } from "./MenuPreview";
-import { useBandHidden } from "../lib/bandPref";
 import { usePhoneMenu, useRail, useRailLook, useRailModesAt, type PhoneMenu, type RailLook, type RailModesAt } from "../lib/railPref";
 import { devicePersonal, usePracticeLook, useSavePersonal } from "./appearanceKit";
 import { Icon } from "./bits";
 import { useData } from "./data";
 import { useStaff } from "./staffKit";
-import { ThemeChoice, type PaletteChoice } from "./theme";
+import { ThemeChoice } from "./theme";
 
-type Mine = { kind: MenuKind; layout: "top" | "side"; workView: WorkViewChoice; theme: ThemeChoice; palette: PaletteChoice; tips: boolean; jobCard: JobCardVersion; rail: boolean; railAt: RailModesAt; railLook: RailLook; phoneMenu: PhoneMenu; bandHidden: boolean };
+type Mine = { workView: WorkViewChoice; theme: ThemeChoice; tips: boolean; rail: boolean; railAt: RailModesAt; railLook: RailLook; phoneMenu: PhoneMenu };
 
 export function AppearanceSettings() {
   const { data, saveSetting } = useData();
@@ -27,19 +26,17 @@ export function AppearanceSettings() {
   const mayEdit = can(staff.cfg, staff.user, "template");
   const [kind, setKind] = useMenuKind();
   const savePersonal = useSavePersonal();
-  const [bandHidden, setBandHidden] = useBandHidden();
   const [rail, setRail] = useRail();
   const [modesAt, setModesAt] = useRailModesAt();
   const [railLook, setRailLook] = useRailLook();
   const [phoneMenu, setPhoneMenu] = usePhoneMenu();
   const saved = usePracticeLook();
 
-  const current = (): Mine => { const p = devicePersonal(); return { kind, layout: p.layout, workView: p.workView, theme: p.theme, palette: p.palette, tips: p.tips, jobCard: p.jobCard, rail, railAt: modesAt, railLook, phoneMenu, bandHidden }; };
+  const current = (): Mine => { const p = devicePersonal(); return { workView: p.workView, theme: p.theme, tips: p.tips, rail, railAt: modesAt, railLook, phoneMenu }; };
   const [mine, setMine] = useState<Mine>(current);
   const [look, setLook] = useState<PracticeLook>(saved);
-  // once the account's menu style has loaded, or the saved look changes, start from them
-  useEffect(() => { setMine((m) => ({ ...m, kind })); }, [kind]);
-  useEffect(() => { setMine((m) => ({ ...m, rail, railAt: modesAt, railLook, phoneMenu, bandHidden })); }, [rail, modesAt, railLook, phoneMenu, bandHidden]);
+  // once the saved choices change elsewhere, start from them
+  useEffect(() => { setMine((m) => ({ ...m, rail, railAt: modesAt, railLook, phoneMenu })); }, [rail, modesAt, railLook, phoneMenu]);
   useEffect(() => { setLook(saved); }, [saved]);
   const [mode, setMode] = useState<Mode>("practice");
   const [note, setNote] = useState("");
@@ -63,13 +60,13 @@ export function AppearanceSettings() {
   });
 
   const saveMine = async () => {
-    if (mine.kind !== kind) setKind(mine.kind);
+    // only the Practice/Work + Advisory switch is offered now: an older menu style saved on the account moves to it
+    if (kind !== DEFAULT_MENU) setKind(DEFAULT_MENU);
     if (mine.rail !== rail) setRail(mine.rail);
     if (mine.railAt !== modesAt) setModesAt(mine.railAt);
     if (mine.railLook !== railLook) setRailLook(mine.railLook);
     if (mine.phoneMenu !== phoneMenu) setPhoneMenu(mine.phoneMenu);
-    if (mine.bandHidden !== bandHidden) setBandHidden(mine.bandHidden);
-    await savePersonal({ layout: mine.layout, workView: mine.workView, theme: mine.theme, palette: mine.palette, tips: mine.tips, jobCard: mine.jobCard });
+    await savePersonal({ layout: "side", workView: mine.workView, theme: mine.theme, palette: "standard", tips: mine.tips, jobCard: "4" });
     say("Your view is saved");
   };
   const saveLook = async () => { await saveSetting(LOOK_KEY, look); say("The practice look is saved"); };
@@ -82,23 +79,30 @@ export function AppearanceSettings() {
           <p className="muted ap-lead">Just for you. It follows you to any computer you sign in on.</p>
 
           <fieldset className="ap-field">
-            <legend>Menu style</legend>
-            <div className="ap-choices">
-              {MENU_KINDS.map(([k, label]) => (
-                <label key={k} className={`ap-choice${mine.kind === k ? " on" : ""}`}>
-                  <input type="radio" name="ap-kind" checked={mine.kind === k} onChange={() => set("kind", k)} /> {label}
+            <legend>Menu</legend>
+            <div className="ap-choices ap-choices-1">
+              {([[true, "Vertical", "The menu down the left as icons, with the second menu beside it."], [false, "Horizontal", "The menu across the top bar, with the second menu down the left."]] as const).map(([k, label, hint]) => (
+                <label key={label} className={`ap-choice${mine.rail === k ? " on" : ""}`}>
+                  <input type="radio" name="ap-menu" checked={mine.rail === k} onChange={() => set("rail", k)} />
+                  <span><strong>{label}</strong><span className="muted ap-choice-hint">{hint}</span></span>
                 </label>
               ))}
             </div>
-          </fieldset>
-
-          <fieldset className="ap-field">
-            <legend>Practice pages</legend>
-            <div className="ap-seg" role="radiogroup">
-              {([["top", "Tabs on the page"], ["side", "List down the left"]] as const).map(([k, label]) => (
-                <label key={k} className={mine.layout === k ? "on" : ""}><input type="radio" name="ap-layout" checked={mine.layout === k} onChange={() => set("layout", k)} />{label}</label>
-              ))}
-            </div>
+            {mine.rail && (<>
+              <div className="ap-seg" role="radiogroup" aria-label="Where the mode switch sits on the menu" style={{ marginTop: 8 }}>
+                <span className="muted" style={{ alignSelf: "center", marginRight: 8 }}>Mode switch</span>
+                {([["top", "At the top"], ["bottom", "At the bottom"]] as const).map(([k, l]) => (
+                  <label key={k} className={mine.railAt === k ? "on" : ""}><input type="radio" name="ap-railmodes" checked={mine.railAt === k} onChange={() => set("railAt", k)} />{l}</label>
+                ))}
+              </div>
+              <div className="ap-seg" role="radiogroup" aria-label="How the menu shows the page you are on" style={{ marginTop: 8 }}>
+                <span className="muted" style={{ alignSelf: "center", marginRight: 8 }}>Selected item</span>
+                {([["square", "Square"], ["circle", "Circle"], ["fill", "Whole item"]] as const).map(([k, l]) => (
+                  <label key={k} className={mine.railLook === k ? "on" : ""}><input type="radio" name="ap-raillook" checked={mine.railLook === k} onChange={() => set("railLook", k)} />{l}</label>
+                ))}
+              </div>
+            </>)}
+            <p className="muted ap-hint">Larger screens. Kept on this device.</p>
           </fieldset>
 
           <fieldset className="ap-field">
@@ -106,18 +110,6 @@ export function AppearanceSettings() {
             <div className="ap-seg" role="radiogroup">
               {WORK_VIEWS.map(([k, label]) => (
                 <label key={k} className={mine.workView === k ? "on" : ""}><input type="radio" name="ap-view" checked={mine.workView === k} onChange={() => set("workView", k)} />{label}</label>
-              ))}
-            </div>
-          </fieldset>
-
-          <fieldset className="ap-field">
-            <legend>Job card</legend>
-            <div className="ap-choices ap-choices-1">
-              {JOB_CARDS.map(([k, label, hint]) => (
-                <label key={k} className={`ap-choice${mine.jobCard === k ? " on" : ""}`}>
-                  <input type="radio" name="ap-jobcard" checked={mine.jobCard === k} onChange={() => set("jobCard", k)} />
-                  <span><strong>{label}</strong><span className="muted ap-choice-hint">{hint}</span></span>
-                </label>
               ))}
             </div>
           </fieldset>
@@ -132,50 +124,14 @@ export function AppearanceSettings() {
           </fieldset>
 
           <fieldset className="ap-field">
-            <legend>Colours</legend>
-            <div className="ap-seg" role="radiogroup">
-              {([["standard", "Standard"], ["white", "White"]] as const).map(([k, label]) => (
-                <label key={k} className={mine.palette === k ? "on" : ""}><input type="radio" name="ap-palette" checked={mine.palette === k} onChange={() => set("palette", k)} />{label}</label>
-              ))}
-            </div>
-            <p className="muted ap-hint">White: the top bar, the left rail and every background plain, with the second menu a light grey. Works with light and dark.</p>
-          </fieldset>
-
-          <fieldset className="ap-field">
-            <legend>Where the menu sits</legend>
-            <div className="ap-seg" role="radiogroup">
-              {([[false, "Along the top"], [true, "Down the left (rail)"]] as const).map(([k, label]) => (
-                <label key={String(k)} className={mine.rail === k ? "on" : ""}><input type="radio" name="ap-rail" checked={mine.rail === k} disabled={k && !isModeKind(mine.kind)} onChange={() => set("rail", k)} />{label}</label>
-              ))}
-            </div>
-            {!isModeKind(mine.kind) && <p className="muted ap-hint">The left rail needs one of the first three menu styles (the ones with the Practice, Work and Advisory switch).</p>}
-            {mine.rail && isModeKind(mine.kind) && (<>
-              <div className="ap-seg" role="radiogroup" aria-label="Where the mode switch sits on the rail" style={{ marginTop: 8 }}>
-                <span className="muted" style={{ alignSelf: "center", marginRight: 8 }}>Mode switch</span>
-                {([["top", "At the top"], ["bottom", "At the bottom"]] as const).map(([k, l]) => (
-                  <label key={k} className={mine.railAt === k ? "on" : ""}><input type="radio" name="ap-railmodes" checked={mine.railAt === k} onChange={() => set("railAt", k)} />{l}</label>
-                ))}
-              </div>
-              <div className="ap-seg" role="radiogroup" aria-label="How the rail shows the page you are on" style={{ marginTop: 8 }}>
-                <span className="muted" style={{ alignSelf: "center", marginRight: 8 }}>Selected item</span>
-                {([["square", "Square"], ["circle", "Circle"], ["fill", "Whole item"]] as const).map(([k, l]) => (
-                  <label key={k} className={mine.railLook === k ? "on" : ""}><input type="radio" name="ap-raillook" checked={mine.railLook === k} onChange={() => set("railLook", k)} />{l}</label>
-                ))}
-              </div>
-            </>)}
-            <p className="muted ap-hint">Larger screens. Kept on this device.</p>
-          </fieldset>
-
-          <fieldset className="ap-field">
             <legend>Menu on a phone</legend>
             <div className="ap-seg" role="radiogroup">
               {([["auto", "Match the menu above"], ["bar", "Bar along the bottom"], ["side", "Side menu (☰)"]] as const).map(([k, label]) => (
-                <label key={k} className={mine.phoneMenu === k ? "on" : ""}><input type="radio" name="ap-phonemenu" checked={mine.phoneMenu === k} disabled={k !== "bar" && !isModeKind(mine.kind)} onChange={() => set("phoneMenu", k)} />{label}</label>
+                <label key={k} className={mine.phoneMenu === k ? "on" : ""}><input type="radio" name="ap-phonemenu" checked={mine.phoneMenu === k} onChange={() => set("phoneMenu", k)} />{label}</label>
               ))}
             </div>
-            <p className="muted ap-hint">"Match the menu above" uses the side menu when the menu is down the left, and the bar along the bottom otherwise. The side menu opens from ☰ at the top left and lists the views of the page you're on under it. Kept on this device.</p>
+            <p className="muted ap-hint">"Match the menu above" uses the side menu with Vertical, and the bar along the bottom with Horizontal. The side menu opens from ☰ at the top left and lists the views of the page you're on under it. Kept on this device.</p>
           </fieldset>
-          <label className="ap-check"><input type="checkbox" checked={mine.bandHidden} onChange={(e) => set("bandHidden", e.target.checked)} /> Hide the strip under the top menu (the page's name and tabs then sit on the page). Kept on this device.</label>
 
           <label className="ap-check"><input type="checkbox" checked={mine.tips} onChange={(e) => set("tips", e.target.checked)} /> Show tips on each screen</label>
 
@@ -247,7 +203,7 @@ export function AppearanceSettings() {
         <div className="ap-sticky">
           <div className="ap-preview-head">
             <strong>Preview</strong>
-            {isModeKind(mine.kind) && (
+            {(
               <div className="ap-seg ap-modes" role="radiogroup" aria-label="Workspace to preview">
                 {(["practice", "work", "advisory"] as Mode[]).map((m) => (
                   <label key={m} className={mode === m ? "on" : ""}><input type="radio" name="ap-mode" checked={mode === m} onChange={() => setMode(m)} />{m[0].toUpperCase() + m.slice(1)}</label>
@@ -255,7 +211,7 @@ export function AppearanceSettings() {
               </div>
             )}
           </div>
-          <MenuPreview kind={mine.kind} look={look} layout={mine.layout} workView={mine.workView} types={previewTypes} mode={mode} rail={mine.rail && isModeKind(mine.kind)} railAt={mine.railAt} railLook={mine.railLook} bandHidden={mine.bandHidden} />
+          <MenuPreview kind={kind} look={look} layout="side" workView={mine.workView} types={previewTypes} mode={mode} rail={mine.rail} railAt={mine.railAt} railLook={mine.railLook} bandHidden={false} />
           <p className="muted ap-hint">{mineChanged || lookChanged ? "Showing your changes. Save to use them." : "This is how the app looks now."}</p>
           {note && <p className="ap-saved" role="status"><Icon name="check" size={14} /> {note}</p>}
         </div>
