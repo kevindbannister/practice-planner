@@ -5948,11 +5948,11 @@ html .seg button[aria-pressed="true"] { background: var(--surface); color: var(-
   .lrail-item:hover, .lrail-item.open { background: rgba(255,255,255,0.1); color: #fff; }
   .lrail-item[aria-current="page"] { background: rgba(255,255,255,0.16); color: #fff; }
   .lrail-badge { position: absolute; top: 1px; right: 3px; min-width: 15px; padding: 0 4px; border-radius: 999px; background: #E5484D; color: #fff; font-size: 9.5px; line-height: 1.4; }
-  html[data-rail] body { padding-left: 76px; }
+  html[data-rail] body { padding-left: 72px; }
   html[data-rail] .topbar-left > .hide-phone { display: none; }
   html[data-rail] .topbar-left { gap: 0; }
-  html[data-rail] .band-slot, html[data-rail] .adv-band { left: 76px !important; }
-  html[data-rail][data-pflat]:not([data-work]):not([data-advisory]) .page-tabs { width: calc(100vw - var(--sb, 0px) - 76px); margin-left: calc(50% - (100vw - var(--sb, 0px) - 76px) / 2); }
+  html[data-rail] .band-slot, html[data-rail] .adv-band { left: 72px !important; }
+  html[data-rail][data-pflat]:not([data-work]):not([data-advisory]) .page-tabs { width: calc(100vw - var(--sb, 0px) - 72px); margin-left: calc(50% - (100vw - var(--sb, 0px) - 72px) / 2); }
 }
 
 /* V35.93: Settings overview - every set-up screen in grouped cards with a search, like a control panel */
@@ -6006,7 +6006,7 @@ html .seg button[aria-pressed="true"] { background: var(--surface); color: var(-
   :root:not([data-theme="light"]) .lrail.lrail-practice .lrail-modes { background: rgba(255, 255, 255, 0.07); }
 }
 /* "List down the left" page lists sit beside the left rail rather than under it */
-@media (min-width: 901px) { html[data-rail] .rail-slot:not(:empty) { left: 76px; } }
+
 
 /* V35.97: the left rail floats - a small margin all round, rounded corners and a soft shadow */
 @media (min-width: 721px) {
@@ -6019,38 +6019,71 @@ html .seg button[aria-pressed="true"] { background: var(--surface); color: var(-
 @media (min-width: 721px) {
   .lrail { overflow-x: hidden; overflow-y: auto; scrollbar-width: none; }
   .lrail::-webkit-scrollbar { display: none; }
-  html[data-rail] { --topbar-h: 40px; }
-  html[data-rail] .lrail { top: 48px; }
+  html[data-rail] { --topbar-h: 28px; }
+  html[data-rail] .lrail { top: 34px; bottom: 6px; left: 6px; border-radius: 10px; }
   html[data-rail] body .topbar, html[data-rail] body .topbar.mode-bar, html[data-rail] body .topbar.mode-work, html[data-rail] body .topbar.mode-work.scrolls,
   html[data-rail][data-pflat]:not([data-work]):not([data-advisory]) .topbar.mode-bar:not(.mode-work) {
-    margin-left: -76px !important; min-height: 40px !important; height: 40px; padding: 0 10px 0 14px !important; }
+    margin-left: -72px !important; min-height: 28px !important; height: 28px; padding: 0 8px 0 12px !important; }
   html[data-rail] .topbar .brand-logo, html[data-rail] .topbar .brand img, html[data-rail] .topbar .brand svg { max-height: 17px; }
-  html[data-rail] .topbar .iconbtn, html[data-rail] .topbar .bell, html[data-rail] .topbar .topbar-icon, html[data-rail] .topbar .search-btn, html[data-rail] .topbar .ap-avatar { width: 28px !important; min-width: 28px !important; height: 28px !important; min-height: 28px !important; padding: 0 !important; }
-  html[data-rail] .topbar .btn { min-height: 28px; height: 28px; }
+  html[data-rail] .topbar .iconbtn, html[data-rail] .topbar .bell, html[data-rail] .topbar .topbar-icon, html[data-rail] .topbar .search-btn, html[data-rail] .topbar .ap-avatar { width: 22px !important; min-width: 22px !important; height: 22px !important; min-height: 22px !important; padding: 0 !important; }
+  html[data-rail] .topbar .btn { min-height: 22px; height: 22px; }
   html[data-rail] .topbar .profile-btn, html[data-rail] .topbar .avatar { width: 28px; height: 28px; }
   html[data-rail] .band-slot, html[data-rail] .adv-band, html[data-rail][data-pflat]:not([data-work]):not([data-advisory]) .band-slot,
-  html[data-rail][data-pflat]:not([data-work]):not([data-advisory]) .page-tabs { top: 40px !important; }
+  html[data-rail][data-pflat]:not([data-work]):not([data-advisory]) .page-tabs { top: 28px !important; }
   html[data-rail][data-work] .work-client.paper-top, html[data-rail][data-work] .paper-page .paper-top:not(.work-client),
-  html[data-rail] .practice-strip.paper-top, html[data-rail][data-advisory] .paper-top:not(.work-client) { top: 40px; }
+  html[data-rail] .practice-strip.paper-top, html[data-rail][data-advisory] .paper-top:not(.work-client) { top: 28px; }
 }
 .ap-stage.ap-has-rail { display: block; }
 .ap-has-rail .ap-rail-row { display: flex; align-items: stretch; }
-.ap-has-rail .topbar { min-height: 40px !important; height: 40px; padding: 0 10px 0 14px !important; }
+.ap-has-rail .topbar { min-height: 28px !important; height: 28px; padding: 0 8px 0 12px !important; }
 
 /* V35.99: a slim 40px top bar with the left rail (as in ClickUp): smaller logo, buttons and icons in proportion */
 @media (min-width: 721px) {
   html[data-rail] .topbar .topbar-right, html[data-rail] .topbar .bar-actions-in { gap: 6px !important; }
-  html[data-rail] .topbar svg { width: 15px; height: 15px; }
+  html[data-rail] .topbar svg { width: 12px; height: 12px; }
   html[data-rail] .topbar .brand svg, html[data-rail] .topbar .brand-logo svg { width: auto; height: auto; }
-  html[data-rail] .topbar .btn { min-height: 28px; height: 28px; padding: 0 10px; font-size: 12.5px; border-radius: 8px; gap: 5px; }
-  html[data-rail] .topbar .iconbtn, html[data-rail] .topbar .bell, html[data-rail] .topbar .topbar-icon, html[data-rail] .topbar .search-btn { border-radius: 8px; }
-  html[data-rail] .topbar .ap-avatar, html[data-rail] .topbar .profile-btn, html[data-rail] .topbar .avatar { font-size: 11px; }
-  html[data-rail] .topbar .nav-count, html[data-rail] .topbar .bell-count { transform: scale(0.85); transform-origin: top right; }
+  html[data-rail] .topbar .btn { min-height: 22px; height: 22px; padding: 0 10px; font-size: 12.5px; border-radius: 8px; gap: 5px; }
+  html[data-rail] .topbar .iconbtn, html[data-rail] .topbar .bell, html[data-rail] .topbar .topbar-icon, html[data-rail] .topbar .search-btn { border-radius: 6px; }
+  html[data-rail] .topbar .ap-avatar, html[data-rail] .topbar .profile-btn, html[data-rail] .topbar .avatar { font-size: 9px; }
+  html[data-rail] .topbar .nav-count, html[data-rail] .topbar .bell-count { transform: scale(0.7); transform-origin: top right; }
   html[data-rail] .topbar .brand { font-size: 14px; gap: 8px; }
 }
 @media (min-width: 721px) {
-  html[data-rail] .topbar .brand-logo { width: 84px !important; height: 18px !important; }
-  html[data-rail] .topbar .profile-btn { width: 28px !important; height: 28px !important; font-size: 11px; }
+  html[data-rail] .topbar .brand-logo { width: 60px !important; height: 13px !important; }
+  html[data-rail] .topbar .profile-btn { width: 22px !important; height: 22px !important; font-size: 9px; }
 }
 /* the version badge would cover the logo in the slim bar: it moves to the bottom-right corner */
 @media (min-width: 721px) { html[data-rail] .version-badge { top: auto; left: auto; bottom: 6px; right: 8px; opacity: 0.85; } }
+
+/* V36.0: with the left rail, "List down the left" is a ClickUp-style panel joined to the page: one white sheet filling the
+   screen with a small gap all round, a slim list on its left and gently rounded corners */
+@media (min-width: 901px) {
+  html[data-rail] .rail-slot:not(:empty), html[data-rail][data-pflat] .rail-slot:not(:empty), html[data-rail][data-work] .rail-slot:not(:empty) { left: 72px !important; top: 34px !important; bottom: 6px !important; width: 232px !important; padding: 12px 8px 16px !important; background: var(--surface) !important;
+    border: 1px solid var(--line); border-right-color: var(--line-2); border-radius: 10px 0 0 10px; box-shadow: none; z-index: 6; }
+  html[data-rail] body:has(.rail-slot:not(:empty)) .band-slot { display: none; }
+  html[data-rail] body:has(.rail-slot:not(:empty)) .page:not(.paper-page), html[data-rail] body:has(.rail-slot:not(:empty)) .plan {
+    margin: 6px 6px 6px 232px !important; min-height: calc(100vh - 40px); box-sizing: border-box; max-width: none !important;
+    border-radius: 0 10px 10px 0 !important; border: 1px solid var(--line); border-left: 0; box-shadow: none; padding: 18px 24px 32px; }
+  html[data-rail] body:has(.rail-slot:not(:empty)) .split { margin: 6px 6px 6px 232px !important; max-width: none !important; }
+  html[data-rail] body:has(.rail-slot:not(:empty)) .split > .split-main { margin: 0 !important; max-width: none !important; min-height: calc(100vh - 40px); box-sizing: border-box;
+    border-radius: 0 10px 10px 0 !important; border: 1px solid var(--line); border-left: 0; box-shadow: none; }
+  html[data-rail] .rail-slot .rail-head { display: flex; margin: 2px 0 10px; padding: 0 8px; font-size: 15px; font-weight: 700; }
+  html[data-rail] .rail-slot .rail-icon { width: 24px; height: 24px; border-radius: 6px; box-shadow: none; background: var(--line-2); }
+  html[data-rail] .rail-slot .rail-link, html[data-rail] .rail-slot .rail-sub a { min-height: 30px; padding: 0 8px; border-radius: 6px; font-size: 13.5px; font-weight: 500; color: var(--ink-2); }
+  html[data-rail] .rail-slot .rail-link[aria-current], html[data-rail] .rail-slot .rail-sub a[aria-current] { background: var(--line-2); color: var(--ink); font-weight: 600; box-shadow: none; }
+  html[data-rail] .rail-slot .rail-link.open { color: var(--ink); font-weight: 600; }
+  html[data-rail] .rail-slot .rail-sub { margin: 0 0 4px 12px; padding-left: 8px; border-left: 1px solid var(--line); }
+  html[data-rail] .rail-slot .rail-link.multi { border-bottom: 0; margin: 0; border-radius: 6px; }
+  html[data-rail] .rail-slot .rail-chev { font-size: 10px; color: var(--muted); }
+}
+/* gentler corners on the page sheet whenever the left rail is on */
+@media (min-width: 721px) { html[data-rail] .page:not(.paper-page), html[data-rail] .plan { border-radius: 10px !important; } }
+/* with the side list, the week keeps the unplanned tray and the days side by side (the days shrink rather than wrap below) */
+@media (min-width: 901px) {
+  body:has(.rail-slot:not(:empty)) .plan-body { flex-wrap: nowrap; }
+  body:has(.rail-slot:not(:empty)) .plan-body > .hours, body:has(.rail-slot:not(:empty)) .plan-body > .week { flex: 1 1 0; min-width: 0; }
+  body:has(.rail-slot:not(:empty)) .plan-body > .tray { flex: 0 0 280px; width: 280px; }
+}
+@media (min-width: 901px) {
+  body:has(.rail-slot:not(:empty)) :is(.hours-head, .hours-body, .hours-foot) { grid-template-columns: 46px repeat(5, minmax(88px, 1fr)); gap: 0 6px; }
+}
