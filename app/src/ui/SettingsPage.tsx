@@ -49,12 +49,13 @@ import { signOut } from "../lib/auth";
 declare const __DEMO__: boolean;
 
 const DAYS: [keyof Hours, string][] = [["1", "Monday"], ["2", "Tuesday"], ["3", "Wednesday"], ["4", "Thursday"], ["5", "Friday"]];
-import { SETTINGS_ALIAS, SettingsTabs, TABS } from "./SettingsTabs";
+import { SETTINGS_ALIAS, SettingsOverview, SettingsTabs, TABS } from "./SettingsTabs";
 import { DigestSettings } from "./DigestSettings";
 export { SettingsTabs } from "./SettingsTabs";
 
 export function SettingsPage() {
   const { parts } = useRoute();
+  if (!parts[1]) return <SettingsOverview />;
   const tab = TABS.some(([k]) => k === parts[1]) ? parts[1] : "week";
   return (
     <SettingsTabs current={tab}>

@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { useBandSlot, usePracticeLayout, useStripSlot } from "./StripSlot";
 import { PageMenu, useMedia } from "./PageMenu";
 import { useMenuKind } from "./navPrefs";
-import { PLAN_ALIAS, PLAN_GROUPS, PLAN_MENU, planPageOf } from "../lib/planMenu";
+import { locate, navItem } from "../lib/navItems";
 import { isModeKind } from "../lib/navAreas";
 import { logoSrc } from "../lib/logo";
 import { elementsUrl } from "../lib/elements";
@@ -169,7 +169,7 @@ export type TabItem = { key: string; label: string; to: string; badge?: number }
 export type TabGroup = { label: string; items: TabItem[] };
 /** Two rows of tabs: the main row has a handful of groups, and the row under it has the views in the group you're in (shown only when the group has more than one).
  *  Every view keeps its own address, so older links and bookmarks still land on the right screen. */
-const SECTION_ICONS: Record<string, IconName> = { Clients: "clients", "Practice view": "layout", Chase: "mail", "Action Centre": "check", Plan: "plan", Sales: "chart", Settings: "cog", AML: "scale", Compliance: "scale", Email: "mail" };
+const SECTION_ICONS: Record<string, IconName> = { Clients: "clients", "Practice view": "layout", Chase: "mail", "Action Centre": "check", Plan: "plan", Sales: "chart", Settings: "cog", AML: "scale", Compliance: "scale", Email: "mail", Tasks: "check", Reports: "chart" };
 export function GroupedTabs({ groups, current, label, heading, plain, menu }: { groups: TabGroup[]; current: string; label: string; heading?: string; plain?: boolean; menu?: boolean }) {
   const wideScreen = useMedia("(min-width: 721px)");
   const active = groups.find((g) => g.items.some((i) => i.key === current)) || groups[0];
@@ -288,22 +288,19 @@ export function SectionTitle({ label, to }: { label: string; to: string }) {
   return <GroupedTabs groups={[{ label, items: [{ key: "", label, to }] }]} current="" label={label} />;
 }
 
-/** A section's tabs: with the drop-down menu style, the section's pages are in the top bar's drop-down and a group's other views are a row of options on the page; otherwise the usual tabs. */
-export function SectionTabs({ groups, current, label, heading }: { groups: TabGroup[]; current: string; label: string; heading?: string }) {
-  const [kind] = useMenuKind();
-  if (!isModeKind(kind)) return <GroupedTabs groups={groups} current={current} label={label} heading={heading} />;
-  const active = groups.find((g) => g.items.some((i) => i.key === current)) || groups[0];
-  const entries: TabGroup[] = [{ label: "", items: groups.map((g) => ({ key: g.label, label: g.label, to: g.items[0].to, badge: g.items.reduce((n, i) => n + (i.badge || 0), 0) || undefined })) }];
-  return (
-    <>
-      <GroupedTabs groups={entries} current={active.label} label={label} heading={heading} menu />
-      {active.items.length > 1 && (
-        <nav className="plan-opts" aria-label={`${active.label} options`}>
-          {active.items.map((o) => <a key={o.key} href={o.to} aria-current={o.key === current ? "page" : undefined}>{o.label}</a>)}
-        </nav>
-      )}
-    </>
-  );
+/** A menu item's page heading: its views as tabs along the top, and the view's options beside them. Which item and view
+ *  come from the address, so every page under an item shows the same row. */
+export function ItemTabs({ item }: { item?: string }) {
+  const { parts } = useRoute();
+  const at = locate(parts);
+  const it = navItem(item || at?.item || "") || navItem(at?.item || "plan")!;
+  const current = at?.item === it.key ? at.key : "";
+  return <GroupedTabs groups={it.views} current={current} label={it.label} />;
+}
+
+/** Older callers: a section's tabs are now its menu item's row. */
+export function SectionTabs(_: { groups: TabGroup[]; current: string; label: string; heading?: string }) {
+  return <ItemTabs />;
 }
 
 /** The two Clients pages: client groups, and the full list. */
@@ -352,23 +349,10 @@ export function PlanSection({ title, id, open, count, children }: { title: strin
     </details>
   );
 }
-export function PlanTabs({ current }: { current: "today" | "month" | "rolling" | "inbox" | "unblock" | "overview" | "reports" | "week" | "months" | "deadlines" | "tasks" | "done" | "projects" | "chase" | "history" | "timesheet" | "time" | "payroll" }) {
+export function PlanTabs(_: { current: "today" | "month" | "rolling" | "inbox" | "unblock" | "overview" | "reports" | "week" | "months" | "deadlines" | "tasks" | "done" | "projects" | "chase" | "history" | "timesheet" | "time" | "payroll" }) {
   const embedded = useContext(PlanEmbed);
-  const [kind] = useMenuKind();
   if (embedded) return null;
-  const sub = PLAN_ALIAS[current] || current, page = planPageOf(sub);
-  if (!isModeKind(kind) || !page) return <GroupedTabs groups={PLAN_GROUPS} current={sub} label="Plan" heading="Plan" />;
-  // the menu lists the main pages; what else the page can show is a row of options at the top of it
-  return (
-    <>
-      <GroupedTabs groups={PLAN_MENU} current={page.key} label="Plan" heading="Plan" menu />
-      {page.options.length > 1 && (
-        <nav className="plan-opts" aria-label={`${page.label} options`}>
-          {page.options.map((o) => <a key={o.key} href={o.to} aria-current={o.key === sub ? "page" : undefined}>{o.label}</a>)}
-        </nav>
-      )}
-    </>
-  );
+  return <ItemTabs />;
 }
 
 /** A small copy icon: puts `value` on the clipboard and shows a tick for a moment. */

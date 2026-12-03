@@ -1,0 +1,76 @@
+// The Practice menu: one item per page. An item's page shows its views as tabs along the top, and a view's options
+// (Week / Month / 6 weeks) as a row beside them. The menu itself has no drop-downs. Settings-type screens live in Settings.
+import type { MenuGroup, MenuItem } from "./planMenu";
+
+export interface NavItem { key: string; label: string; to: string; views: MenuGroup[] }
+
+const I = (key: string, label: string, to: string): MenuItem => ({ key, label, to });
+const V = (label: string, items: MenuItem[]): MenuGroup => ({ label, items });
+const one = (key: string, label: string, to: string): MenuGroup => V(label, [I(key, label, to)]);
+
+const COMPLIANCE_TABS: [string, string][] = [["overview", "Overview"], ["obligations", "Our dates"], ["requests", "Requests and incidents"], ["retention", "Retention"], ["aml", "AML across clients"], ["audit", "Audit trail"]];
+const AML_TABS: [string, string][] = [["overview", "Overview"], ["clients", "Client tracker"], ["fwra", "Risk assessment"], ["policies", "Policies"], ["checklist", "ACCA checklist"], ["annualreturn", "ACCA return"], ["records", "Records"], ["forms", "SAR and blank forms"]];
+
+export const PRACTICE_ITEMS: NavItem[] = [
+  { key: "plan", label: "Plan", to: "#/plan", views: [
+    one("today", "Today", "#/plan/today"),
+    V("Calendar", [I("week", "Week", "#/plan"), I("month", "Month", "#/plan/month"), I("rolling", "6 weeks", "#/plan/rolling")]),
+    V("Deadlines", [I("deadlines", "Deadlines", "#/plan/deadlines"), I("months", "Months ahead", "#/plan/months"), I("payroll", "Payroll", "#/plan/payroll")]),
+    one("timesheet", "Timesheet", "#/plan/timesheet"),
+  ] },
+  { key: "tasks", label: "Tasks", to: "#/plan/tasks", views: [
+    V("Tasks", [I("tasks", "Open", "#/plan/tasks"), I("projects", "Projects", "#/plan/projects"), I("done", "Done", "#/plan/done")]),
+    one("notes", "Notes", "#/practice/notes"),
+  ] },
+  { key: "clients", label: "Clients", to: "#/clients", views: [one("groups", "Groups", "#/clients"), one("all", "All clients", "#/clients/all")] },
+  { key: "sales", label: "Sales", to: "#/sales", views: [
+    one("overview", "Overview", "#/sales"),
+    V("Pipeline", [I("pipeline", "Pipeline", "#/sales/pipeline"), I("leads", "Leads", "#/sales/leads")]),
+    V("Proposals", [I("proposals", "Proposals", "#/sales/proposals"), I("engagements", "Onboarding", "#/sales/engagements")]),
+    one("billing", "Billing", "#/sales/billing"),
+  ] },
+  { key: "comms", label: "Email", to: "#/comms", views: [
+    one("mail", "Mailbox", "#/comms"), one("letters", "Letters", "#/comms/letters"), one("documents", "Documents", "#/comms/documents"),
+    one("meetings", "Meetings", "#/comms/meetings"), one("payments", "Payment reminders", "#/comms/payments"),
+  ] },
+  { key: "compliance", label: "Compliance", to: "#/compliance", views: [
+    V("Compliance", COMPLIANCE_TABS.map(([k, l]) => I(`c-${k}`, l, k === "overview" ? "#/compliance" : `#/compliance/${k}`))),
+    V("AML", AML_TABS.map(([k, l]) => I(`a-${k}`, l, `#/aml/${k}`))),
+  ] },
+  { key: "reports", label: "Reports", to: "#/practice", views: [
+    one("practice", "Practice", "#/practice"),
+    V("Work", [I("overview", "Overview", "#/plan/overview"), I("reports", "Reports", "#/plan/reports")]),
+    one("time", "Time", "#/plan/time"),
+    one("fees", "Fees & revenue", "#/sales/fees"),
+  ] },
+];
+
+export const navItem = (key: string): NavItem | undefined => PRACTICE_ITEMS.find((i) => i.key === key);
+/** Where a menu item goes when clicked. */
+export const itemHref = (key: string): string => navItem(key)?.to || `#/${key}`;
+
+/** Addresses that belong to a view without being its own tab (a lead's page is under Leads). Matched on the path's start. */
+const ALIAS: [string, string][] = [
+  ["plan/week", "plan"], ["plan/inbox", "plan/today"], ["plan/unblock", "plan/today"], ["plan/history", "plan/done"], ["chase", "plan/today"],
+  ["practice/overview", "practice"], ["practice/notes", "practice/notes"],
+  ["sales/reports", "sales"], ["sales/onboarding", "sales/engagements"], ["sales/onboard", "sales/engagements"], ["sales/engagement", "sales/engagements"],
+  ["sales/lead", "sales/leads"], ["sales/opp", "sales/pipeline"], ["sales/proposal", "sales/proposals"],
+  ["comms/mail", "comms"], ["groups", "clients"], ["aml", "aml/overview"], ["compliance/overview", "compliance"],
+];
+const pathOf = (to: string) => to.replace(/^#\/?/, "").split("?")[0].replace(/\/$/, "");
+const INDEX = new Map<string, { item: string; key: string }>();
+for (const it of PRACTICE_ITEMS) for (const v of it.views) for (const o of v.items) if (!INDEX.has(pathOf(o.to))) INDEX.set(pathOf(o.to), { item: it.key, key: o.key });
+/** Sections whose other pages (a client's own page, a note) still count as that item. */
+const SECTION_ITEM: Record<string, string> = { plan: "plan", clients: "clients", groups: "clients", sales: "sales", comms: "comms", compliance: "compliance", aml: "compliance", practice: "reports", chase: "plan" };
+
+/** The menu item and view a route is: `key` is "" when the route belongs to the item without being one of its tabs. */
+export function locate(parts: string[]): { item: string; key: string } | undefined {
+  const path = parts.filter(Boolean).join("/");
+  const exact = INDEX.get(path);
+  if (exact) return exact;
+  let best: [string, string] | undefined;
+  for (const a of ALIAS) if ((path === a[0] || path.startsWith(`${a[0]}/`)) && (!best || a[0].length > best[0].length)) best = a;
+  if (best) { const hit = INDEX.get(best[1]); if (hit) return hit; }
+  const item = SECTION_ITEM[parts[0] || ""];
+  return item ? { item, key: "" } : undefined;
+}

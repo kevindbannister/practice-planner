@@ -4,6 +4,7 @@ import { QuickAddProvider, useQuickAdd } from "./QuickAdd";
 import { VERSION } from "../version";
 import { useBandHidden } from "../lib/bandPref";
 import { useRail } from "../lib/railPref";
+import { itemHref, locate } from "../lib/navItems";
 import { Rail } from "./Rail";
 import { MOBILE_MAX, isPhoneUA, readMode, saveMode } from "../lib/phoneLayout";
 import { AreaMenu, AreaPicker, ModeMenu, ModeSwitch, TwoLineAreas, TwoLineModules, modeModules, useMenuKind, useMode } from "./AreaMenu";
@@ -279,7 +280,7 @@ function TopBar({ section, routeKey, demo, ready, scrolls = false }: { section: 
   const area = AREAS.find((a) => a.id === (shown || here || picked)) || AREAS[0];
   const current = navKeyOf(section);
   const pickArea = (id: AreaId) => { setShown(id); setPicked(id); try { localStorage.setItem("pp.nav.area", id); } catch { /* fine */ } };
-  const ICONS: Record<string, IconName> = { plan: "plan", clients: "clients",  sales: "chart", comms: "mail", practice: "layout", aml: "scale", papers: "list", tax: "calc", payroll: "coins", cosec: "building", reporting: "chart", advisory: "flag", taxplan: "calc" };
+  const ICONS: Record<string, IconName> = { settings: "cog", tasks: "check", compliance: "scale", reports: "chart", plan: "plan", clients: "clients",  sales: "chart", comms: "mail", practice: "layout", aml: "scale", papers: "list", tax: "calc", payroll: "coins", cosec: "building", reporting: "chart", advisory: "flag", taxplan: "calc" };
   const AREA_ICONS: Record<AreaId, IconName> = { run: "layout", deliver: "check", grow: "chart" };
   const phoneMods = modeModules(menuKind, mode);
   const ICON_TITLES: Record<string, string> = { "": "Home" };
@@ -301,8 +302,8 @@ function TopBar({ section, routeKey, demo, ready, scrolls = false }: { section: 
               {mode !== "practice" && (
                 <a href={WORKSPACES[mode].home} aria-current={section === WORKSPACES[mode].homeSection ? "page" : undefined}><Icon name="home" size={22} />{mode === "advisory" ? "Overview" : "Home"}</a>
               )}
-              {phoneMods.modules.slice(0, 6).map((k) => (
-                <a key={k} href={`#/${k}`} aria-current={current === k ? "page" : undefined}>
+              {phoneMods.modules.filter((k) => mode !== "practice" || k !== "compliance").slice(0, 6).map((k) => (
+                <a key={k} href={mode === "practice" ? itemHref(k) : `#/${k}`} aria-current={(mode === "practice" ? locate(routeParts)?.item || current : current) === k ? "page" : undefined}>
                   <Icon name={ICONS[k] || "list"} size={22} />
                   {PHONE_LABELS[k] || phoneMods.label(k)}
                   {k === "plan" && ready && chase > 0 && <span className="nav-count" aria-label={`${chase} to chase`}>{chase}</span>}
@@ -426,17 +427,9 @@ function ProfileMenu({ user, demo, waiting = 0 }: { user?: string; demo: boolean
               {save.state === "saving" ? "Saving…" : save.state === "saved" ? `Saved to SharePoint · ${at}` : save.state === "error" ? "Not saved" : "SharePoint"}
             </span>
           </div>
-          <button type="button" role="menuitemcheckbox" aria-checked={tips} onClick={() => { setTips(!tips); keep({ tips: !tips }); setShown(false); }}>
-            <Icon name={tips ? "check" : "book"} size={16} /> Show tips on each screen
-          </button>
           <button type="button" role="menuitem" onClick={() => { set(dark ? "light" : "dark"); keep({ theme: dark ? "light" : "dark" }); setShown(false); }}>
             <Icon name={dark ? "sun" : "moon"} size={16} /> {dark ? "Light mode" : "Dark mode"}
           </button>
-          {!isPhoneWidth() && (
-            <button type="button" role="menuitemcheckbox" aria-checked={bandHidden} onClick={() => { setBandHidden(!bandHidden); setShown(false); }}>
-              <Icon name="layout" size={16} /> {bandHidden ? "Show the second menu bar" : "Hide the second menu bar"}
-            </button>
-          )}
           {touchy && (
             <button type="button" role="menuitem" onClick={() => { saveMode(window.innerWidth <= MOBILE_MAX ? "desktop" : "mobile"); window.location.reload(); }}>
               <Icon name="layout" size={16} /> {window.innerWidth <= MOBILE_MAX ? "Switch to desktop view" : "Switch to mobile view"}
@@ -444,7 +437,6 @@ function ProfileMenu({ user, demo, waiting = 0 }: { user?: string; demo: boolean
           )}
           <a role="menuitem" href="#/settings" onClick={() => setShown(false)}><Icon name="settings" size={16} /> Settings{waiting > 0 && <span className="nav-count" aria-label={`${waiting} waiting in the portal`}>{waiting}</span>}</a>
           <a role="menuitem" href="#/settings/appearance" onClick={() => setShown(false)}><Icon name="layout" size={16} /> Appearance and menu…</a>
-          <a role="menuitem" href="#/devhub" onClick={() => setShown(false)}><Icon name="cog" size={16} /> Development Hub</a>
           {navError && <p className="profile-note" role="alert">{navError}</p>}
           {!demo && <button type="button" role="menuitem" onClick={signOut}><Icon name="left" size={16} /> Sign out</button>}
         </div>

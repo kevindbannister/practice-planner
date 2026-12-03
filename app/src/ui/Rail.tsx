@@ -1,22 +1,21 @@
 // The left rail: workspace switch at the top, the workspace's pages as icon-over-label items, pages with several views open a panel beside them.
 import { Icon, IconName, useRoute } from "./bits";
-import { PageMenu } from "./PageMenu";
 import { goToMode } from "./navPrefs";
 import { useClientHref } from "./WorkClientBar";
 import { modeModules } from "./AreaMenu";
 import { MODES, WORKSPACES, navKeyOf, type MenuKind, type Mode } from "../lib/navAreas";
-import { hasMenu, menuEntries, whereIs } from "../lib/sectionMenus";
+import { itemHref, locate } from "../lib/navItems";
 
-const ICONS: Record<string, IconName> = { plan: "plan", clients: "clients", sales: "chart", comms: "mail", practice: "layout", aml: "scale", papers: "list", tax: "calc", payroll: "coins", cosec: "building", reporting: "chart", advisory: "flag", taxplan: "calc" };
-const SHORT: Record<string, string> = { papers: "Papers", advisory: "Plans", practice: "Practice", taxplan: "Tax plan", reporting: "Reports", comms: "Email" };
+const ICONS: Record<string, IconName> = { tasks: "check", compliance: "scale", reports: "chart", plan: "plan", clients: "clients", sales: "chart", comms: "mail", practice: "layout", aml: "scale", papers: "list", tax: "calc", payroll: "coins", cosec: "building", reporting: "chart", advisory: "flag", taxplan: "calc" };
+const SHORT: Record<string, string> = { papers: "Papers", advisory: "Plans", practice: "Practice", taxplan: "Tax plan", reporting: "Reports", comms: "Email", compliance: "Comply" };
 
 export function Rail({ section, mode, kind, chase }: { section: string; mode: Mode; kind: MenuKind; chase: number }) {
-  const here = navKeyOf(section);
   const { parts } = useRoute();
+  const here = mode === "practice" ? locate(parts)?.item || navKeyOf(section) : navKeyOf(section);
   const { modules, label } = modeModules(kind, mode);
   const w = WORKSPACES[mode];
   const clientTo = useClientHref();
-  const to = (k: string) => (mode !== "practice" ? clientTo(k) : `#/${k}`);
+  const to = (k: string) => (mode !== "practice" ? clientTo(k) : itemHref(k));
   const name = (k: string) => SHORT[k] || label(k);
   return (
     <nav className="rail" aria-label={`${w.name} menu`}>
@@ -31,10 +30,6 @@ export function Rail({ section, mode, kind, chase }: { section: string; mode: Mo
       {modules.map((k) => {
         const on = here === k;
         const inner = (<><Icon name={ICONS[k] || "list"} size={18} /><span>{name(k)}</span>{k === "plan" && chase > 0 && <b className="rail-badge">{chase}</b>}</>);
-        if (hasMenu(k) && (mode === "practice" || k === "plan")) {
-          const at = on ? whereIs(k, parts) : { group: "", text: "" };
-          return <PageMenu key={k} side groups={menuEntries(k)} current={at.group} here={on} label={name(k)} className="rail-item" title={`${name(k)}: choose a page`}>{inner}</PageMenu>;
-        }
         return <a key={k} className="rail-item" href={to(k)} aria-current={on ? "page" : undefined}>{inner}</a>;
       })}
     </nav>
