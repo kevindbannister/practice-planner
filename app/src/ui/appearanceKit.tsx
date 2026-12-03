@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { JobCardVersion, LOOK_KEY, Personal, PracticeLook, lookVars, personalKey, readLook, readPersonal } from "../lib/appearance";
 import { setServiceSlots } from "../lib/serviceColour";
 import { readSetting, useData } from "./data";
-import { setPalette, setTheme, storedPalette, storedTheme } from "./theme";
+import { setPalette, setSide, setTheme, storedPalette, storedSide, storedTheme } from "./theme";
 
 const STAMP = "pp.appearance.updated";
 const get = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -36,6 +36,7 @@ export function devicePersonal(): Personal {
     tips: get("pp.tips") === "1",
     theme: storedTheme(),
     palette: storedPalette(),
+    sideMenu: storedSide(),
     jobCard: readJobCard(),
     updated: get(STAMP) || "",
   };
@@ -50,7 +51,8 @@ export function applyPersonal(p: Personal) {
   put("pp.tips", p.tips ? "1" : "0");
   document.documentElement.toggleAttribute("data-tips", p.tips);
   setTheme(p.theme);
-  setPalette("standard");
+  setPalette(p.palette);
+  setSide(p.sideMenu);
   put(JOB_CARD_KEY, p.jobCard);
   window.dispatchEvent(new Event("pp-jobcard"));
   if (p.updated) put(STAMP, p.updated);

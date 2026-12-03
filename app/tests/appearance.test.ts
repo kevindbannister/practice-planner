@@ -33,8 +33,12 @@ test("a look becomes the CSS variables the page and the preview use", () => {
 test("each person's own view is checked and kept per person, whatever the capitals", () => {
   assert.equal(readPersonal(null), undefined);
   assert.deepEqual(readPersonal({ layout: "side", workView: "bars", tips: true, theme: "dark", updated: "2026-11-17T10:00:00Z" }),
-    { layout: "side", workView: "bars", tips: true, theme: "dark", palette: "standard", jobCard: "4", updated: "2026-11-17T10:00:00Z" });
-  assert.deepEqual(readPersonal({ layout: "x", workView: "y", tips: "yes", theme: "z" }), { layout: "top", workView: "table", tips: false, theme: "system", palette: "standard", jobCard: "4", updated: "" });
+    { layout: "side", workView: "bars", tips: true, theme: "dark", palette: "standard", sideMenu: "auto", jobCard: "4", updated: "2026-11-17T10:00:00Z" });
+  assert.deepEqual(readPersonal({ layout: "x", workView: "y", tips: "yes", theme: "z" }), { layout: "top", workView: "table", tips: false, theme: "system", palette: "standard", sideMenu: "auto", jobCard: "4", updated: "" });
+  assert.equal(readPersonal({ palette: "mint", sideMenu: "blue" })?.palette, "mint");
+  assert.equal(readPersonal({ palette: "mint", sideMenu: "blue" })?.sideMenu, "blue");
+  assert.equal(readPersonal({ palette: "purple", sideMenu: "pink" })?.palette, "standard");
+  assert.equal(readPersonal({ palette: "purple", sideMenu: "pink" })?.sideMenu, "auto");
   // the job card is always version 4 now, whatever was saved
   assert.equal(readPersonal({ jobCard: "2" })?.jobCard, "4");
   assert.equal(readPersonal({ jobCard: "9" })?.jobCard, "4");

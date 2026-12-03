@@ -6599,3 +6599,45 @@ html body .settings-page.set-in-side > .page, html[data-rail] body:has(.rail-slo
   html[data-horiz] .topbar .nv-link:not([aria-current="page"]) .nav-count { font-size: 10px; }
   html[data-horiz] .topbar .nv-link:not([aria-current="page"]) .nv-home-text { display: none; }
 }
+
+/* V37.3: choose the background (behind the page) and the second menu's colour (Settings, Appearance). A plain background
+   uses the plain-colour rules above (html[data-white]) with its shade from html[data-bg]; the second menu's colour is
+   html[data-side-bg], used whatever the background. Each has a light and a dark shade. */
+html[data-white][data-bg="white"] { --wt-bg: #FFFFFF; }
+:root[data-theme="dark"][data-white][data-bg="white"] { --wt-bg: var(--surface); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"])[data-white][data-bg="white"] { --wt-bg: var(--surface); } }
+html[data-white][data-bg="grey"] { --wt-bg: #F3F4F6; }
+:root[data-theme="dark"][data-white][data-bg="grey"] { --wt-bg: #242427; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"])[data-white][data-bg="grey"] { --wt-bg: #242427; } }
+html[data-white][data-bg="blue"] { --wt-bg: #EDF2F9; }
+:root[data-theme="dark"][data-white][data-bg="blue"] { --wt-bg: #17202C; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"])[data-white][data-bg="blue"] { --wt-bg: #17202C; } }
+html[data-white][data-bg="warm"] { --wt-bg: #F7F3EE; }
+:root[data-theme="dark"][data-white][data-bg="warm"] { --wt-bg: #221F1B; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"])[data-white][data-bg="warm"] { --wt-bg: #221F1B; } }
+html[data-white][data-bg="mint"] { --wt-bg: #EEF6F2; }
+:root[data-theme="dark"][data-white][data-bg="mint"] { --wt-bg: #18221E; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"])[data-white][data-bg="mint"] { --wt-bg: #18221E; } }
+html[data-side-bg="white"][data-side-bg] { --wt-side: #FFFFFF; }
+:root[data-theme="dark"][data-side-bg="white"][data-side-bg] { --wt-side: var(--surface); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"])[data-side-bg="white"][data-side-bg] { --wt-side: var(--surface); } }
+html[data-side-bg="light"][data-side-bg] { --wt-side: #F9F9F9; }
+:root[data-theme="dark"][data-side-bg="light"][data-side-bg] { --wt-side: #232325; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"])[data-side-bg="light"][data-side-bg] { --wt-side: #232325; } }
+html[data-side-bg="grey"][data-side-bg] { --wt-side: #F0F1F3; }
+:root[data-theme="dark"][data-side-bg="grey"][data-side-bg] { --wt-side: #2A2A2E; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"])[data-side-bg="grey"][data-side-bg] { --wt-side: #2A2A2E; } }
+html[data-side-bg="blue"][data-side-bg] { --wt-side: #EDF2F9; }
+:root[data-theme="dark"][data-side-bg="blue"][data-side-bg] { --wt-side: #1B2533; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"])[data-side-bg="blue"][data-side-bg] { --wt-side: #1B2533; } }
+html[data-side-bg="warm"][data-side-bg] { --wt-side: #F6F1EA; }
+:root[data-theme="dark"][data-side-bg="warm"][data-side-bg] { --wt-side: #26221E; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"])[data-side-bg="warm"][data-side-bg] { --wt-side: #26221E; } }
+/* with the practice colours behind the page, a chosen second-menu colour still applies */
+@media (min-width: 721px) {
+  html[data-side-bg][data-side-bg][data-side-bg][data-rail] .rail-slot:not(:empty) { background: var(--wt-side) !important; }
+  html[data-side-bg]:not([data-white]) .rail-slot .rail-link:hover, html[data-side-bg]:not([data-white]) .rail-slot .rail-sub a:hover, html[data-side-bg]:not([data-white]) .cm-item:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+  html[data-side-bg]:not([data-white]) .rail-slot .rail-link[aria-current], html[data-side-bg]:not([data-white]) .rail-slot .rail-sub a[aria-current], html[data-side-bg]:not([data-white]) .cm-item[aria-current="page"] { background: var(--surface) !important; box-shadow: 0 0 0 1px var(--line); }
+}
+html[data-side-bg] .pside, html[data-side-bg] .cm-phone-menu { background: var(--wt-side); }
+.ap-swatches.wide .ap-chip { border: 1px solid var(--line); }

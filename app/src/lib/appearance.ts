@@ -81,8 +81,32 @@ export function lookVars(look: PracticeLook): Record<string, string> {
 export type Layout = "top" | "side";
 export type WorkViewChoice = "table" | "cards" | "bars" | "summary";
 export type ThemeChoice = "system" | "light" | "dark";
-/** The colour scheme: the practice's colours, or White (plain backgrounds, a light grey second menu). Works in light and dark. */
-export type PaletteChoice = "standard" | "white";
+/**
+ * The background (behind the page: the top bar, the icon rail and the edges round the page): the practice's own colours
+ * ("standard"), or one plain colour. Each has a light and a dark shade, so it follows light and dark.
+ */
+export type PaletteChoice = "standard" | "white" | "grey" | "blue" | "warm" | "mint";
+export type Shade = { key: string; label: string; light: string; dark: string };
+export const BACKGROUNDS: (Shade & { key: PaletteChoice })[] = [
+  { key: "standard", label: "Practice colours", light: "#EEF2F8", dark: "#1C1C1E" },
+  { key: "white", label: "White", light: "#FFFFFF", dark: "#1C1C1E" },
+  { key: "grey", label: "Soft grey", light: "#F3F4F6", dark: "#242427" },
+  { key: "blue", label: "Cool blue", light: "#EDF2F9", dark: "#17202C" },
+  { key: "warm", label: "Warm", light: "#F7F3EE", dark: "#221F1B" },
+  { key: "mint", label: "Mint", light: "#EEF6F2", dark: "#18221E" },
+];
+/** The second menu's colour (the list down the left). "auto": white with the practice colours, a light grey with a plain background. */
+export type SideChoice = "auto" | "white" | "light" | "grey" | "blue" | "warm";
+export const SIDE_MENUS: (Shade & { key: SideChoice })[] = [
+  { key: "auto", label: "Automatic", light: "#F9F9F9", dark: "#232325" },
+  { key: "white", label: "White", light: "#FFFFFF", dark: "#1C1C1E" },
+  { key: "light", label: "Light grey", light: "#F9F9F9", dark: "#232325" },
+  { key: "grey", label: "Grey", light: "#F0F1F3", dark: "#2A2A2E" },
+  { key: "blue", label: "Blue tint", light: "#EDF2F9", dark: "#1B2533" },
+  { key: "warm", label: "Warm", light: "#F6F1EA", dark: "#26221E" },
+];
+export const isPalette = (v: unknown): v is PaletteChoice => BACKGROUNDS.some((b) => b.key === v);
+export const isSideChoice = (v: unknown): v is SideChoice => SIDE_MENUS.some((b) => b.key === v);
 /** How the job card is laid out: 1 the original single column, 2 the wide two-column card, 3 half the screen with everything in view. */
 export type JobCardVersion = "1" | "2" | "3" | "4";
 export const JOB_CARDS: [JobCardVersion, string, string][] = [
@@ -91,8 +115,8 @@ export const JOB_CARDS: [JobCardVersion, string, string][] = [
   ["2", "Version 2", "Wide card in two columns, with More folded at the bottom"],
   ["1", "Version 1", "The original single column"],
 ];
-export type Personal = { layout: Layout; workView: WorkViewChoice; tips: boolean; theme: ThemeChoice; palette: PaletteChoice; jobCard: JobCardVersion; updated: string };
-export const DEFAULT_PERSONAL: Personal = { layout: "top", workView: "table", tips: false, theme: "system", palette: "standard", jobCard: "4", updated: "" };
+export type Personal = { layout: Layout; workView: WorkViewChoice; tips: boolean; theme: ThemeChoice; palette: PaletteChoice; sideMenu: SideChoice; jobCard: JobCardVersion; updated: string };
+export const DEFAULT_PERSONAL: Personal = { layout: "top", workView: "table", tips: false, theme: "system", palette: "standard", sideMenu: "auto", jobCard: "4", updated: "" };
 export const personalKey = (user: string) => `appearance:${user.trim().toLowerCase()}`;
 
 export function readPersonal(raw: unknown): Personal | undefined {
@@ -104,7 +128,8 @@ export function readPersonal(raw: unknown): Personal | undefined {
     tips: o.tips === true,
     // "white" was briefly a theme: it meant light, with the White colours
     theme: o.theme === "light" || o.theme === "dark" ? o.theme : o.theme === "white" ? "light" : "system",
-    palette: o.palette === "white" || o.theme === "white" ? "white" : "standard",
+    palette: isPalette(o.palette) ? o.palette : o.theme === "white" ? "white" : "standard",
+    sideMenu: isSideChoice(o.sideMenu) ? o.sideMenu : "auto",
     jobCard: "4",
     updated: typeof o.updated === "string" ? o.updated : "",
   };
