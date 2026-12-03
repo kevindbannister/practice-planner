@@ -6015,24 +6015,42 @@ html .seg button[aria-pressed="true"] { background: var(--surface); color: var(-
   .ap-stage .lrail { margin: 8px; min-height: calc(100% - 16px); }
 }
 
-/* V35.98: with the left rail, the top bar runs the full width (logo in the far corner) and is slimmer (52px); the rail sits under it and never scrolls sideways */
+/* V35.98: with the left rail, the top bar runs the full width (logo in the far corner) and is slimmer (40px); the rail sits under it and never scrolls sideways */
 @media (min-width: 721px) {
   .lrail { overflow-x: hidden; overflow-y: auto; scrollbar-width: none; }
   .lrail::-webkit-scrollbar { display: none; }
-  html[data-rail] { --topbar-h: 52px; }
-  html[data-rail] .lrail { top: 60px; }
+  html[data-rail] { --topbar-h: 40px; }
+  html[data-rail] .lrail { top: 48px; }
   html[data-rail] body .topbar, html[data-rail] body .topbar.mode-bar, html[data-rail] body .topbar.mode-work, html[data-rail] body .topbar.mode-work.scrolls,
   html[data-rail][data-pflat]:not([data-work]):not([data-advisory]) .topbar.mode-bar:not(.mode-work) {
-    margin-left: -76px !important; min-height: 52px !important; height: 52px; padding: 0 16px 0 18px !important; }
-  html[data-rail] .topbar .brand-logo, html[data-rail] .topbar .brand img, html[data-rail] .topbar .brand svg { max-height: 22px; }
-  html[data-rail] .topbar .iconbtn, html[data-rail] .topbar .bell, html[data-rail] .topbar .topbar-icon, html[data-rail] .topbar .search-btn, html[data-rail] .topbar .ap-avatar { width: 36px !important; min-width: 36px !important; height: 36px !important; min-height: 36px !important; padding: 0 !important; }
-  html[data-rail] .topbar .btn { min-height: 36px; height: 36px; }
-  html[data-rail] .topbar .profile-btn, html[data-rail] .topbar .avatar { width: 36px; height: 36px; }
+    margin-left: -76px !important; min-height: 40px !important; height: 40px; padding: 0 10px 0 14px !important; }
+  html[data-rail] .topbar .brand-logo, html[data-rail] .topbar .brand img, html[data-rail] .topbar .brand svg { max-height: 17px; }
+  html[data-rail] .topbar .iconbtn, html[data-rail] .topbar .bell, html[data-rail] .topbar .topbar-icon, html[data-rail] .topbar .search-btn, html[data-rail] .topbar .ap-avatar { width: 28px !important; min-width: 28px !important; height: 28px !important; min-height: 28px !important; padding: 0 !important; }
+  html[data-rail] .topbar .btn { min-height: 28px; height: 28px; }
+  html[data-rail] .topbar .profile-btn, html[data-rail] .topbar .avatar { width: 28px; height: 28px; }
   html[data-rail] .band-slot, html[data-rail] .adv-band, html[data-rail][data-pflat]:not([data-work]):not([data-advisory]) .band-slot,
-  html[data-rail][data-pflat]:not([data-work]):not([data-advisory]) .page-tabs { top: 52px !important; }
+  html[data-rail][data-pflat]:not([data-work]):not([data-advisory]) .page-tabs { top: 40px !important; }
   html[data-rail][data-work] .work-client.paper-top, html[data-rail][data-work] .paper-page .paper-top:not(.work-client),
-  html[data-rail] .practice-strip.paper-top, html[data-rail][data-advisory] .paper-top:not(.work-client) { top: 52px; }
+  html[data-rail] .practice-strip.paper-top, html[data-rail][data-advisory] .paper-top:not(.work-client) { top: 40px; }
 }
 .ap-stage.ap-has-rail { display: block; }
 .ap-has-rail .ap-rail-row { display: flex; align-items: stretch; }
-.ap-has-rail .topbar { min-height: 52px !important; height: 52px; padding: 0 16px 0 18px !important; }
+.ap-has-rail .topbar { min-height: 40px !important; height: 40px; padding: 0 10px 0 14px !important; }
+
+/* V35.99: a slim 40px top bar with the left rail (as in ClickUp): smaller logo, buttons and icons in proportion */
+@media (min-width: 721px) {
+  html[data-rail] .topbar .topbar-right, html[data-rail] .topbar .bar-actions-in { gap: 6px !important; }
+  html[data-rail] .topbar svg { width: 15px; height: 15px; }
+  html[data-rail] .topbar .brand svg, html[data-rail] .topbar .brand-logo svg { width: auto; height: auto; }
+  html[data-rail] .topbar .btn { min-height: 28px; height: 28px; padding: 0 10px; font-size: 12.5px; border-radius: 8px; gap: 5px; }
+  html[data-rail] .topbar .iconbtn, html[data-rail] .topbar .bell, html[data-rail] .topbar .topbar-icon, html[data-rail] .topbar .search-btn { border-radius: 8px; }
+  html[data-rail] .topbar .ap-avatar, html[data-rail] .topbar .profile-btn, html[data-rail] .topbar .avatar { font-size: 11px; }
+  html[data-rail] .topbar .nav-count, html[data-rail] .topbar .bell-count { transform: scale(0.85); transform-origin: top right; }
+  html[data-rail] .topbar .brand { font-size: 14px; gap: 8px; }
+}
+@media (min-width: 721px) {
+  html[data-rail] .topbar .brand-logo { width: 84px !important; height: 18px !important; }
+  html[data-rail] .topbar .profile-btn { width: 28px !important; height: 28px !important; font-size: 11px; }
+}
+/* the version badge would cover the logo in the slim bar: it moves to the bottom-right corner */
+@media (min-width: 721px) { html[data-rail] .version-badge { top: auto; left: auto; bottom: 6px; right: 8px; opacity: 0.85; } }
