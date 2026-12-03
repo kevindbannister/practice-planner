@@ -6641,3 +6641,30 @@ html[data-side-bg="warm"][data-side-bg] { --wt-side: #F6F1EA; }
 }
 html[data-side-bg] .pside, html[data-side-bg] .cm-phone-menu { background: var(--wt-side); }
 .ap-swatches.wide .ap-chip { border: 1px solid var(--line); }
+
+/* V37.4: white behind the menus and the page by default, no border under the top bar, and the vertical menu (the Practice
+   rail) in a gradient chosen in Settings, Appearance (dark blue to start), with white text and a white square on the page you are on. */
+html[data-rail-c="navy"] { --rc-top: #1F3B63; --rc-bottom: #0F2140; }
+html[data-rail-c="midnight"] { --rc-top: #1B2440; --rc-bottom: #0B1020; }
+html[data-rail-c="ocean"] { --rc-top: #0F5C73; --rc-bottom: #0A3442; }
+html[data-rail-c="indigo"] { --rc-top: #3A3A92; --rc-bottom: #1E1D58; }
+html[data-rail-c="forest"] { --rc-top: #1E5E47; --rc-bottom: #0E3326; }
+html[data-rail-c="charcoal"] { --rc-top: #3C424B; --rc-bottom: #1B1E23; }
+html[data-rail-c="plum"] { --rc-top: #5E2D62; --rc-bottom: #331736; }
+html[data-white] .topbar, html[data-white][data-white] .topbar { border-bottom: 0 !important; box-shadow: none !important; }
+@media (min-width: 721px) {
+  html[data-rail-c][data-rail-c][data-rail-c][data-rail-c] .lrail.lrail-practice { background: linear-gradient(180deg, var(--rc-top), var(--rc-bottom)) !important; border: 0 !important; box-shadow: none !important; color: #fff; }
+  html[data-rail-c][data-rail-c][data-rail-c][data-rail-c] .lrail.lrail-practice .lrail-item { color: rgba(255, 255, 255, 0.82) !important; }
+  html[data-rail-c][data-rail-c][data-rail-c][data-rail-c] .lrail.lrail-practice .lrail-item[aria-current="page"] { color: #fff !important; }
+  html[data-rail-c][data-rail-c][data-rail-c][data-rail-c] .lrail.lrail-practice .lrail-item:hover .lrail-ic, html[data-rail-c][data-rail-c][data-rail-c][data-rail-c] .lrail.lrail-practice .lrail-item.open .lrail-ic { background: rgba(255, 255, 255, 0.14) !important; color: #fff; }
+  html[data-rail-c][data-rail-c][data-rail-c][data-rail-c] .lrail.lrail-practice .lrail-item[aria-current="page"] .lrail-ic { background: #fff !important; color: var(--rc-bottom) !important; }
+  html[data-rail-c][data-rail-c][data-rail-c][data-rail-c] .lrail.lrail-practice .lrail-modes { background: rgba(255, 255, 255, 0.12) !important; }
+  html[data-rail-c][data-rail-c][data-rail-c][data-rail-c] .lrail.lrail-practice .lrail-mode { color: rgba(255, 255, 255, 0.82) !important; }
+  html[data-rail-c][data-rail-c][data-rail-c][data-rail-c] .lrail.lrail-practice .lrail-mode:not(.on):hover { background: rgba(255, 255, 255, 0.14) !important; }
+  html[data-rail-c][data-rail-c][data-rail-c][data-rail-c] .lrail.lrail-practice .lrail-mode.on { background: #fff !important; color: var(--rc-bottom) !important; }
+  html[data-rail-c][data-rail-c][data-rail-c][data-rail-c] .lrail.lrail-practice.lrail-look-fill .lrail-item:hover { background: rgba(255, 255, 255, 0.12) !important; }
+  html[data-rail-c][data-rail-c][data-rail-c][data-rail-c] .lrail.lrail-practice.lrail-look-fill .lrail-item[aria-current="page"] { background: #fff !important; color: var(--rc-bottom) !important; }
+  html[data-rail-c][data-rail-c][data-rail-c][data-rail-c] .lrail.lrail-practice.lrail-look-fill .lrail-item[aria-current="page"] .lrail-ic { background: transparent !important; color: var(--rc-bottom) !important; }
+}
+.ap-sub { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.ap-sub-label { font-size: 13px; }

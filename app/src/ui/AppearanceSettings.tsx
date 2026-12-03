@@ -4,7 +4,7 @@
 // - Practice look: the colours everyone sees. Only a partner or manager can change them (anyone, until people are set up).
 // The preview on the right shows the choices before they are saved. Nothing changes in the app until Save is pressed.
 import { useEffect, useMemo, useState } from "react";
-import { ADVISORY_BARS, BACKGROUNDS, CANVASES, LOOK_KEY, SIDE_MENUS, type PaletteChoice, type SideChoice, PRACTICE_BARS, PracticeLook, Preset, SLOT_NAMES, WORK_BARS, WorkViewChoice } from "../lib/appearance";
+import { ADVISORY_BARS, BACKGROUNDS, CANVASES, LOOK_KEY, SIDE_MENUS, RAIL_COLOURS, type PaletteChoice, type RailColour, type SideChoice, PRACTICE_BARS, PracticeLook, Preset, SLOT_NAMES, WORK_BARS, WorkViewChoice } from "../lib/appearance";
 import { DEFAULT_MENU, Mode } from "../lib/navAreas";
 import { can } from "../lib/checklist";
 import { builtInSlot, serviceSlot } from "../lib/serviceColour";
@@ -18,7 +18,7 @@ import { useData } from "./data";
 import { useStaff } from "./staffKit";
 import { ThemeChoice } from "./theme";
 
-type Mine = { workView: WorkViewChoice; theme: ThemeChoice; palette: PaletteChoice; sideMenu: SideChoice; tips: boolean; rail: boolean; railAt: RailModesAt; railLook: RailLook; phoneMenu: PhoneMenu };
+type Mine = { workView: WorkViewChoice; theme: ThemeChoice; palette: PaletteChoice; sideMenu: SideChoice; railColour: RailColour; tips: boolean; rail: boolean; railAt: RailModesAt; railLook: RailLook; phoneMenu: PhoneMenu };
 
 export function AppearanceSettings() {
   const { data, saveSetting } = useData();
@@ -32,7 +32,7 @@ export function AppearanceSettings() {
   const [phoneMenu, setPhoneMenu] = usePhoneMenu();
   const saved = usePracticeLook();
 
-  const current = (): Mine => { const p = devicePersonal(); return { workView: p.workView, theme: p.theme, palette: p.palette, sideMenu: p.sideMenu, tips: p.tips, rail, railAt: modesAt, railLook, phoneMenu }; };
+  const current = (): Mine => { const p = devicePersonal(); return { workView: p.workView, theme: p.theme, palette: p.palette, sideMenu: p.sideMenu, railColour: p.railColour, tips: p.tips, rail, railAt: modesAt, railLook, phoneMenu }; };
   const [mine, setMine] = useState<Mine>(current);
   const [look, setLook] = useState<PracticeLook>(saved);
   // once the saved choices change elsewhere, start from them
@@ -66,7 +66,7 @@ export function AppearanceSettings() {
     if (mine.railAt !== modesAt) setModesAt(mine.railAt);
     if (mine.railLook !== railLook) setRailLook(mine.railLook);
     if (mine.phoneMenu !== phoneMenu) setPhoneMenu(mine.phoneMenu);
-    await savePersonal({ layout: "side", workView: mine.workView, theme: mine.theme, palette: mine.palette, sideMenu: mine.sideMenu, tips: mine.tips, jobCard: "4" });
+    await savePersonal({ layout: "side", workView: mine.workView, theme: mine.theme, palette: mine.palette, sideMenu: mine.sideMenu, railColour: mine.railColour, tips: mine.tips, jobCard: "4" });
     say("Your view is saved");
   };
   const saveLook = async () => { await saveSetting(LOOK_KEY, look); say("The practice look is saved"); };
@@ -89,6 +89,10 @@ export function AppearanceSettings() {
               ))}
             </div>
             {mine.rail && (<>
+              <div className="ap-sub">
+                <span className="muted ap-sub-label">Menu colour</span>
+                <Swatches name="ap-railc" list={RAIL_COLOURS.map((r) => ({ key: r.key, label: r.label, value: `linear-gradient(180deg, ${r.top}, ${r.bottom})` }))} value={mine.railColour} onPick={(v) => set("railColour", v as RailColour)} />
+              </div>
               <div className="ap-seg" role="radiogroup" aria-label="Where the mode switch sits on the menu" style={{ marginTop: 8 }}>
                 <span className="muted" style={{ alignSelf: "center", marginRight: 8 }}>Mode switch</span>
                 {([["top", "At the top"], ["bottom", "At the bottom"]] as const).map(([k, l]) => (
@@ -125,14 +129,14 @@ export function AppearanceSettings() {
 
           <fieldset className="ap-field">
             <legend>Background</legend>
-            <Swatches name="ap-bg" list={BACKGROUNDS.map((b) => ({ key: b.key, label: b.label, value: b.key === "standard" ? "linear-gradient(135deg, #E3ECF8 0%, #F4F7FB 68%, #1C1C1E 68%)" : `linear-gradient(135deg, ${b.light} 68%, ${b.dark} 68%)` }))} value={mine.palette} wide onPick={(v) => set("palette", v as PaletteChoice)} />
-            <p className="muted ap-hint">Behind the page: the top bar, the menu and the edges round the page. Each colour has a dark shade for dark mode (the dark corner of each square). Work and Advisory keep their own bars.</p>
+            <Swatches name="ap-bg" list={BACKGROUNDS.map((b) => ({ key: b.key, label: b.label, value: `linear-gradient(135deg, ${b.light} 68%, ${b.dark} 68%)` }))} value={mine.palette} wide onPick={(v) => set("palette", v as PaletteChoice)} />
+            <p className="muted ap-hint">Behind the menus and the page: the top bar and the edges round the page. White unless you choose another. Each colour has a dark shade for dark mode (the dark corner of each square). Work and Advisory keep their own bars.</p>
           </fieldset>
 
           <fieldset className="ap-field">
             <legend>Second menu</legend>
-            <Swatches name="ap-side" list={SIDE_MENUS.map((b) => ({ key: b.key, label: b.label, value: b.key === "auto" ? "linear-gradient(135deg, #FFFFFF 34%, #F9F9F9 34%, #F9F9F9 68%, #232325 68%)" : `linear-gradient(135deg, ${b.light} 68%, ${b.dark} 68%)` }))} value={mine.sideMenu} wide onPick={(v) => set("sideMenu", v as SideChoice)} />
-            <p className="muted ap-hint">The list down the left beside the page. Automatic is white with the practice colours and a light grey with a plain background.</p>
+            <Swatches name="ap-side" list={SIDE_MENUS.map((b) => ({ key: b.key, label: b.label, value: `linear-gradient(135deg, ${b.light} 68%, ${b.dark} 68%)` }))} value={mine.sideMenu} wide onPick={(v) => set("sideMenu", v as SideChoice)} />
+            <p className="muted ap-hint">The list down the left beside the page.</p>
           </fieldset>
 
           <fieldset className="ap-field">

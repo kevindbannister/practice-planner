@@ -82,29 +82,40 @@ export type Layout = "top" | "side";
 export type WorkViewChoice = "table" | "cards" | "bars" | "summary";
 export type ThemeChoice = "system" | "light" | "dark";
 /**
- * The background (behind the page: the top bar, the icon rail and the edges round the page): the practice's own colours
- * ("standard"), or one plain colour. Each has a light and a dark shade, so it follows light and dark.
+ * The background behind the menus and the page (the top bar and the edges round the page): white by default, or another
+ * plain colour. Each has a light and a dark shade, so it follows light and dark. (The older "standard", the practice's own
+ * colours, now shows as white.)
  */
-export type PaletteChoice = "standard" | "white" | "grey" | "blue" | "warm" | "mint";
+export type PaletteChoice = "white" | "grey" | "blue" | "warm" | "mint";
 export type Shade = { key: string; label: string; light: string; dark: string };
 export const BACKGROUNDS: (Shade & { key: PaletteChoice })[] = [
-  { key: "standard", label: "Practice colours", light: "#EEF2F8", dark: "#1C1C1E" },
   { key: "white", label: "White", light: "#FFFFFF", dark: "#1C1C1E" },
   { key: "grey", label: "Soft grey", light: "#F3F4F6", dark: "#242427" },
   { key: "blue", label: "Cool blue", light: "#EDF2F9", dark: "#17202C" },
   { key: "warm", label: "Warm", light: "#F7F3EE", dark: "#221F1B" },
   { key: "mint", label: "Mint", light: "#EEF6F2", dark: "#18221E" },
 ];
-/** The second menu's colour (the list down the left). "auto": white with the practice colours, a light grey with a plain background. */
-export type SideChoice = "auto" | "white" | "light" | "grey" | "blue" | "warm";
+/** The second menu's colour (the list down the left). "auto" is the standard light grey, #F9F9F9. */
+export type SideChoice = "auto" | "white" | "grey" | "blue" | "warm";
 export const SIDE_MENUS: (Shade & { key: SideChoice })[] = [
-  { key: "auto", label: "Automatic", light: "#F9F9F9", dark: "#232325" },
+  { key: "auto", label: "Light grey", light: "#F9F9F9", dark: "#232325" },
   { key: "white", label: "White", light: "#FFFFFF", dark: "#1C1C1E" },
-  { key: "light", label: "Light grey", light: "#F9F9F9", dark: "#232325" },
   { key: "grey", label: "Grey", light: "#F0F1F3", dark: "#2A2A2E" },
   { key: "blue", label: "Blue tint", light: "#EDF2F9", dark: "#1B2533" },
   { key: "warm", label: "Warm", light: "#F6F1EA", dark: "#26221E" },
 ];
+/** The vertical menu's colour: a gradient, from the top colour to the bottom one. White text sits on all of them. */
+export type RailColour = "navy" | "midnight" | "ocean" | "indigo" | "forest" | "charcoal" | "plum";
+export const RAIL_COLOURS: { key: RailColour; label: string; top: string; bottom: string }[] = [
+  { key: "navy", label: "Dark blue", top: "#1F3B63", bottom: "#0F2140" },
+  { key: "midnight", label: "Midnight", top: "#1B2440", bottom: "#0B1020" },
+  { key: "ocean", label: "Ocean", top: "#0F5C73", bottom: "#0A3442" },
+  { key: "indigo", label: "Indigo", top: "#3A3A92", bottom: "#1E1D58" },
+  { key: "forest", label: "Forest", top: "#1E5E47", bottom: "#0E3326" },
+  { key: "charcoal", label: "Charcoal", top: "#3C424B", bottom: "#1B1E23" },
+  { key: "plum", label: "Plum", top: "#5E2D62", bottom: "#331736" },
+];
+export const isRailColour = (v: unknown): v is RailColour => RAIL_COLOURS.some((r) => r.key === v);
 export const isPalette = (v: unknown): v is PaletteChoice => BACKGROUNDS.some((b) => b.key === v);
 export const isSideChoice = (v: unknown): v is SideChoice => SIDE_MENUS.some((b) => b.key === v);
 /** How the job card is laid out: 1 the original single column, 2 the wide two-column card, 3 half the screen with everything in view. */
@@ -115,8 +126,8 @@ export const JOB_CARDS: [JobCardVersion, string, string][] = [
   ["2", "Version 2", "Wide card in two columns, with More folded at the bottom"],
   ["1", "Version 1", "The original single column"],
 ];
-export type Personal = { layout: Layout; workView: WorkViewChoice; tips: boolean; theme: ThemeChoice; palette: PaletteChoice; sideMenu: SideChoice; jobCard: JobCardVersion; updated: string };
-export const DEFAULT_PERSONAL: Personal = { layout: "top", workView: "table", tips: false, theme: "system", palette: "standard", sideMenu: "auto", jobCard: "4", updated: "" };
+export type Personal = { layout: Layout; workView: WorkViewChoice; tips: boolean; theme: ThemeChoice; palette: PaletteChoice; sideMenu: SideChoice; railColour: RailColour; jobCard: JobCardVersion; updated: string };
+export const DEFAULT_PERSONAL: Personal = { layout: "top", workView: "table", tips: false, theme: "system", palette: "white", sideMenu: "auto", railColour: "navy", jobCard: "4", updated: "" };
 export const personalKey = (user: string) => `appearance:${user.trim().toLowerCase()}`;
 
 export function readPersonal(raw: unknown): Personal | undefined {
@@ -128,8 +139,9 @@ export function readPersonal(raw: unknown): Personal | undefined {
     tips: o.tips === true,
     // "white" was briefly a theme: it meant light, with the White colours
     theme: o.theme === "light" || o.theme === "dark" ? o.theme : o.theme === "white" ? "light" : "system",
-    palette: isPalette(o.palette) ? o.palette : o.theme === "white" ? "white" : "standard",
+    palette: isPalette(o.palette) ? o.palette : "white",
     sideMenu: isSideChoice(o.sideMenu) ? o.sideMenu : "auto",
+    railColour: isRailColour(o.railColour) ? o.railColour : "navy",
     jobCard: "4",
     updated: typeof o.updated === "string" ? o.updated : "",
   };

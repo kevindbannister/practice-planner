@@ -3,8 +3,8 @@
 import { useEffect, useState } from "react";
 
 export type ThemeChoice = "system" | "light" | "dark";
-export type { PaletteChoice, SideChoice } from "../lib/appearance";
-import type { PaletteChoice, SideChoice } from "../lib/appearance";
+export type { PaletteChoice, RailColour, SideChoice } from "../lib/appearance";
+import type { PaletteChoice, RailColour, SideChoice } from "../lib/appearance";
 const PALETTE_KEY = "pp.palette";
 const KEY = "pp.theme";
 const media = () => (typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: dark)") : null);
@@ -64,27 +64,29 @@ export function useTheme(): { choice: ThemeChoice; dark: boolean; set: (c: Theme
 // second menu's colour is html[data-side-bg] (none: automatic).
 
 const SIDE_KEY = "pp.sidemenu";
-const PALETTES: PaletteChoice[] = ["standard", "white", "grey", "blue", "warm", "mint"];
-const SIDES: SideChoice[] = ["auto", "white", "light", "grey", "blue", "warm"];
+const PALETTES: PaletteChoice[] = ["white", "grey", "blue", "warm", "mint"];
+const RAIL_KEY = "pp.railcolour";
+const RAILS: RailColour[] = ["navy", "midnight", "ocean", "indigo", "forest", "charcoal", "plum"];
+const SIDES: SideChoice[] = ["auto", "white", "grey", "blue", "warm"];
 export function storedPalette(): PaletteChoice {
   try {
     const v = localStorage.getItem(PALETTE_KEY) as PaletteChoice | null;
-    return v && PALETTES.includes(v) ? v : localStorage.getItem(KEY) === "white" ? "white" : "standard";
+    return v && PALETTES.includes(v) ? v : "white";
   } catch {
-    return "standard";
+    return "white";
   }
 }
 const paletteListeners = new Set<() => void>();
 export function setPalette(choice: PaletteChoice) {
   try {
-    if (choice !== "standard") localStorage.setItem(PALETTE_KEY, choice); else localStorage.removeItem(PALETTE_KEY);
+    if (choice !== "white") localStorage.setItem(PALETTE_KEY, choice); else localStorage.removeItem(PALETTE_KEY);
     if (localStorage.getItem(KEY) === "white") localStorage.setItem(KEY, "light");
   } catch {
     /* still applies for this visit */
   }
   const root = document.documentElement;
-  root.toggleAttribute("data-white", choice !== "standard");
-  if (choice === "standard") root.removeAttribute("data-bg"); else root.setAttribute("data-bg", choice);
+  root.setAttribute("data-white", "");
+  root.setAttribute("data-bg", choice);
   paletteListeners.forEach((l) => l());
 }
 export function usePalette(): [PaletteChoice, (c: PaletteChoice) => void] {
@@ -108,4 +110,22 @@ export function setSide(choice: SideChoice) {
   }
   if (choice === "auto") document.documentElement.removeAttribute("data-side-bg"); else document.documentElement.setAttribute("data-side-bg", choice);
   paletteListeners.forEach((l) => l());
+}
+
+/** The vertical menu's gradient (html[data-rail-c]); dark blue unless another is chosen. */
+export function storedRailColour(): RailColour {
+  try {
+    const v = localStorage.getItem(RAIL_KEY) as RailColour | null;
+    return v && RAILS.includes(v) ? v : "navy";
+  } catch {
+    return "navy";
+  }
+}
+export function setRailColour(choice: RailColour) {
+  try {
+    if (choice !== "navy") localStorage.setItem(RAIL_KEY, choice); else localStorage.removeItem(RAIL_KEY);
+  } catch {
+    /* still applies for this visit */
+  }
+  document.documentElement.setAttribute("data-rail-c", choice);
 }

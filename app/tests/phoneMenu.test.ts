@@ -16,5 +16,5 @@ test("White is a colour scheme kept beside light or dark, and the old White them
   const { readPersonal } = await import("../src/lib/appearance");
   assert.deepEqual([readPersonal({ theme: "dark", palette: "white" })!.theme, readPersonal({ theme: "dark", palette: "white" })!.palette], ["dark", "white"]);
   assert.deepEqual([readPersonal({ theme: "white" })!.theme, readPersonal({ theme: "white" })!.palette], ["light", "white"]);
-  assert.equal(readPersonal({ theme: "pink" })!.palette, "standard");
+  assert.equal(readPersonal({ theme: "pink" })!.palette, "white");
 });
