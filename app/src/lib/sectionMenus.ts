@@ -14,13 +14,7 @@ export const SECTION_GROUPS: Record<string, MenuGroup[]> = {
     { label: "Money", items: [I("fees", "Fees & revenue", "#/sales/fees"), I("billing", "Billing", "#/sales/billing")] },
   ],
   comms: [one("Email", "mail", "#/comms"), one("Letters and emails", "letters", "#/comms/letters"), one("Documents", "documents", "#/comms/documents"), one("Meetings and calls", "meetings", "#/comms/meetings"), one("Payment reminders", "payments", "#/comms/payments")],
-  practice: [one("Overview", "overview", "#/practice"), one("Notes", "notes", "#/practice/notes")],
-  aml: [
-    one("Overview", "overview", "#/aml/overview"),
-    { label: "Clients", items: [I("clients", "Client tracker", "#/aml/clients"), I("fwra", "Risk assessment", "#/aml/fwra")] },
-    { label: "Firm", items: [I("policies", "Policies", "#/aml/policies"), I("checklist", "ACCA checklist", "#/aml/checklist"), I("annualreturn", "ACCA return", "#/aml/annualreturn")] },
-    { label: "Records", items: [I("records", "Records", "#/aml/records"), I("forms", "SAR and blank forms", "#/aml/forms")] },
-  ],
+  practice: [one("Overview", "overview", "#/practice"), one("Notes", "notes", "#/practice/notes"), one("Compliance", "compliance", "#/compliance"), one("AML", "aml", "#/aml/overview")],
 };
 /** Addresses that belong to a view without being its own tab (a lead's page is under Leads). */
 const ALIAS: Record<string, Record<string, string>> = {
@@ -28,7 +22,6 @@ const ALIAS: Record<string, Record<string, string>> = {
   comms: { "": "mail" },
   clients: { "": "groups", all: "all" },
   practice: { "": "overview" },
-  aml: { "": "overview" },
 };
 
 export const hasMenu = (module: string): boolean => module === "plan" || module in SECTION_GROUPS;
@@ -45,6 +38,7 @@ export function whereIs(module: string, parts: string[]): { group: string; text:
     return p && n ? { group: p.key, text: n.text } : { group: "", text: "" };
   }
   const groups = SECTION_GROUPS[module] || [];
+  if (module === "practice" && (parts[0] === "compliance" || parts[0] === "aml")) return { group: parts[0] === "aml" ? "AML" : "Compliance", text: parts[0] === "aml" ? "AML" : "Compliance" };
   if (parts[0] !== module) return { group: "", text: "" };
   const raw = parts[1] || "";
   const key = ALIAS[module]?.[raw] ?? raw;

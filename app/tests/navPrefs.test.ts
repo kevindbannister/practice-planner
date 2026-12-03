@@ -6,7 +6,7 @@ const NOW = "2026-11-16T12:00:00.000Z";
 
 test("three workspaces, each with a landing page and its own modules", () => {
   assert.deepEqual(MODES, ["practice", "work", "advisory"]);
-  assert.deepEqual(WORKSPACES.practice.modules, ["plan", "clients", "sales", "comms", "practice", "aml"]);
+  assert.deepEqual(WORKSPACES.practice.modules, ["plan", "clients", "sales", "comms", "practice"]);
   assert.deepEqual(WORKSPACES.work.modules, ["papers", "tax", "payroll", "cosec"]);
   assert.deepEqual(WORKSPACES.advisory.modules, ["reporting", "advisory", "taxplan"]);
   assert.equal(WORKSPACES.advisory.home, "#/advisory-overview");

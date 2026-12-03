@@ -7,7 +7,7 @@ import { SectionTabs } from "./bits";
 import { readSetting, useData } from "./data";
 import { HandwritingEditor } from "./HandwritingEditor";
 
-export const PRACTICE_TABS = [{ label: "Overview", items: [{ key: "overview", label: "Overview", to: "#/practice" }] }, { label: "Notes", items: [{ key: "notes", label: "Notes", to: "#/practice/notes" }] }];
+export const PRACTICE_TABS = [{ label: "Overview", items: [{ key: "overview", label: "Overview", to: "#/practice" }] }, { label: "Notes", items: [{ key: "notes", label: "Notes", to: "#/practice/notes" }] }, { label: "Compliance", items: [{ key: "compliance", label: "Compliance", to: "#/compliance" }] }, { label: "AML", items: [{ key: "aml", label: "AML", to: "#/aml/overview" }] }];
 
 export function NotesPage({ id }: { id?: string }) {
   const { data, store, saveSetting } = useData();
