@@ -56,7 +56,7 @@ export function DeadlineChip({ job, today = todayIso() }: { job: Job; today?: st
 
 export type IconName =
   | "check" | "close" | "search" | "left" | "right" | "alert" | "plan" | "clients" | "groups" | "settings" | "sun" | "moon"
-  | "plus" | "grip" | "mail" | "print" | "download" | "spark" | "home" | "clock" | "chart" | "building" | "list" | "flag" | "up" | "down" | "letter" | "refresh" | "copy" | "cog" | "layout" | "user" | "box" | "bank" | "coins" | "calc" | "book" | "scale" | "form" | "edit" | "briefcase";
+  | "plus" | "grip" | "mail" | "print" | "download" | "spark" | "home" | "clock" | "chart" | "building" | "list" | "flag" | "up" | "down" | "letter" | "refresh" | "copy" | "cog" | "layout" | "user" | "box" | "bank" | "coins" | "calc" | "book" | "scale" | "form" | "edit" | "briefcase" | "menu";
 
 export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
   const common = { width: size, height: size, viewBox: "0 0 16 16", fill: "none", "aria-hidden": true } as const;
@@ -93,6 +93,8 @@ export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
       return <svg {...common}><path d="M8 2v12M4 14h8M2.5 4.5h11M4.5 4.5L2 9.5a2.5 2 0 005 0l-2.5-5zM11.5 4.5L9 9.5a2.5 2 0 005 0l-2.5-5z" {...stroke} /></svg>;
     case "check":
       return <svg {...common}><path d="M3 8.5l3 3 7-7" {...stroke} /></svg>;
+    case "menu":
+      return <svg {...common}><path d="M2.5 4h11M2.5 8h11M2.5 12h11" {...stroke} /></svg>;
     case "close":
       return <svg {...common}><path d="M4 4l8 8M12 4l-8 8" {...stroke} /></svg>;
     case "search":

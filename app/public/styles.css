@@ -6367,3 +6367,49 @@ html[data-rail] .rail-slot .rail-link.multi { font-size: 12px; font-weight: 700;
 .cp-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 14px; align-items: start; }
 @media (max-width: 1100px) { .co-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 720px) { .co-cols { grid-template-columns: minmax(0, 1fr); } .co-sq { min-width: 120px; } }
+
+/* V36.6: the side menu on a phone. ☰ at the top left (before the logo) opens a panel from the left with the workspace switch,
+   Home and the workspace's pages, and the views of the page you're on underneath it; no bar along the bottom. */
+.pside-btn { display: none; }
+@media (max-width: 720px) {
+  html[data-phone-side] body { padding-bottom: env(safe-area-inset-bottom) !important; }
+  html[data-phone-side] .toast { bottom: calc(16px + env(safe-area-inset-bottom)); }
+  html[data-phone-side] .save.error { bottom: calc(12px + env(safe-area-inset-bottom)); }
+  html[data-phone-side] .week-edge { bottom: env(safe-area-inset-bottom); }
+  html[data-phone-side] .topbar-left { display: flex; align-items: center; gap: 6px; }
+  .pside-btn { display: inline-grid; place-items: center; order: -1; flex: none; width: 38px; height: 38px; margin-left: -6px; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--ink); }
+  .pside-btn:active { background: var(--line-2); }
+}
+.pside-wrap { position: fixed; inset: 0; z-index: 9500; }
+.pside-scrim { position: absolute; inset: 0; width: 100%; border: 0; padding: 0; background: rgba(15, 25, 40, 0.4); animation: pside-fade 0.18s ease-out; }
+.pside { position: absolute; top: 0; bottom: 0; left: 0; width: min(300px, 84vw); overflow-y: auto; padding: calc(10px + env(safe-area-inset-top)) 10px calc(16px + env(safe-area-inset-bottom));
+  background: var(--surface); border-right: 1px solid var(--line); box-shadow: 8px 0 30px rgba(20, 40, 80, 0.22); animation: pside-in 0.2s ease-out; }
+@keyframes pside-in { from { transform: translateX(-100%); } to { transform: none; } }
+@keyframes pside-fade { from { opacity: 0; } to { opacity: 1; } }
+.pside-head { display: flex; align-items: flex-start; gap: 6px; padding-bottom: 10px; margin-bottom: 6px; border-bottom: 1px solid var(--line-2); }
+.pside-modes { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.pside-mode { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--ink-2); font: inherit; font-size: 14px; text-align: left; }
+.pside-mode.on { background: var(--ink); color: var(--surface); font-weight: 600; }
+.pside-close { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border: 0; border-radius: 8px; background: none; color: var(--muted); }
+.pside-item { display: flex; align-items: center; gap: 12px; height: 42px; padding: 0 10px; border-radius: 8px; color: var(--ink-2); font-size: 15px; text-decoration: none; }
+.pside-item svg { flex: none; color: var(--muted); }
+.pside-item[aria-current="page"] { background: var(--line-2); color: var(--ink); font-weight: 600; }
+.pside-item[aria-current="page"] svg { color: var(--ink); }
+.pside-item span { flex: 1; }
+.pside-badge { min-width: 20px; padding: 0 6px; border-radius: 999px; background: #d23c3c; color: #fff; font-size: 11px; line-height: 20px; text-align: center; }
+.pside-views { display: flex; flex-direction: column; margin: 2px 0 6px 20px; padding-left: 12px; border-left: 1px solid var(--line); }
+.pside-label { margin: 8px 0 2px; padding: 0 10px; font-size: 12px; font-weight: 700; color: var(--ink); }
+.pside-view { display: flex; align-items: center; height: 36px; padding: 0 10px; border-radius: 8px; color: var(--ink-2); font-size: 14px; text-decoration: none; }
+.pside-view[aria-current="page"] { background: var(--line-2); color: var(--ink); font-weight: 600; }
+html[data-phone-menu-open] { overflow: hidden; }
+@media (max-width: 720px) {
+  html[data-phone-side] .topbar .brand-logo { height: 18px !important; max-height: none !important; width: calc(18px * 439 / 96) !important; }
+  html[data-phone-side] .topbar .brand { min-width: 0; flex: none; }
+}
+@media (max-width: 720px) {
+  /* room for ☰ and the logo: the buttons on the right sit a little closer together */
+  html[data-phone-side] .topbar { padding-left: 10px; padding-right: 10px; gap: 6px; }
+  html[data-phone-side] .topbar-left { flex: none; }
+  html[data-phone-side] .topbar-right, html[data-phone-side] .topbar .bar-actions-in { gap: 2px !important; min-width: 0; }
+  html[data-phone-side] .topbar .bar-actions-in > * { transform: scale(0.9); margin: 0 -2px; }
+}

@@ -46,3 +46,21 @@ export function useRailLook(): [RailLook, (v: RailLook) => void] {
   const v = useSyncExternalStore((f) => { window.addEventListener(EVENT, f); window.addEventListener("storage", f); return () => { window.removeEventListener(EVENT, f); window.removeEventListener("storage", f); }; }, () => readRailLook(), () => "square" as RailLook);
   return [v, setRailLook];
 }
+
+// The menu on a phone: the bar along the bottom, or a side menu opened from ☰ at the top left (the left rail's items, with the
+// page's views under the one you're on). "auto" follows the larger-screen choice: the side menu when the left rail is on.
+export const PHONE_MENU_KEY = "pp.phonemenu";
+export type PhoneMenu = "auto" | "bar" | "side";
+export const readPhoneMenu = (store: Pick<Storage, "getItem"> | undefined = typeof localStorage === "undefined" ? undefined : localStorage): PhoneMenu => {
+  try { const v = store?.getItem(PHONE_MENU_KEY); return v === "bar" || v === "side" ? v : "auto"; } catch { return "auto"; }
+};
+export function setPhoneMenu(v: PhoneMenu): void {
+  try { if (v === "auto") localStorage.removeItem(PHONE_MENU_KEY); else localStorage.setItem(PHONE_MENU_KEY, v); } catch { /* not remembered */ }
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(EVENT));
+}
+export function usePhoneMenu(): [PhoneMenu, (v: PhoneMenu) => void] {
+  const v = useSyncExternalStore((f) => { window.addEventListener(EVENT, f); window.addEventListener("storage", f); return () => { window.removeEventListener(EVENT, f); window.removeEventListener("storage", f); }; }, () => readPhoneMenu(), () => "auto" as PhoneMenu);
+  return [v, setPhoneMenu];
+}
+/** Which phone menu actually shows. */
+export const phoneMenuShown = (pref: PhoneMenu, rail: boolean): "bar" | "side" => (pref === "auto" ? (rail ? "side" : "bar") : pref);

@@ -12,14 +12,14 @@ import { useMenuKind } from "./AreaMenu";
 import { WORK_VIEWS } from "./HomeWork";
 import { MenuPreview } from "./MenuPreview";
 import { useBandHidden } from "../lib/bandPref";
-import { useRail, useRailLook, useRailModesAt, type RailLook, type RailModesAt } from "../lib/railPref";
+import { usePhoneMenu, useRail, useRailLook, useRailModesAt, type PhoneMenu, type RailLook, type RailModesAt } from "../lib/railPref";
 import { devicePersonal, usePracticeLook, useSavePersonal } from "./appearanceKit";
 import { Icon } from "./bits";
 import { useData } from "./data";
 import { useStaff } from "./staffKit";
 import { ThemeChoice } from "./theme";
 
-type Mine = { kind: MenuKind; layout: "top" | "side"; workView: WorkViewChoice; theme: ThemeChoice; tips: boolean; jobCard: JobCardVersion; rail: boolean; railAt: RailModesAt; railLook: RailLook; bandHidden: boolean };
+type Mine = { kind: MenuKind; layout: "top" | "side"; workView: WorkViewChoice; theme: ThemeChoice; tips: boolean; jobCard: JobCardVersion; rail: boolean; railAt: RailModesAt; railLook: RailLook; phoneMenu: PhoneMenu; bandHidden: boolean };
 
 export function AppearanceSettings() {
   const { data, saveSetting } = useData();
@@ -31,14 +31,15 @@ export function AppearanceSettings() {
   const [rail, setRail] = useRail();
   const [modesAt, setModesAt] = useRailModesAt();
   const [railLook, setRailLook] = useRailLook();
+  const [phoneMenu, setPhoneMenu] = usePhoneMenu();
   const saved = usePracticeLook();
 
-  const current = (): Mine => { const p = devicePersonal(); return { kind, layout: p.layout, workView: p.workView, theme: p.theme, tips: p.tips, jobCard: p.jobCard, rail, railAt: modesAt, railLook, bandHidden }; };
+  const current = (): Mine => { const p = devicePersonal(); return { kind, layout: p.layout, workView: p.workView, theme: p.theme, tips: p.tips, jobCard: p.jobCard, rail, railAt: modesAt, railLook, phoneMenu, bandHidden }; };
   const [mine, setMine] = useState<Mine>(current);
   const [look, setLook] = useState<PracticeLook>(saved);
   // once the account's menu style has loaded, or the saved look changes, start from them
   useEffect(() => { setMine((m) => ({ ...m, kind })); }, [kind]);
-  useEffect(() => { setMine((m) => ({ ...m, rail, railAt: modesAt, railLook, bandHidden })); }, [rail, modesAt, railLook, bandHidden]);
+  useEffect(() => { setMine((m) => ({ ...m, rail, railAt: modesAt, railLook, phoneMenu, bandHidden })); }, [rail, modesAt, railLook, phoneMenu, bandHidden]);
   useEffect(() => { setLook(saved); }, [saved]);
   const [mode, setMode] = useState<Mode>("practice");
   const [note, setNote] = useState("");
@@ -66,6 +67,7 @@ export function AppearanceSettings() {
     if (mine.rail !== rail) setRail(mine.rail);
     if (mine.railAt !== modesAt) setModesAt(mine.railAt);
     if (mine.railLook !== railLook) setRailLook(mine.railLook);
+    if (mine.phoneMenu !== phoneMenu) setPhoneMenu(mine.phoneMenu);
     if (mine.bandHidden !== bandHidden) setBandHidden(mine.bandHidden);
     await savePersonal({ layout: mine.layout, workView: mine.workView, theme: mine.theme, tips: mine.tips, jobCard: mine.jobCard });
     say("Your view is saved");
@@ -151,7 +153,17 @@ export function AppearanceSettings() {
                 ))}
               </div>
             </>)}
-            <p className="muted ap-hint">Larger screens only: on a phone the menu stays along the bottom. Kept on this device.</p>
+            <p className="muted ap-hint">Larger screens. Kept on this device.</p>
+          </fieldset>
+
+          <fieldset className="ap-field">
+            <legend>Menu on a phone</legend>
+            <div className="ap-seg" role="radiogroup">
+              {([["auto", "Match the menu above"], ["bar", "Bar along the bottom"], ["side", "Side menu (☰)"]] as const).map(([k, label]) => (
+                <label key={k} className={mine.phoneMenu === k ? "on" : ""}><input type="radio" name="ap-phonemenu" checked={mine.phoneMenu === k} disabled={k !== "bar" && !isModeKind(mine.kind)} onChange={() => set("phoneMenu", k)} />{label}</label>
+              ))}
+            </div>
+            <p className="muted ap-hint">"Match the menu above" uses the side menu when the menu is down the left, and the bar along the bottom otherwise. The side menu opens from ☰ at the top left and lists the views of the page you're on under it. Kept on this device.</p>
           </fieldset>
           <label className="ap-check"><input type="checkbox" checked={mine.bandHidden} onChange={(e) => set("bandHidden", e.target.checked)} /> Hide the strip under the top menu (the page's name and tabs then sit on the page). Kept on this device.</label>
 

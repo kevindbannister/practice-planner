@@ -3,9 +3,9 @@ declare const __DEMO__: boolean;
 import { QuickAddProvider, useQuickAdd } from "./QuickAdd";
 import { VERSION } from "../version";
 import { useBandHidden } from "../lib/bandPref";
-import { useRail } from "../lib/railPref";
+import { phoneMenuShown, useRail, usePhoneMenu } from "../lib/railPref";
 import { itemHref, locate } from "../lib/navItems";
-import { Rail } from "./Rail";
+import { PhoneSideMenu, Rail } from "./Rail";
 import { MOBILE_MAX, isPhoneUA, readMode, saveMode } from "../lib/phoneLayout";
 import { AreaMenu, AreaPicker, ModeMenu, ModeSwitch, TwoLineAreas, TwoLineModules, modeModules, useMenuKind, useMode } from "./AreaMenu";
 import { NavPrefsSync, notePage, useNavState } from "./navPrefs";
@@ -257,6 +257,10 @@ function TopBar({ section, routeKey, demo, ready, scrolls = false }: { section: 
   const [wide, setWide] = useState(() => typeof matchMedia === "function" && matchMedia("(min-width: 721px)").matches);
   useEffect(() => { const m = matchMedia("(min-width: 721px)"); const f = () => setWide(m.matches); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
   const rail = railPref && toggle && wide && nav.ready;
+  // on a phone: the bar along the bottom, or the side menu from ☰ (by default, whenever the left rail is chosen)
+  const [phonePref] = usePhoneMenu();
+  const phoneSide = toggle && nav.ready && phoneMenuShown(phonePref, railPref) === "side";
+  useEffect(() => { document.documentElement.toggleAttribute("data-phone-side", phoneSide); }, [phoneSide]);
   useEffect(() => { document.documentElement.toggleAttribute("data-rail", rail); }, [rail]);
   // with the rail and "List down the left", every page (Home too) sits in the same frame, with no strip above it
   const [practiceLayout] = usePracticeLayout();
@@ -299,7 +303,9 @@ function TopBar({ section, routeKey, demo, ready, scrolls = false }: { section: 
         {/* until the account's menu style is known (first visit on this device), no menu is drawn rather than the wrong one */}
         <div className="hide-phone">{!nav.ready ? null : toggle ? <ModeMenu section={section} mode={mode} kind={menuKind} chase={ready ? chase : 0} /> : two ? <TwoLineAreas section={section} area={area} onPick={pickArea} /> : pick ? <AreaPicker section={section} area={area} onPick={pickArea} chase={ready ? chase : 0} /> : <AreaMenu section={section} rename={menuKind === "named"} chase={ready ? chase : 0} />}</div>
         <div className="phone-nav">
-        {!nav.ready ? null : toggle ? (
+        {!nav.ready ? null : phoneSide ? (
+          <PhoneSideMenu section={section} mode={mode} kind={menuKind} chase={ready ? chase : 0} />
+        ) : toggle ? (
           <>
             {/* on a phone the same switcher sits above the bottom bar, and the bar lists the workspace's modules */}
             <div className={`areas mode-areas mode-areas-${menuKind}`}><ModeSwitch kind={menuKind} mode={mode} compact /></div>

@@ -5,6 +5,7 @@ import { useClientHref } from "./WorkClientBar";
 import { modeModules } from "./AreaMenu";
 import { MODES, WORKSPACES, navKeyOf, type MenuKind, type Mode } from "../lib/navAreas";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { itemHref, locate, navItem } from "../lib/navItems";
 import { useRailLook, useRailModesAt, type RailLook, type RailModesAt } from "../lib/railPref";
 
@@ -70,6 +71,72 @@ export function Rail({ section, mode, kind, chase, at, look }: { section: string
         ))}
       </div>
     )}
+    </>
+  );
+}
+
+/**
+ * The phone's side menu: ☰ at the top left opens the same menu as the left rail (workspace switch, Home and the workspace's
+ * pages), with the views of the page you're on listed under it, so nothing needs a bar along the bottom.
+ */
+export function PhoneSideMenu({ section, mode, kind, chase }: { section: string; mode: Mode; kind: MenuKind; chase: number }) {
+  const { parts } = useRoute();
+  const [open, setOpen] = useState(false);
+  const spot = mode === "practice" ? locate(parts) : undefined;
+  const here = spot?.item || navKeyOf(section);
+  const { modules, label } = modeModules(kind, mode);
+  const w = WORKSPACES[mode];
+  const clientTo = useClientHref();
+  const to = (k: string) => (mode !== "practice" ? clientTo(k) : itemHref(k));
+  useEffect(() => { setOpen(false); }, [parts.join("/")]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!open) return;
+    const f = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    window.addEventListener("keydown", f);
+    document.documentElement.setAttribute("data-phone-menu-open", "");
+    return () => { window.removeEventListener("keydown", f); document.documentElement.removeAttribute("data-phone-menu-open"); };
+  }, [open]);
+  const views = mode === "practice" && here ? navItem(here)?.views : undefined;
+  return (
+    <>
+      <button type="button" className="pside-btn" aria-label="Menu" aria-expanded={open} onClick={() => setOpen(true)}><Icon name="menu" size={22} /></button>
+      {open && createPortal(
+        <div className="pside-wrap">
+          <button type="button" className="pside-scrim" aria-label="Close menu" tabIndex={-1} onClick={() => setOpen(false)} />
+          <nav className={`pside lrail-${mode}`} aria-label={`${w.name} menu`}>
+            <div className="pside-head">
+              <div className="pside-modes" role="radiogroup" aria-label="Workspace">
+                {MODES.map((m) => (
+                  <button key={m} type="button" role="radio" aria-checked={mode === m} className={`pside-mode mode-${m}${mode === m ? " on" : ""}`} onClick={() => { setOpen(false); if (mode !== m) goToMode(m); }}>
+                    <Icon name={WORKSPACES[m].icon} size={16} /><span>{WORKSPACES[m].name}</span>
+                  </button>
+                ))}
+              </div>
+              <button type="button" className="pside-close" aria-label="Close menu" onClick={() => setOpen(false)}><Icon name="close" size={18} /></button>
+            </div>
+            <a className="pside-item" href={w.home} aria-current={section === w.homeSection ? "page" : undefined}><Icon name="home" size={18} /><span>{mode === "advisory" ? "Overview" : "Home"}</span></a>
+            {modules.map((k) => (
+              <div key={k} className="pside-group">
+                <a className="pside-item" href={to(k)} aria-current={here === k ? "page" : undefined}>
+                  <Icon name={ICONS[k] || "list"} size={18} /><span>{SHORT[k] === "Comply" ? "Compliance" : label(k)}</span>
+                  {k === "plan" && chase > 0 && <b className="pside-badge">{chase}</b>}
+                </a>
+                {here === k && views && views.flatMap((g) => g.items).length > 1 && (
+                  <div className="pside-views">
+                    {views.map((g) => (
+                      <div key={g.label}>
+                        {g.items.length > 1 && views.length > 1 && <div className="pside-label">{g.label}</div>}
+                        {g.items.map((o) => <a key={o.key} className="pside-view" href={o.to} aria-current={spot?.key === o.key ? "page" : undefined}>{o.label}</a>)}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </nav>
+        </div>,
+        document.body,
+      )}
     </>
   );
 }
