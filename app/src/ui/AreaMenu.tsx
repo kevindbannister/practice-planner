@@ -6,6 +6,9 @@ import { clientHref, useWorkClient } from "./WorkClientBar";
 import { useData } from "./data";
 import { AREAS, LEGACY_WORK_LABELS, LEGACY_WORK_MODULES, MODES, MODULE_LABELS, WORKSPACES, areaOf, isThreeMode, navKeyOf, type AreaId, type MenuKind, type Mode, type NavArea } from "../lib/navAreas";
 import { goToMode, useNavState } from "./navPrefs";
+import { PageMenu } from "./PageMenu";
+import { PLAN_GROUPS, planKeyOf, planPageName } from "../lib/planMenu";
+import { useRoute } from "./bits";
 
 const ICONS: Record<string, IconName> = { plan: "plan", clients: "clients", sales: "chart", comms: "mail", practice: "layout", aml: "scale", papers: "list", tax: "calc", payroll: "coins", cosec: "building", reporting: "chart", advisory: "flag", taxplan: "calc" };
 
@@ -236,12 +239,27 @@ export function ModeMenu({ section, mode, kind, chase }: { section: string; mode
     <nav className="nv-nav mode-nav" aria-label={`${w.name} menu`}>
       <ModeSwitch kind={kind} mode={mode} />
       <a className="nv-link nv-home-link" href={w.home} aria-label={w.homeLabel} title={w.homeLabel} aria-current={section === w.homeSection ? "page" : undefined}><Icon name="home" size={18} /></a>
-      {modules.map((k) => (
+      {modules.map((k) => k === "plan" ? <PlanMenuItem key={k} text={label(k)} here={here === k} chase={chase} /> : (
         <a key={k} className="nv-link" href={to(k)} aria-current={here === k ? "page" : undefined}>
           {label(k)}
           {k === "plan" && chase > 0 && <span className="nav-count" aria-label={`${chase} to chase`}>{chase}</span>}
         </a>
       ))}
     </nav>
+  );
+}
+
+/** Plan in the top bar is a menu: its pages drop down under it (there is no second row of tabs). The bar says which page you are on. */
+function PlanMenuItem({ text, here, chase }: { text: string; here: boolean; chase: number }) {
+  const { parts } = useRoute();
+  const key = planKeyOf(parts), name = key ? planPageName(key) : null;
+  return (
+    <span className="nv-item-pm" aria-current={here ? "page" : undefined}>
+      <PageMenu groups={PLAN_GROUPS} current={key} here={here} label={text} className="nv-link" title={`${text}: choose a page`}>
+        {text}
+        {here && name && <span className="nv-here">{name.text}</span>}
+        {chase > 0 && <span className="nav-count" aria-label={`${chase} to chase`}>{chase}</span>}
+      </PageMenu>
+    </span>
   );
 }

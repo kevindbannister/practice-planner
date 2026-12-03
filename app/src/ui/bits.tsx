@@ -2,6 +2,10 @@
 import { CSSProperties, ReactNode, createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useBandSlot, usePracticeLayout, useStripSlot } from "./StripSlot";
+import { PageMenu, useMedia } from "./PageMenu";
+import { useMenuKind } from "./navPrefs";
+import { PLAN_ALIAS, PLAN_GROUPS } from "../lib/planMenu";
+import { isModeKind } from "../lib/navAreas";
 import { logoSrc } from "../lib/logo";
 import { elementsUrl } from "../lib/elements";
 import { Client, Job, badgeColours, deadlineLabel, initials, jobState, todayIso } from "../lib/domain";
@@ -166,7 +170,8 @@ export type TabGroup = { label: string; items: TabItem[] };
 /** Two rows of tabs: the main row has a handful of groups, and the row under it has the views in the group you're in (shown only when the group has more than one).
  *  Every view keeps its own address, so older links and bookmarks still land on the right screen. */
 const SECTION_ICONS: Record<string, IconName> = { Clients: "clients", "Practice view": "layout", Chase: "mail", "Action Centre": "check", Plan: "plan", Sales: "chart", Settings: "cog", AML: "scale", Compliance: "scale", Email: "mail" };
-export function GroupedTabs({ groups, current, label, heading, plain }: { groups: TabGroup[]; current: string; label: string; heading?: string; plain?: boolean }) {
+export function GroupedTabs({ groups, current, label, heading, plain, menu }: { groups: TabGroup[]; current: string; label: string; heading?: string; plain?: boolean; menu?: boolean }) {
+  const wideScreen = useMedia("(min-width: 721px)");
   const active = groups.find((g) => g.items.some((i) => i.key === current)) || groups[0];
   const item = active.items.find((i) => i.key === current) || active.items[0];
   const nav = useRef<HTMLElement>(null);
@@ -220,6 +225,19 @@ export function GroupedTabs({ groups, current, label, heading, plain }: { groups
   // a section with a single page (Practice view): its name sits in the row along the top of the page, or heads the page
   const single = groups.length === 1 && groups[0].items.length === 1;
   if (single && layout === "side" && slot) return <div className="page-head"><h1>{label}</h1></div>;
+  // the section's pages live in the top menu's drop-down: no second row on a computer, one slim button on a phone
+  if (menu && !(layout === "side" && slot)) {
+    return (
+      <>
+        {!wideScreen && (
+          <PageMenu groups={groups} current={current} label={label} className="pm-bar">
+            <Icon name={icon} size={18} /><span className="pm-bar-name">{label}</span>{active.items.length > 1 || groups.length > 1 ? <span className="pm-bar-here">{groups.length > 1 && active.items.length > 1 ? `${active.label} · ${item.label}` : item.label}</span> : null}
+          </PageMenu>
+        )}
+        {head}
+      </>
+    );
+  }
   // "List down the left": the section's views in the panel on the left, as on the Work pages
   if (layout === "side" && slot) {
     return (
@@ -316,18 +334,11 @@ export function PlanSection({ title, id, open, count, children }: { title: strin
     </details>
   );
 }
-const PLAN_ALIAS: Record<string, string> = { inbox: "today", unblock: "today", history: "done" };
 export function PlanTabs({ current }: { current: "today" | "month" | "rolling" | "inbox" | "unblock" | "overview" | "reports" | "week" | "months" | "deadlines" | "tasks" | "done" | "projects" | "chase" | "history" | "timesheet" | "time" | "payroll" }) {
   const embedded = useContext(PlanEmbed);
+  const [kind] = useMenuKind();
   if (embedded) return null;
-  const T = (key: string, label: string, to: string): TabItem => ({ key, label, to });
-  const groups: TabGroup[] = [
-    { label: "Today", items: [T("today", "Today", "#/plan/today")] },
-    { label: "Calendar", items: [T("week", "Week", "#/plan"), T("month", "Month", "#/plan/month"), T("rolling", "6 weeks", "#/plan/rolling")] },
-    { label: "List", items: [T("deadlines", "Deadlines", "#/plan/deadlines"), T("tasks", "All tasks", "#/plan/tasks"), T("months", "Months ahead", "#/plan/months"), T("projects", "Projects", "#/plan/projects"), T("done", "Done", "#/plan/done"), T("overview", "Overview", "#/plan/overview"), T("reports", "Reports", "#/plan/reports"), T("payroll", "Payroll", "#/plan/payroll")] },
-    { label: "Time", items: [T("timesheet", "Timesheet", "#/plan/timesheet"), T("time", "Time reports", "#/plan/time")] },
-  ];
-  return <GroupedTabs groups={groups} current={PLAN_ALIAS[current] || current} label="Plan" heading="Plan" />;
+  return <GroupedTabs groups={PLAN_GROUPS} current={PLAN_ALIAS[current] || current} label="Plan" heading="Plan" menu={isModeKind(kind)} />;
 }
 
 /** A small copy icon: puts `value` on the clipboard and shows a tick for a moment. */
