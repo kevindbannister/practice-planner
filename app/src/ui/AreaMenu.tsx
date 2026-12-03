@@ -2,7 +2,7 @@
 // area's modules, the way the working papers menu button does.
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { Icon, IconName } from "./bits";
-import { clientHref, useWorkClient } from "./WorkClientBar";
+import { useClientHref } from "./WorkClientBar";
 import { useData } from "./data";
 import { AREAS, LEGACY_WORK_LABELS, LEGACY_WORK_MODULES, MODES, MODULE_LABELS, WORKSPACES, areaOf, isThreeMode, navKeyOf, type AreaId, type MenuKind, type Mode, type NavArea } from "../lib/navAreas";
 import { goToMode, useNavState } from "./navPrefs";
@@ -232,9 +232,8 @@ export function ModeMenu({ section, mode, kind, chase }: { section: string; mode
   const { modules, label } = modeModules(kind, mode);
   const w = WORKSPACES[mode];
   // in Work, once a client is chosen the menu goes to that client's working papers, tax return and so on
-  const { data } = useData();
-  const workClient = useWorkClient();
-  const to = (k: string) => (mode === "work" && workClient ? clientHref(k, workClient, data.payrollSchemes as never) : `#/${k}`);
+  const clientTo = useClientHref();
+  const to = (k: string) => (mode !== "practice" ? clientTo(k) : `#/${k}`);
   return (
     <nav className="nv-nav mode-nav" aria-label={`${w.name} menu`}>
       <ModeSwitch kind={kind} mode={mode} />

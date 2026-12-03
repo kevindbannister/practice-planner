@@ -78,6 +78,8 @@ export function goToMode(m: Mode) {
   const to = landing(state.prefs, m, three);
   const pw = m === "advisory" ? state.prefs.lastPracticeWorkMode : m;
   change({ ...state.prefs, lastMode: m, lastPracticeWorkMode: pw, updated: now() }, true);
+  // arriving in Work or Advisory asks who you are working on (a client, or the overview)
+  if (m === "work" || m === "advisory") { try { sessionStorage.setItem("pp.askclient", m); } catch { /* not asked */ } window.dispatchEvent(new Event("pp-ask-client")); }
   if (window.location.hash !== to) window.location.hash = to;
 }
 

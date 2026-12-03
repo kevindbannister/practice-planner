@@ -9,7 +9,17 @@ import { Icon, MoreMenu, href } from "./bits";
 const CLIENT_PAGES = new Set(["clients", "papers", "tax", "reporting", "advisory", "taxplan"]);
 
 const readClient = (): string => { try { return localStorage.getItem("pp.work.client") || ""; } catch { return ""; } };
-const keepClient = (k: string) => { try { localStorage.setItem("pp.work.client", k); } catch { /* this visit only */ } };
+const keepClient = (k: string) => {
+  try {
+    localStorage.setItem("pp.work.client", k);
+    if (k) { const r = readRecent().filter((x) => x !== k); localStorage.setItem("pp.work.recent", JSON.stringify([k, ...r].slice(0, 6))); }
+  } catch { /* this visit only */ }
+};
+export const readRecent = (): string[] => { try { const v = JSON.parse(localStorage.getItem("pp.work.recent") || "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; } catch { return []; } };
+/** Work on one client from now on (the menu goes to that client's pages). */
+export const chooseWorkClient = (k: string) => { keepClient(k); window.dispatchEvent(new Event("pp-menu")); };
+/** Back to the overview: no client chosen, so every page shows all clients. */
+export const clearWorkClient = () => chooseWorkClient("");
 const hashParts = () => window.location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map((s) => { try { return decodeURIComponent(s); } catch { return s; } });
 
 type Lookup = { clientByKey: Map<string, unknown>; schemes: { Key?: unknown; ClientKey?: unknown }[] };
@@ -42,6 +52,26 @@ export function useWorkClient(): string {
   return key && idx.clientByKey.has(key) ? key : "";
 }
 
+/** Where a menu item goes now: that client's page when one is chosen, otherwise the page's overview. A client with none of that work gets a page that says so and offers to add one. */
+export function useClientHref(): (module: string) => string {
+  const { data } = useData();
+  const key = useWorkClient();
+  const idx = useIndex();
+  return (module: string) => {
+    if (!key) return `#/${module}`;
+    const c = idx.clientByKey.get(key) as { Kind?: string; CompanyNumber?: string } | undefined;
+    const schemes = data.payrollSchemes as { Key?: unknown; ClientKey?: unknown }[];
+    if (module === "payroll" && !schemes.some((x) => x.ClientKey === key)) return `#/work/payroll/${encodeURIComponent(key)}`;
+    if (module === "tax") {
+      const company = !!c && (c.Kind === "Ltd" || c.Kind === "LLP" || !!c.CompanyNumber);
+      const has = (idx.jobsByClient.get(key) || []).some((j) => j.ServiceKey === "SA100");
+      if (company || !has) return `#/work/tax/${encodeURIComponent(key)}`;
+    }
+    if (module === "cosec" && !(c && (c.CompanyNumber || c.Kind === "Ltd" || c.Kind === "LLP"))) return `#/work/cosec/${encodeURIComponent(key)}`;
+    return clientHref(module, key, schemes);
+  };
+}
+
 export function WorkClientBar({ section }: { section: string; routeKey?: string }) {
   const { data } = useData();
   const idx = useIndex();
@@ -50,8 +80,14 @@ export function WorkClientBar({ section }: { section: string; routeKey?: string 
   const schemes = data.payrollSchemes as { Key?: unknown; ClientKey?: unknown }[];
   const fromRoute = clientOfRoute(hashParts(), { clientByKey: idx.clientByKey, schemes });
   const key = useWorkClient();
+  const to = useClientHref();
   const c = key ? idx.clientByKey.get(key) : undefined;
 
+  const overview = () => {
+    const mod = CLIENT_PAGES.has(section) && section !== "clients" ? section : "";
+    clearWorkClient();
+    window.location.hash = mod ? `#/${mod}` : section === "advisory-overview" ? "#/advisory-overview" : "#/work";
+  };
   const choose = (title: string) => {
     const found = data.clients.find((x) => x.Title.toLowerCase() === title.trim().toLowerCase());
     if (!found) return;
@@ -89,19 +125,21 @@ export function WorkClientBar({ section }: { section: string; routeKey?: string 
           {c.Kind && <span className="chip lg-only">{c.Kind}</span>}
           <a className="chip blue chip-fixed" href={href("clients", c.Key)}>Client page</a>
           <div className="paper-tools wc-tools">
-            <a className="btn small paper-tool" href={clientHref("papers", c.Key, schemes)}>Working papers</a>
-            <a className="btn small paper-tool" href={clientHref("tax", c.Key, schemes)}>Tax</a>
-            <a className="btn small paper-tool" href={clientHref("payroll", c.Key, schemes)}>Payroll</a>
-            <a className="btn small paper-tool" href={clientHref("cosec", c.Key, schemes)}>Co Sec</a>
+            <a className="btn small paper-tool" href={to("papers")}>Working papers</a>
+            <a className="btn small paper-tool" href={to("tax")}>Tax</a>
+            <a className="btn small paper-tool" href={to("payroll")}>Payroll</a>
+            <a className="btn small paper-tool" href={to("cosec")}>Co Sec</a>
             <button type="button" className="btn small paper-tool" onClick={() => setPicking(true)}>Change client</button>
+            <button type="button" className="btn small paper-tool" onClick={overview} title="Stop working on one client: every page shows all clients">Overview</button>
             <MoreMenu className="wc-more" label="Go to" items={[
-              { label: "Working papers", href: clientHref("papers", c.Key, schemes) },
-              { label: "Tax", href: clientHref("tax", c.Key, schemes) },
-              { label: "Payroll", href: clientHref("payroll", c.Key, schemes) },
-              { label: "Co Sec", href: clientHref("cosec", c.Key, schemes) },
+              { label: "Working papers", href: to("papers") },
+              { label: "Tax", href: to("tax") },
+              { label: "Payroll", href: to("payroll") },
+              { label: "Co Sec", href: to("cosec") },
               "sep",
               { label: "Client page", icon: "user", href: href("clients", c.Key) },
               { label: "Change client", onClick: () => setPicking(true) },
+              { label: "Overview (all clients)", onClick: overview },
             ]} />
           </div>
         </>

@@ -75,6 +75,9 @@ function PayrollList() {
     const missing = [!c.PAYERef && "PAYE reference", !c.AccountsOfficeRef && "Accounts Office reference", !(c.CTUTR || c.UTR) && "company UTR"].filter(Boolean);
     setMsg(missing.length ? `Not on the client record: ${missing.join(", ")}. Type ${missing.length === 1 ? "it" : "them"} in (and add to the client record).` : "");
   };
+  // "Add one" from a client with no scheme arrives here with the client in the address
+  const askedFor = new URLSearchParams(window.location.hash.split("?")[1] || "").get("add") || "";
+  useEffect(() => { if (askedFor && !f.clientKey && companies.some((x) => x.Key === askedFor)) pickClient(askedFor); }, [askedFor]); // eslint-disable-line react-hooks/exhaustive-deps
   const add = async () => {
     const m = f.paye.trim().toUpperCase().match(/^(\d{3})\s*\/?\s*([A-Z0-9]{1,10})$/);
     const c = companies.find((x) => x.Key === f.clientKey);

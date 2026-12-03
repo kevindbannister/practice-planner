@@ -8,6 +8,7 @@ import { AreaMenu, AreaPicker, ModeMenu, ModeSwitch, TwoLineAreas, TwoLineModule
 import { NavPrefsSync, notePage, useNavState } from "./navPrefs";
 import { AdvisoryOverview } from "./AdvisoryOverview";
 import { WorkClientBar } from "./WorkClientBar";
+import { ModeEntry } from "./ModeEntry";
 import { PortalProvider, usePortal } from "./portalKit";
 import { Suspense, lazy, useEffect, useRef, useState, type CSSProperties, type ComponentType } from "react";
 import { createPortal } from "react-dom";
@@ -74,6 +75,7 @@ const ClientsPage = page(() => import("./ClientsPage").then((m) => m.ClientsPage
 const SetupPage = page(() => import("./SetupPage").then((m) => m.SetupPage));
 const PlanPage = page(() => import("./PlanPage").then((m) => m.PlanPage));
 const HomePage = page(() => import("./HomePage").then((m) => m.HomePage));
+const ClientWorkEmpty = page(() => import("./ClientWorkEmpty").then((m) => m.ClientWorkEmpty));
 const WorkHome = page(() => import("./WorkHome").then((m) => m.WorkHome));
 const CommsPage = page(() => import("./Comms").then((m) => m.CommsPage));
 const PapersPage = page(() => import("./PapersPage").then((m) => m.PapersPage));
@@ -139,6 +141,8 @@ export function App({ demo }: { demo: boolean }) {
     body = <ClientPage clientKey={parts[1]} tab={(["work", "tasks", "papers", "numbers", "comms", "meetings", "tax", "activity", "timeline", "signing", "invoices", "clearance", "disengage", "aml", "forms", "portal"].includes(parts[2]) ? parts[2] : "overview") as "overview"} />;
   } else if (section === "groups" || section === "clients") {
     body = <GroupsPage />;
+  } else if (section === "work" && ["tax", "payroll", "cosec"].includes(parts[1]) && parts[2]) {
+    body = <ClientWorkEmpty module={parts[1]} clientKey={parts[2]} />;
   } else if (section === "work") {
     body = <WorkHome />;
   } else if (section === "home") {
@@ -358,7 +362,8 @@ function TopBar({ section, routeKey, demo, ready, scrolls = false }: { section: 
         <AdvisoryLine section={section} icon={ICONS[section] || "chart"} title={section === WORKSPACES.advisory.homeSection ? WORKSPACES.advisory.homeLabel : phoneMods.label(section)} />
       </div>
     )}
-    {work && ready && <div className="work-strip"><WorkClientBar section={section} routeKey={routeKey} /></div>}
+    {(work || advisory) && ready && <div className="work-strip"><WorkClientBar section={section} routeKey={routeKey} /></div>}
+    {ready && (work || advisory) && <ModeEntry mode={mode} />}
     </>
   );
 }

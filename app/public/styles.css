@@ -5908,3 +5908,15 @@ html .topbar .search-btn .search-btn-text, html .topbar .search-btn .search-kbd 
 .plan-opts a[aria-current="page"] { background: var(--navy); color: #fff; box-shadow: 0 3px 10px rgba(30, 53, 80, 0.25); }
 @media (max-width: 720px) { .plan-opts { margin: 8px 12px 0; max-width: calc(100% - 24px); } .plan-opts a { padding: 6px 13px; font-size: 13.5px; } }
 .pm-panel .pm-cols .pm-group:only-child { min-width: 190px; }
+
+/* V35.86: arriving in Work or Advisory asks who you are working on */
+.me-dialog { width: min(560px, 100%); }
+.me-body { padding: 22px; display: flex; flex-direction: column; gap: 4px; overflow: auto; }
+.me-body h2 { margin: 0; font-size: 22px; }
+.me-search { flex: 0 0 auto; min-height: 44px; }
+.me-list { display: flex; flex-direction: column; gap: 6px; margin: 12px 0; max-height: 280px; overflow: auto; }
+.me-sub { font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.me-client { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.me-client:hover, .me-client:focus-visible { border-color: var(--navy); background: color-mix(in srgb, var(--navy) 6%, var(--surface)); outline: none; }
+.me-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.cwe { padding: 28px; text-align: left; max-width: 640px; }
