@@ -37,5 +37,5 @@ export function planPageName(key: string): { group: string; page: string; text: 
   const p = planPageOf(key);
   if (!p) return null;
   const o = p.options.find((x) => x.key === key);
-  return { group: p.label, page: o?.label || p.label, text: p.options.length > 1 && o ? `${p.label} · ${o.label}` : p.label };
+  return { group: p.label, page: o?.label || p.label, text: p.options.length > 1 && o && o.label !== p.label ? `${p.label} · ${o.label}` : p.label };
 }

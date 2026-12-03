@@ -30,3 +30,10 @@ test("the person's own choice wins over the device", async () => {
   assert.equal(readMode({ getItem: () => "x" }), null);
   assert.equal(readMode({ getItem: () => { throw new Error("blocked"); } }), null);
 });
+
+test("the second menu bar choice is read from storage and survives a blocked one", async () => {
+  const { readBandHidden } = await import("../src/lib/bandPref");
+  assert.equal(readBandHidden({ getItem: () => "1" }), true);
+  assert.equal(readBandHidden({ getItem: () => null }), false);
+  assert.equal(readBandHidden({ getItem: () => { throw new Error("blocked"); } }), false);
+});

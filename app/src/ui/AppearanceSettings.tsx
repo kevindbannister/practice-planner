@@ -11,6 +11,7 @@ import { builtInSlot, serviceSlot } from "../lib/serviceColour";
 import { useMenuKind } from "./AreaMenu";
 import { WORK_VIEWS } from "./HomeWork";
 import { MenuPreview } from "./MenuPreview";
+import { useBandHidden } from "../lib/bandPref";
 import { devicePersonal, usePracticeLook, useSavePersonal } from "./appearanceKit";
 import { Icon } from "./bits";
 import { useData } from "./data";
@@ -25,6 +26,7 @@ export function AppearanceSettings() {
   const mayEdit = can(staff.cfg, staff.user, "template");
   const [kind, setKind] = useMenuKind();
   const savePersonal = useSavePersonal();
+  const [bandHidden, setBandHidden] = useBandHidden();
   const saved = usePracticeLook();
 
   const current = (): Mine => { const p = devicePersonal(); return { kind, layout: p.layout, workView: p.workView, theme: p.theme, tips: p.tips, jobCard: p.jobCard }; };
@@ -117,6 +119,8 @@ export function AppearanceSettings() {
               ))}
             </div>
           </fieldset>
+
+          <label className="ap-check"><input type="checkbox" checked={bandHidden} onChange={(e) => setBandHidden(e.target.checked)} /> Hide the second menu bar (the strip under the top menu). Pages with their own tabs show them on the page instead. Kept on this device.</label>
 
           <label className="ap-check"><input type="checkbox" checked={mine.tips} onChange={(e) => set("tips", e.target.checked)} /> Show tips on each screen</label>
 

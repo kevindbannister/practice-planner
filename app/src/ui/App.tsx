@@ -2,6 +2,7 @@
 declare const __DEMO__: boolean;
 import { QuickAddProvider, useQuickAdd } from "./QuickAdd";
 import { VERSION } from "../version";
+import { useBandHidden } from "../lib/bandPref";
 import { MOBILE_MAX, isPhoneUA, readMode, saveMode } from "../lib/phoneLayout";
 import { AreaMenu, AreaPicker, ModeMenu, ModeSwitch, TwoLineAreas, TwoLineModules, modeModules, useMenuKind, useMode } from "./AreaMenu";
 import { NavPrefsSync, notePage, useNavState } from "./navPrefs";
@@ -243,6 +244,7 @@ function TopBar({ section, routeKey, demo, ready, scrolls = false }: { section: 
   // the Practice bar is always the full-width one, with the white line joined under it
   useEffect(() => { document.documentElement.setAttribute("data-pflat", ""); }, []);
   // the band under the full-width bar is only a desktop thing: on a phone the views stay on the page
+  const [bandHidden] = useBandHidden();
   const [wide, setWide] = useState(() => typeof matchMedia === "function" && matchMedia("(min-width: 721px)").matches);
   useEffect(() => { const m = matchMedia("(min-width: 721px)"); const f = () => setWide(m.matches); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
   // the sheet design (grey background, white sheet, navy table headings) is used in both Practice and Work
@@ -346,12 +348,12 @@ function TopBar({ section, routeKey, demo, ready, scrolls = false }: { section: 
     </header>
     {ready && <div className="rail-slot" ref={setStripSlot} />}
     {/* the white line under the bar is permanent: every workspace always has it, in the same place, and only its contents change */}
-    {ready && wide && !work && !advisory && (
+    {ready && wide && !bandHidden && !work && !advisory && (
       <div className="band-slot" ref={setBandSlot}>
         <div className="band-default"><span className="page-tabs-name"><Icon name={ICONS[section] || "home"} size={20} />{section === "" || section === "home" ? "Home" : (ICON_TITLES[section] || phoneMods.label(section))}</span></div>
       </div>
     )}
-    {ready && wide && advisory && (
+    {ready && wide && !bandHidden && advisory && (
       <div className="adv-band">
         <AdvisoryLine section={section} icon={ICONS[section] || "chart"} title={section === WORKSPACES.advisory.homeSection ? WORKSPACES.advisory.homeLabel : phoneMods.label(section)} />
       </div>
@@ -396,6 +398,8 @@ function ProfileMenu({ user, demo, waiting = 0 }: { user?: string; demo: boolean
     return () => { document.removeEventListener("mousedown", onDoc); window.removeEventListener("keydown", onKey); };
   }, [shown]);
   const at = save.at ? save.at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "";
+  const [bandHidden, setBandHidden] = useBandHidden();
+  const isPhoneWidth = () => window.innerWidth <= MOBILE_MAX;
   const touchy = isPhoneUA(navigator.userAgent) || readMode() !== null || (typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches); // a screen you touch: the page layout follows the viewport there
   return (
     <div className="profile-wrap" ref={ref}>
@@ -417,6 +421,11 @@ function ProfileMenu({ user, demo, waiting = 0 }: { user?: string; demo: boolean
           <button type="button" role="menuitem" onClick={() => { set(dark ? "light" : "dark"); keep({ theme: dark ? "light" : "dark" }); setShown(false); }}>
             <Icon name={dark ? "sun" : "moon"} size={16} /> {dark ? "Light mode" : "Dark mode"}
           </button>
+          {!isPhoneWidth() && (
+            <button type="button" role="menuitemcheckbox" aria-checked={bandHidden} onClick={() => { setBandHidden(!bandHidden); setShown(false); }}>
+              <Icon name="layout" size={16} /> {bandHidden ? "Show the second menu bar" : "Hide the second menu bar"}
+            </button>
+          )}
           {touchy && (
             <button type="button" role="menuitem" onClick={() => { saveMode(window.innerWidth <= MOBILE_MAX ? "desktop" : "mobile"); window.location.reload(); }}>
               <Icon name="layout" size={16} /> {window.innerWidth <= MOBILE_MAX ? "Switch to desktop view" : "Switch to mobile view"}
