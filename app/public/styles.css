@@ -5931,10 +5931,9 @@ html .seg { border-radius: 10px; padding: 3px; gap: 2px; background: var(--line-
 html .seg button { border-radius: 8px; background: transparent; min-height: 36px; }
 html .seg button[aria-pressed="true"] { background: var(--surface); color: var(--blue-ink); box-shadow: 0 1px 3px rgba(20, 40, 80, 0.12); }
 /* the bar and its title band stay joined and edge to edge (as before) but are plain white over the pale ground, with a soft shadow */
-:root { --practice-bar: #FFFFFF; }
 @media (min-width: 721px) {
-  html[data-pflat]:not([data-work]):not([data-advisory]) .topbar.mode-bar:not(.mode-work) { background: #fff !important; background-color: #fff !important; box-shadow: 0 1px 0 #E3E9F2, 0 6px 20px rgba(20, 40, 80, 0.05); }
-  html[data-pflat]:not([data-work]):not([data-advisory]) .page-tabs { background: #fff !important; box-shadow: 0 1px 0 #E3E9F2, 0 8px 18px rgba(20, 40, 80, 0.04); }
+  html[data-pflat]:not([data-work]):not([data-advisory]) .topbar.mode-bar:not(.mode-work) { box-shadow: 0 1px 0 #E3E9F2, 0 6px 20px rgba(20, 40, 80, 0.05); }
+  html[data-pflat]:not([data-work]):not([data-advisory]) .page-tabs { box-shadow: 0 1px 0 #E3E9F2, 0 8px 18px rgba(20, 40, 80, 0.04); }
 }
 
 /* V35.91: left rail menu (Appearance > "Left rail menu"), desktop only */
@@ -5976,7 +5975,7 @@ html .seg button[aria-pressed="true"] { background: var(--surface); color: var(-
 @media (min-width: 721px) {
   .rail .rail-item { font-size: 9px; font-weight: 600; letter-spacing: 0.01em; }
   .rail.rail-modes-bottom .rail-modes { margin: auto 0 0; }
-  .rail.rail-practice { background: linear-gradient(180deg, #E7FAFF 0%, #F2F8FE 50%, #F2F3FF 100%); color: #1B3049; border-right: 1px solid #DCE8F5; }
+  .rail.rail-practice { background: var(--practice-bar, linear-gradient(180deg, #E7FAFF 0%, #F2F8FE 50%, #F2F3FF 100%)); color: #1B3049; border-right: 1px solid #DCE8F5; }
   .rail.rail-practice .rail-item { color: #3B5170; }
   .rail.rail-practice .rail-item:hover, .rail.rail-practice .rail-item.open { background: rgba(27, 48, 73, 0.07); color: #1B3049; }
   .rail.rail-practice .rail-item[aria-current="page"] { background: #1B3049; color: #fff; }
