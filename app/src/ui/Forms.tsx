@@ -172,7 +172,7 @@ export function FormSettings() {
     <div className="stack" style={{ maxWidth: 900 }}>
       <section className="card pad stack" aria-labelledby="forms-h">
         <div className="card-title-row"><h2 id="forms-h" style={{ margin: 0 }}>Forms</h2><span className="row-wrap">{STARTERS.some((s) => !have.has(s.name)) && <button type="button" className="btn" disabled={busy || !ready} onClick={() => void addStarters()}>Add the starter forms</button>}<button type="button" className="btn primary" disabled={busy || !ready} onClick={() => void blank()}>New form</button></span></div>
-        <p className="muted" style={{ margin: 0 }}>Reusable questionnaires and information requests. Put one to a client from their Documents › Forms tab. Changing a form never changes requests already made from it.</p>
+        <p className="muted" style={{ margin: 0 }}>Reusable questionnaires and information requests. Put one to a client from their Client portal › Portal page (Forms and questionnaires). Changing a form never changes requests already made from it.</p>
         {!ready && <p className="import-list warn" role="alert">The forms list isn't set up yet. It is added automatically when the planner starts.</p>}
         {err && <p className="error-text" role="alert">{err}</p>}
         {!templates.length && ready && <p className="muted" style={{ margin: 0 }}>No forms yet. Add the starter forms to begin, or build your own.</p>}

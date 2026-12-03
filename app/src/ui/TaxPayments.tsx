@@ -87,7 +87,7 @@ export function TaxPaymentsTab({ client: c }: { client: Client }) {
 
       <div className="row-wrap">
         <button type="button" className="btn primary" onClick={() => setAdding("sa")}><Icon name="plus" />Self Assessment year</button>
-        <button type="button" className="btn" onClick={() => setAdding("ct")}><Icon name="plus" />Corporation tax</button>
+        {company && <button type="button" className="btn" onClick={() => setAdding("ct")}><Icon name="plus" />Corporation tax</button>}
         <button type="button" className="btn" onClick={() => setAdding("other")}><Icon name="plus" />Other payment</button>
         <span className="muted" style={{ fontSize: 13, flex: "1 1 220px" }}>
           These feed the payment reminders (Comms › Payment reminders), and the AI knows them when writing letters and emails.

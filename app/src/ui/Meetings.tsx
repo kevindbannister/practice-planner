@@ -291,14 +291,14 @@ export function MeetingPage({ meetingKey, initial }: { meetingKey?: string; init
     if (!window.confirm("Delete this meeting and its notes? Tasks already added to the plan stay.")) return;
     const row = data.meetings.find((r) => r.Key === m.Key);
     if (row) await remove("Meetings", row);
-    go(client ? `/clients/${encodeURIComponent(client.Key)}/meetings` : "/comms/meetings");
+    go(client ? `/clients/${encodeURIComponent(client.Key)}/activity` : "/comms/meetings");
   };
 
   return (
     <div className="page meeting-page">
       <div className="page-head">
         <div className="stack" style={{ gap: 4 }}>
-          <a href={client ? href("clients", client.Key, "meetings") : "#/comms/meetings"} className="muted" style={{ fontSize: 13 }}>
+          <a href={client ? href("clients", client.Key, "activity") : "#/comms/meetings"} className="muted" style={{ fontSize: 13 }}>
             ← {client ? `${client.Title}: meetings and calls` : "Meetings and calls"}
           </a>
           <h1>{t.name}{client ? `: ${client.Title}` : ""}</h1>

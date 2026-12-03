@@ -30,13 +30,15 @@ import { CommsList, NewButtons } from "./Comms";
 import { DocumentHistory } from "./DocsCreate";
 import { ClientTimeline } from "./Timeline";
 import { JobChecklistChip } from "./JobChecklist";
-import { MeetingsTable, NewMeetingButtons } from "./Meetings";
+import { NewMeetingButtons } from "./Meetings";
 import { TaxPaymentsTab } from "./TaxPayments";
-import { ClientPortalUsers, IndividualPortalAccess } from "./PortalAdmin";
+import { ClientPortalUsers } from "./PortalAdmin";
 import { ClientDocuments } from "./PortalDocuments";
 import { ClientRequests } from "./PortalRequests";
 import { ClientMessages } from "./PortalMessages";
 import { ClientOpportunities } from "./SalesPage";
+import { useSales } from "./salesKit";
+import { useXeroLinks } from "./XeroSettings";
 import { ClientEngagements } from "./EngagementsPage";
 import { ClientOnboardingCard } from "./OnboardingPage";
 import { ClientFees } from "./FeesPanel";
@@ -68,6 +70,8 @@ export function ClientPage({ clientKey, tab }: { clientKey: string; tab: ClientT
   const [chipsOpen, setChipsOpen] = useState(false), [actionsOpen, setActionsOpen] = useState(false), [alertsHidden, setAlertsHidden] = useState(false);
   useEffect(() => { setChipsOpen(false); setActionsOpen(false); setAlertsHidden(false); }, [clientKey]);
   const place = useClientMenuPlace();
+  const xero = useXeroLinks();
+  const sales = useSales();
   const c = idx.clientByKey.get(clientKey);
   if (!c) {
     return (
@@ -84,8 +88,12 @@ export function ClientPage({ clientKey, tab }: { clientKey: string; tab: ClientT
   const extra: MenuEntry | undefined = onb ? { key: "stage", label: "Onboarding", icon: "flag", to: href("sales", "onboard", String(onb.Key)), tone: "amber" }
     : opp ? { key: "stage", label: "Proposal", icon: "chart", to: href("sales", "opp", String(opp.Key)), tone: "blue" } : undefined;
   const hasCis = cisStatus(c) !== "" || allData.jobs.some((j) => j.ClientKey === c.Key && j.ServiceKey === "CIS");
-  const sections = clientMenu(c, { jobs: jobs.length, tasks: openTaskCount, letters: commsCount, meetings: meetingsCount, owing: owingCount }, extra, hasCis);
   const company = c.Kind === "Ltd" || c.Kind === "LLP";
+  const accountsWork = jobs.some((j) => String(j.ServiceKey || "").startsWith("ACCS_"))
+    || allData.clientServices.some((s) => s.ClientKey === c.Key && String(s.ServiceKey || "").startsWith("ACCS_") && s.Off !== true && s.Off !== "true")
+    || allData.papers.some((r) => r.ClientKey === c.Key);
+  const show = { papers: company || !!c.CompanyNumber || accountsWork, numbers: !!xero.tenantFor(c.Key), cis: hasCis, sales: sales.can("view") };
+  const sections = clientMenu(c, { jobs: jobs.length, tasks: openTaskCount, letters: commsCount, meetings: meetingsCount, owing: owingCount }, extra, show);
   const ch = company ? companiesHouseUrl(c.CompanyNumber) : undefined;
   const urgent = jobs.filter((j) => !isOnHold(j) && (j.Priority === "urgent" || jobState(j, today).state === "overdue"));
 
@@ -123,13 +131,13 @@ export function ClientPage({ clientKey, tab }: { clientKey: string; tab: ClientT
       </div>
 
       {String(c.Status) === "Archived" && (
-        <section className="alerts" aria-label="Ceased client"><div className="alert amber"><strong>Ceased{c.CeasedOn ? ` on ${fmtDate(String(c.CeasedOn))}` : ""}{c.CeasedReason ? `: ${String(c.CeasedReason)}` : ""}</strong><a href={href("clients", c.Key, "disengage")}>Ceasing to act</a> <a href={href("compliance", "retention")}>Retention</a></div></section>
+        <section className="alerts" aria-label="Ceased client"><div className="alert amber"><strong>Ceased{c.CeasedOn ? ` on ${fmtDate(String(c.CeasedOn))}` : ""}{c.CeasedReason ? `: ${String(c.CeasedReason)}` : ""}</strong><a href={href("clients", c.Key, "engagement")}>Ceasing to act</a> <a href={href("compliance", "retention")}>Retention</a></div></section>
       )}
 
-      {tab !== "overview" && urgent.length > 0 && alertsHidden && (
+      {tab === "overview" && urgent.length > 0 && alertsHidden && (
         <div className="alerts-hidden"><button type="button" className="linkbtn" onClick={() => setAlertsHidden(false)}>Show needs attention</button></div>
       )}
-      {tab !== "overview" && urgent.length > 0 && !alertsHidden && (
+      {tab === "overview" && urgent.length > 0 && !alertsHidden && (
         <section className="alerts" aria-label="Needs attention">
           {urgent.slice(0, 3).map((j) => {
             const st = jobState(j, today);
@@ -168,32 +176,18 @@ export function ClientPage({ clientKey, tab }: { clientKey: string; tab: ClientT
         );
       })()}
       {settingsOpen && <ClientSettings client={c} onClose={() => setSettingsOpen(false)} />}
-      {tab === "meetings" && (
+      {tab === "overview" && <ClientOverview client={c} jobs={jobs} stage={stage} />}
+      {tab === "details" && <ClientCards client={c} jobs={jobs} ids={["profile", "contact", "people", "refs", "addresses", "custom", "team"]} />}
+      {tab === "work" && <WorkAndTasks client={c} jobs={jobs} />}
+      {tab === "papers" && <ClientPapers client={c} jobs={jobs} />}
+      {tab === "activity" && (
         <div className="stack">
-          <div className="row-wrap" style={{ justifyContent: "space-between" }}>
-            <p className="muted" style={{ margin: 0, fontSize: 13 }}>Meetings and calls with {c.Title}.</p>
-            <NewMeetingButtons clientKey={c.Key} />
-          </div>
-          <MeetingsTable clientKey={c.Key} />
+          <div className="row-wrap" style={{ justifyContent: "flex-end" }}><NewMeetingButtons clientKey={c.Key} /></div>
+          <MemosCard client={c} />
+          <ClientTimeline client={c} />
         </div>
       )}
-      {tab === "tax" && <TaxPaymentsTab client={c} />}
-      {tab === "activity" && <ClientTimeline client={c} />}
-      {tab === "timeline" && <ClientTimeline client={c} mode="comms" />}
-      {tab === "signing" && <SigningRequests client={c} />}
-      {tab === "invoices" && <XeroInvoices client={c} />}
-      {tab === "clearance" && <ClearanceTab client={c} />}
-      {tab === "tasks" && <ClientTasks client={c} />}
-      {tab === "disengage" && <DisengageTab client={c} />}
-      {tab === "aml" && <AmlTab client={c} />}
-      {tab === "forms" && <ClientForms client={c} />}
-      {tab === "portal" && <div className="stack"><ClientPortalUsers client={c} /><ClientMessages client={c} /><ClientRequests client={c} /><ClientDocuments client={c} /></div>}
-      {tab === "details" && <ClientCards client={c} jobs={jobs} ids={["profile", "refs", "addresses", "custom", "team", "compliance", "letters", "sales"]} />}
-      {tab === "fees" && <ClientCards client={c} jobs={jobs} ids={["services", "fees"]} />}
-      {tab === "people" && <ClientCards client={c} jobs={jobs} ids={["contact", "people", "portal"]} />}
-      {tab === "memos" && <ClientCards client={c} jobs={jobs} ids={["memos"]} />}
-      {tab === "cis" && <ClientCards client={c} jobs={jobs} ids={["cis"]} />}
-      {tab === "tasks" || tab === "meetings" || tab === "tax" || tab === "activity" || tab === "timeline" || tab === "signing" || tab === "invoices" || tab === "clearance" || tab === "disengage" || tab === "aml" || tab === "forms" || tab === "portal" || tab === "details" || tab === "fees" || tab === "people" || tab === "memos" || tab === "cis" ? null : tab === "overview" ? <ClientOverview client={c} jobs={jobs} stage={stage} /> : tab === "work" ? <div className="stack"><ClientWorkOverview clientKey={String(c.Key)} /><WorkTab client={c} jobs={jobs} /></div> : tab === "papers" ? <ClientPapers client={c} jobs={jobs} /> : tab === "numbers" ? <ClientNumbers client={c} /> : (
+      {tab === "comms" && (
         <div className="stack">
           <div className="row-wrap" style={{ justifyContent: "space-between" }}>
             <p className="muted" style={{ margin: 0, fontSize: 13 }}>Letters and emails to {c.Title}, newest first.</p>
@@ -207,6 +201,28 @@ export function ClientPage({ clientKey, tab }: { clientKey: string; tab: ClientT
           <DocumentHistory clientKey={c.Key} />
         </div>
       )}
+      {tab === "portal" && (
+        <div className="stack">
+          <ClientPortalUsers client={c} />
+          <ClientMessages client={c} />
+          <ClientRequests client={c} />
+          <ClientDocuments client={c} />
+          <section className="stack" aria-labelledby="sign-h"><h2 id="sign-h" className="sec-h" style={{ margin: 0 }}>Signatures and approvals</h2><SigningRequests client={c} /></section>
+          <section className="stack" aria-labelledby="forms-h"><h2 id="forms-h" className="sec-h" style={{ margin: 0 }}>Forms and questionnaires</h2><ClientForms client={c} /></section>
+        </div>
+      )}
+      {tab === "fees" && (
+        <div className="stack">
+          <ClientCards client={c} jobs={jobs} ids={["services", "fees"]} />
+          <XeroInvoices client={c} />
+        </div>
+      )}
+      {tab === "tax" && <TaxPaymentsTab client={c} />}
+      {tab === "numbers" && <ClientNumbers client={c} />}
+      {tab === "cis" && <ClientCards client={c} jobs={jobs} ids={["cis"]} />}
+      {tab === "sales" && <ClientCards client={c} jobs={jobs} ids={["sales"]} />}
+      {tab === "aml" && <AmlTab client={c} />}
+      {tab === "engagement" && <EngagementTab client={c} jobs={jobs} />}
     </div>
   );
 }
@@ -259,8 +275,7 @@ function ClientCards({ client: c, jobs, ids }: { client: Client; jobs: Job[]; id
     ) },
     { id: "services", label: "Services and fees", node: <ServicesCard client={c} jobs={jobs} /> },
     { id: "fees", label: "Fee schedule", node: <ClientFees client={c} /> },
-    ...(c.Kind === "Individual" ? [{ id: "portal", label: "Portal access", node: <IndividualPortalAccess client={c} /> }] : []),
-    { id: "profile", label: "Company profile", node: <ProfileCard client={c} /> },
+    { id: "profile", label: "Profile", node: <ProfileCard client={c} /> },
     { id: "custom", label: "Your own details", node: <CustomDetailsCard clientKey={c.Key} /> },
     ...(company ? [{ id: "people", label: "Directors and people", node: <PeopleCard client={c} /> }] : []),
     { id: "contact", label: "Contact", node: (
@@ -295,7 +310,7 @@ function ClientCards({ client: c, jobs, ids }: { client: Client; jobs: Job[]; id
     ) },
     { id: "compliance", label: "Compliance", node: (
     <section className="card pad stack" aria-labelledby="comp-h">
-      <h2 id="comp-h">Compliance</h2>
+      <h2 id="comp-h">Where things stand</h2>
       <ComplianceExtras client={c} />
       <div className="kv"><span>Engagement letter</span><span style={loeLabel(c.LoEStatus).warn ? { color: "var(--amber-ink)", fontWeight: 600 } : undefined}>{loeLabel(c.LoEStatus).text}</span></div>
       {c.RetentionYears ? <div className="kv"><span>Data kept after leaving</span><span>{c.RetentionYears} years</span></div> : null}
@@ -305,7 +320,7 @@ function ClientCards({ client: c, jobs, ids }: { client: Client; jobs: Job[]; id
     { id: "letters", label: "Engagement letters", node: <div data-card="letters"><ClientEngagements clientKey={c.Key} /></div> },
     { id: "aml", label: "AML", node: <AmlCard client={c} /> },
     { id: "memos", label: "Memos", node: <MemosCard client={c} /> },
-    { id: "clearance", label: "Professional clearance", node: <ClearanceCard client={c} openHref={href("clients", c.Key, "clearance")} /> },
+    { id: "clearance", label: "Professional clearance", node: <ClearanceCard client={c} openHref={href("clients", c.Key, "engagement")} /> },
     { id: "cis", label: "CIS", node: (
     <CisCard client={c} hasCisWork={jobs.some((j) => j.ServiceKey === "CIS")} />
     ) },
@@ -356,7 +371,7 @@ function ProfileCard({ client: c }: { client: Client }) {
   const status = String(c.Status || "active");
   return (
     <section className="card pad stack" aria-labelledby="prof-h">
-      <h2 id="prof-h">Company profile</h2>
+      <h2 id="prof-h">{company ? "Company profile" : c.Kind === "Individual" ? "Personal details" : "Business profile"}</h2>
       {row("Type", KIND_LABEL[c.Kind as string] || (c.Kind as string))}
       {row("Status", <span style={{ textTransform: "capitalize" }}>{status}</span>)}
       {c.TradingName ? row("Trading as", c.TradingName as string) : null}
@@ -404,7 +419,8 @@ function PeopleCard({ client: c }: { client: Client }) {
 
 function AddressesCard({ client: c }: { client: Client }) {
   const company = c.Kind === "Ltd" || c.Kind === "LLP";
-  const fields: [string, string][] = [...(company ? ([["RegisteredOffice", "Registered office"]] as [string, string][]) : []), ["TradingAddress", "Trading address"], ["HomeAddress", "Home address"]];
+  const fields: [string, string][] = company ? [["RegisteredOffice", "Registered office"], ["TradingAddress", "Trading address"], ["HomeAddress", "Home address"]]
+    : c.Kind === "Individual" ? [["HomeAddress", "Home address"], ["TradingAddress", "Trading address"]] : [["TradingAddress", "Trading address"], ["HomeAddress", "Home address"]];
   return (
     <EditableCard
       title="Addresses"
@@ -486,6 +502,45 @@ function EditableCard({
         render(fields)
       )}
     </section>
+  );
+}
+
+const WORK_VIEW_KEY = "pp.clientwork.view";
+type WorkView = "overview" | "tasks" | "stages";
+const readWorkView = (): WorkView => { try { const v = localStorage.getItem(WORK_VIEW_KEY); return v === "tasks" || v === "stages" ? v : "overview"; } catch { return "overview"; } };
+
+/** Jobs and tasks in one page: an overview of both, the task views (list, board, calendar...) and each job's stages. */
+function WorkAndTasks({ client: c, jobs }: { client: Client; jobs: Job[] }) {
+  const [view, setViewState] = useState<WorkView>(readWorkView);
+  const setView = (v: WorkView) => { setViewState(v); try { localStorage.setItem(WORK_VIEW_KEY, v); } catch { /* this visit only */ } };
+  const views: [WorkView, string][] = [["overview", "Overview"], ["tasks", "Tasks"], ["stages", "Job stages"]];
+  return (
+    <div className="stack">
+      <div className="seg" role="group" aria-label="Show" style={{ alignSelf: "flex-start" }}>
+        {views.map(([k, label]) => <button key={k} type="button" aria-pressed={view === k} onClick={() => setView(k)}>{label}</button>)}
+      </div>
+      {view === "overview" && <ClientWorkOverview clientKey={String(c.Key)} empty={`No open jobs or tasks for ${c.Title}.`} />}
+      {view === "tasks" && <ClientTasks client={c} />}
+      {view === "stages" && <WorkTab client={c} jobs={jobs} />}
+    </div>
+  );
+}
+
+/** The engagement from start to finish: letters on file, clearance from the previous accountant, and stopping acting. */
+function EngagementTab({ client: c, jobs }: { client: Client; jobs: Job[] }) {
+  const ceased = String(c.Status) === "Archived";
+  return (
+    <div className="stack">
+      <ClientCards client={c} jobs={jobs} ids={["letters", "compliance"]} />
+      <section className="stack" aria-labelledby="clr-h">
+        <h2 id="clr-h" className="sec-h" style={{ margin: 0 }}>Professional clearance</h2>
+        <ClearanceTab client={c} />
+      </section>
+      <details className="card pad stack" open={ceased} aria-labelledby="cease-h">
+        <summary style={{ cursor: "pointer" }}><h2 id="cease-h" className="sec-h" style={{ display: "inline", margin: 0 }}>Ceasing to act</h2> <span className="muted" style={{ fontSize: 13 }}>Write the letter and mark the client as ceased</span></summary>
+        <div style={{ marginTop: 12 }}><DisengageTab client={c} /></div>
+      </details>
+    </div>
   );
 }
 

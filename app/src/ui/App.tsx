@@ -21,6 +21,7 @@ import { fmtDate, holdAlert, isHoldText, isOnHold, jobState, todayIso } from "..
 import { addDays } from "../lib/planning";
 import { signOut } from "../lib/auth";
 import { Brand, ClientBadge, ClientsTabs, Icon, IconName, href, useRoute } from "./bits";
+import { clientTabOf } from "./ClientMenu";
 import { useTheme } from "./theme";
 import { AREAS, MODULE_LABELS, WORKSPACES, areaOf, isAreaId, isModeKind, navKeyOf, type AreaId } from "../lib/navAreas";
 import { useData, useIndex } from "./data";
@@ -144,7 +145,7 @@ export function App({ demo }: { demo: boolean }) {
   } else if (section === "clients" && ["all", "active", "prospects", "archived"].includes(parts[1]) && !parts[2]) {
     body = <ClientsPage />;
   } else if (section === "clients" && parts[1]) {
-    body = <ClientPage clientKey={parts[1]} tab={(["details", "fees", "people", "memos", "cis", "work", "tasks", "papers", "numbers", "comms", "meetings", "tax", "activity", "timeline", "signing", "invoices", "clearance", "disengage", "aml", "forms", "portal"].includes(parts[2]) ? parts[2] : "overview") as "overview"} />;
+    body = <ClientPage clientKey={parts[1]} tab={clientTabOf(parts[2])} />;
   } else if (section === "groups" || section === "clients") {
     body = <GroupsPage />;
   } else if (section === "work" && ["tax", "payroll", "cosec"].includes(parts[1]) && parts[2]) {

@@ -5,7 +5,7 @@ import type { Check, Colours } from "../portal/brand";
 
 export type PortalLevel = "administrator" | "standard" | "restricted" | "signatory";
 export const LEVELS: { key: PortalLevel; label: string; blurb: string }[] = [
-  { key: "administrator", label: "Administrator", blurb: "Sees all business details and can ask for changes. Can't sign unless named on a document." },
+  { key: "administrator", label: "Administrator", blurb: "Sees all of the client's details and can ask for changes. Can't sign unless named on a document." },
   { key: "standard", label: "Standard", blurb: "Sees published documents, uploads information and messages the practice." },
   { key: "restricted", label: "Restricted", blurb: "Sees only the documents, requests and messages assigned to them." },
   { key: "signatory", label: "Signatory", blurb: "Sees only the documents they have been named to sign." },

@@ -242,8 +242,8 @@ function NeedsDoing({ client: c, jobs }: { client: Client; jobs: Job[] }) {
       {next.map((j) => <button key={j.Key} type="button" className="kv co-row" onClick={() => open({ kind: "job", key: j.Key })}><span>{j.Title}</span><span>{j.Deadline ? chip(j) : null}</span></button>)}
       {!next.length && <p className="muted" style={{ margin: 0 }}>No open jobs.</p>}
       {waiting > 0 && <div className="kv"><span>Waiting on the client</span><span><span className="chip amber">{waiting}</span></span></div>}
-      <a className="kv co-row" href={href("clients", c.Key, "tasks")}><span>Open tasks</span><span><span className="chip">{tasks}</span></span></a>
-      {meeting && <a className="kv co-row" href={href("clients", c.Key, "meetings")}><span>Next meeting</span><span><span className="chip">{fmtDate(str(meeting.When).slice(0, 10), { weekday: true, year: false })}</span></span></a>}
+      <a className="kv co-row" href={href("clients", c.Key, "work")}><span>Open tasks</span><span><span className="chip">{tasks}</span></span></a>
+      {meeting && <a className="kv co-row" href={href("clients", c.Key, "activity")}><span>Next meeting</span><span><span className="chip">{fmtDate(str(meeting.When).slice(0, 10), { weekday: true, year: false })}</span></span></a>}
     </section>
   );
 }
@@ -302,7 +302,7 @@ function Linked({ client: c }: { client: Client }) {
   return (
     <div className="card co-strip" aria-label="Linked people and businesses">
       <strong>Linked</strong>
-      {[...people].slice(0, 8).map(([n, roles]) => <a key={n} className="chip co-link" href={href("clients", c.Key, "people")}><span className="co-av"><Icon name="user" size={11} /></span>{n} · {[...new Set(roles)].join(", ")}</a>)}
+      {[...people].slice(0, 8).map(([n, roles]) => <a key={n} className="chip co-link" href={href("clients", c.Key, "details")}><span className="co-av"><Icon name="user" size={11} /></span>{n} · {[...new Set(roles)].join(", ")}</a>)}
       {groups.map((g) => <a key={str(g.Key)} className="chip co-link" href={href("groups", str(g.Key))}><span className="co-av"><Icon name="groups" size={11} /></span>{str(g.Title)} · group</a>)}
     </div>
   );

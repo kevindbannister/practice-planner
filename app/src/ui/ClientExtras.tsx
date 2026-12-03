@@ -15,9 +15,9 @@ export function ComplianceExtras({ client }: { client: Client }) {
   const out = eng.filter((e) => e.Status === "out");
   return (
     <>
-      {clr.status !== "none" && <div className="kv"><span>Previous accountant</span><span><a href={href("clients", client.Key, "clearance")}>{clr.status === "received" ? "Cleared" : STATUS_LABEL[clr.status]}</a></span></div>}
+      {clr.status !== "none" && <div className="kv"><span>Previous accountant</span><span><a href={href("clients", client.Key, "engagement")}>{clr.status === "received" ? "Cleared" : STATUS_LABEL[clr.status]}</a></span></div>}
       <div className="kv"><span>Signed letters</span><span>{signed.length ? `${signed.length}, latest ${fmtDate(String(signed[0].SignedAt).slice(0, 10))}` : "None"}</span></div>
-      {out.length > 0 && <div className="kv"><span>Waiting to sign</span><span style={{ color: "var(--amber-ink)", fontWeight: 600 }}><a href={href("clients", client.Key, "signing")}>{out.length} letter{out.length === 1 ? "" : "s"}</a></span></div>}
+      {out.length > 0 && <div className="kv"><span>Waiting to sign</span><span style={{ color: "var(--amber-ink)", fontWeight: 600 }}><a href={href("clients", client.Key, "portal")}>{out.length} letter{out.length === 1 ? "" : "s"}</a></span></div>}
     </>
   );
 }

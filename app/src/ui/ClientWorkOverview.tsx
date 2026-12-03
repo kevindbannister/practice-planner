@@ -16,12 +16,12 @@ const INDICATORS: { key: K; label: string; test: (i: Item) => boolean }[] = [
 ];
 const daysAgo = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) - n * 86400000).toISOString().slice(0, 10);
 
-export function ClientWorkOverview({ clientKey }: { clientKey: string }) {
+export function ClientWorkOverview({ clientKey, empty }: { clientKey: string; empty?: string }) {
   const w = useWorkItems(); const [pick, setPick] = useState<K | "">(""); const [kind, setKind] = useState<"" | "job" | "task">("");
   const mine = useMemo(() => w.items.filter((i) => i.clientKey === clientKey), [w.items, clientKey]);
   const period = { from: daysAgo(w.today, 30), to: w.today };
   const c = useMemo(() => counts(mine, period), [mine, w.today]);
-  if (!mine.length) return null;
+  if (!mine.length) return empty ? <div className="card empty">{empty}</div> : null;
   const ind = INDICATORS.find((x) => x.key === pick);
   const recent = (i: Item) => i.completedOn >= period.from && i.completedOn <= period.to;
   const list = mine.filter((i) => (!kind || i.kind === kind) && (ind ? ind.test(i) && (pick !== "completed" || recent(i)) : i.state !== "done")).sort((a, b) => (a.due || "9").localeCompare(b.due || "9"));

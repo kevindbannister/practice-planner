@@ -416,7 +416,7 @@ export function ClientPortalUsers({ client }: { client: Client }) {
           <button type="button" className="btn small primary" onClick={() => setAdding(!adding)}>{adding ? "Close" : "Invite someone"}</button>
         </div>
         {adding && <InviteForm clientKey={client.Key} onDone={() => setAdding(false)} />}
-        {!portal.overview ? <p className="muted">Loading…</p> : !rows.length ? <p className="muted" style={{ margin: 0 }}>No one can see this business in the portal yet.</p> : (
+        {!portal.overview ? <p className="muted">Loading…</p> : !rows.length ? <p className="muted" style={{ margin: 0 }}>No one can see {client.Title} in the portal yet.</p> : (
           <div className="table-wrap">
             <table className="grid" style={{ minWidth: 640 }}>
               <thead><tr><th scope="col">Person</th><th scope="col">Email</th><th scope="col">Status</th><th scope="col">Level</th><th scope="col">Last signed in</th><th scope="col">Two-step</th></tr></thead>
@@ -448,7 +448,7 @@ export function ClientPortalUsers({ client }: { client: Client }) {
       <section className="card pad stack" aria-labelledby="pa-h">
         <h2 id="pa-h" style={{ margin: 0, fontSize: 17 }}>Levels</h2>
         <dl className="pt-kv">{LEVELS.map((l) => <div key={l.key}><dt>{l.label}</dt><dd>{l.blurb}</dd></div>)}</dl>
-        <p className="muted" style={{ margin: 0 }}>Being listed as a director or contact doesn't give anyone access. Only people you add here can see this business, and signing always needs the person to be named on the document.</p>
+        <p className="muted" style={{ margin: 0 }}>Being listed as {client.Kind === "Individual" ? "a contact" : "a director or contact"} doesn't give anyone access. Only people you add here can see {client.Title}, and signing always needs the person to be named on the document.</p>
       </section>
       <section className="card pad stack"><h2 className="sec-h">History</h2><ClientHistory clientKey={client.Key} /></section>
     </div>

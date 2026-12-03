@@ -181,7 +181,7 @@ export function BillingPage() {
             {toChase.length > 6 && <button type="button" className="linkbtn" onClick={() => setTab("collect")}>and {toChase.length - 6} more to chase</button>}
             {(health || []).map((h) => <div key={h.scheduleNo + h.clientKey} className="row-wrap" style={{ gap: 8 }}><a href={href("clients", h.clientKey)}>{name(h.clientKey)}</a><span>{h.scheduleNo}: {h.problem}</span><span className={`chip ${h.level}`}>{h.level === "red" ? "Won't collect" : "Waiting"}</span></div>)}
           </div>
-          {unmatched.length > 0 && <p className="muted" style={{ margin: 0 }}>{unmatched.length} invoice{unmatched.length === 1 ? "" : "s"} in Xero ({gbp(unmatched.filter((u) => u.state === "outstanding" || u.state === "overdue").reduce((a, u) => a + u.balance, 0))} unpaid) could not be matched to a client by name. Open the client's Invoices tab and choose the Xero contact to link them.</p>}
+          {unmatched.length > 0 && <p className="muted" style={{ margin: 0 }}>{unmatched.length} invoice{unmatched.length === 1 ? "" : "s"} in Xero ({gbp(unmatched.filter((u) => u.state === "outstanding" || u.state === "overdue").reduce((a, u) => a + u.balance, 0))} unpaid) could not be matched to a client by name. Open the client's Fees & invoices page and choose the Xero contact to link them.</p>}
         </>
       )}
 
@@ -363,7 +363,7 @@ function Check({ books, name }: { books: ClientBook[]; name: (k: string) => stri
           <thead><tr><th>Client</th><th>Agreed, a year</th><th>Invoiced, 12 months</th><th>Difference</th><th /></tr></thead>
           <tbody>{shown.map((r) => <tr key={r.clientKey}>
             <td><a href={href("clients", r.clientKey)}>{name(r.clientKey)}</a></td><td>{gbp(r.expected)}</td><td>{gbp(r.billed)}</td><td>{r.diff > 0 ? "+" : ""}{gbp(r.diff)}</td>
-            <td>{r.state === "under" ? <span className="chip amber" title={r.billed === 0 ? "No invoices were found for this client in Xero. Check the Xero contact on the client's Invoices tab." : undefined}>{r.billed === 0 ? "Nothing invoiced found" : "Billed less than agreed"}</span> : r.state === "over" ? <span className="chip amber">{r.expected === 0 ? "Billed, nothing agreed" : "Billed more than agreed"}</span> : <span className="chip green">Matches</span>}</td>
+            <td>{r.state === "under" ? <span className="chip amber" title={r.billed === 0 ? "No invoices were found for this client in Xero. Check the Xero contact on the client's Fees & invoices page." : undefined}>{r.billed === 0 ? "Nothing invoiced found" : "Billed less than agreed"}</span> : r.state === "over" ? <span className="chip amber">{r.expected === 0 ? "Billed, nothing agreed" : "Billed more than agreed"}</span> : <span className="chip green">Matches</span>}</td>
           </tr>)}</tbody>
         </table></div>
       )}

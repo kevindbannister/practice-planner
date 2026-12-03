@@ -21,7 +21,8 @@ const clock = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { hour:
 const localInput = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 
 export function ClientTimeline({ client, mode = "all" }: { client: Client; mode?: "all" | "comms" }) {
-  const comms = mode === "comms";
+  // "Communication" is a filter on the one feed: emails, texts, calls, meetings and letters, by channel and month
+  const [comms, setComms] = useState(mode === "comms");
   const { data, store, user, create, update, remove } = useData();
   const idx = useIndex();
   const today = todayIso();
@@ -100,9 +101,11 @@ export function ClientTimeline({ client, mode = "all" }: { client: Client; mode?
     { label: "Unresolved queries", value: String(summary.openQueries.length), sub: summary.openQueries[0]?.title || "None", onClick: () => { setGroup("requests"); setQ(""); }, warn: summary.openQueries.length > 0 },
   ];
 
+  const groupChip = (g: typeof GROUPS[number]) => <button key={g.key} type="button" className={`chip-btn${group === g.key ? " on" : ""}`} aria-pressed={group === g.key} onClick={() => { setGroup(g.key); setShown(PAGE); }}>{g.label}</button>;
+
   return (
     <div className="stack timeline">
-      {!comms && <div className="tl-summary" role="list" aria-label="Client summary">
+      {<div className="tl-summary" role="list" aria-label="Client summary">
         {summaryItems.map((s) => {
           const inner = (<><span className="tl-sum-label">{s.label}</span><strong className={s.warn ? "warn" : ""}>{s.value}</strong><span className="muted tl-sum-sub">{s.sub}</span></>);
           return s.href ? <a key={s.label} role="listitem" className="tl-sum" href={s.href} {...(s.href.startsWith("http") ? { target: "_blank", rel: "noopener noreferrer" } : {})}>{inner}</a>
@@ -114,11 +117,14 @@ export function ClientTimeline({ client, mode = "all" }: { client: Client; mode?
       <div className="row-wrap tl-bar">
         {comms ? (
           <div className="row-wrap" role="group" aria-label="Show">
+            <button type="button" className="chip-btn" aria-pressed={false} onClick={() => { setComms(false); setChannels([]); setShown(PAGE); }}>All activity</button>
             <button type="button" className={`chip-btn${channels.length === 0 ? " on" : ""}`} aria-pressed={channels.length === 0} onClick={() => { setChannels([]); setShown(PAGE); }}>All communication</button>
             {CHANNELS.map((c) => { const on = channels.includes(c.key); return <button key={c.key} type="button" className={`chip-btn${on ? " on" : ""}`} aria-pressed={on} onClick={() => { setChannels(on ? channels.filter((x) => x !== c.key) : [...channels, c.key]); setShown(PAGE); }}>{c.label} <span className="muted">{counts[c.key]}</span></button>; })}
           </div>
         ) : <div className="row-wrap" role="group" aria-label="Show">
-          {GROUPS.map((g) => <button key={g.key} type="button" className={`chip-btn${group === g.key ? " on" : ""}`} aria-pressed={group === g.key} onClick={() => { setGroup(g.key); setShown(PAGE); }}>{g.label}</button>)}
+          {GROUPS.slice(0, 1).map(groupChip)}
+          <button type="button" className="chip-btn" aria-pressed={false} onClick={() => { setComms(true); setGroup("all"); setJobKey(""); setShown(PAGE); }}>Communication</button>
+          {GROUPS.slice(1).map(groupChip)}
         </div>}
         <span style={{ flex: 1 }} />
         <button type="button" className="btn small" onClick={loadMail} disabled={!canMail || mail.state === "loading"} title="Look for new emails in Outlook">{mail.state === "loading" ? "Checking mail…" : "Refresh emails"}</button>

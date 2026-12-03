@@ -9,22 +9,39 @@ import { Icon, IconName, href } from "./bits";
 import { usePracticeLayout, useStripSlot } from "./StripSlot";
 import { SideFavourites } from "./SideMenuExtras";
 
-export type ClientTab = "overview" | "details" | "fees" | "people" | "work" | "tasks" | "papers" | "timeline" | "memos" | "comms" | "meetings" | "activity" | "portal" | "signing" | "forms" | "invoices" | "tax" | "numbers" | "cis" | "aml" | "clearance" | "disengage";
+export type ClientTab = "overview" | "details" | "work" | "papers" | "activity" | "comms" | "portal" | "fees" | "tax" | "numbers" | "cis" | "aml" | "engagement" | "sales";
 export type MenuEntry = { key: ClientTab | "stage"; label: string; icon: IconName; to: string; count?: number; tone?: "amber" | "blue" };
 export type MenuSection = { label: string; items: MenuEntry[] };
 
-export function clientMenu(c: Client, counts: { jobs: number; tasks: number; letters: number; meetings: number; owing: number }, extra?: MenuEntry, cis = false): MenuSection[] {
+/** Older addresses for client pages that have since been merged into another one, so saved links and bookmarks still land. */
+export const TAB_ALIAS: Record<string, ClientTab> = {
+  people: "details", tasks: "work", timeline: "activity", memos: "activity", meetings: "activity",
+  signing: "portal", forms: "portal", invoices: "fees", clearance: "engagement", disengage: "engagement",
+};
+const TABS: ClientTab[] = ["overview", "details", "work", "papers", "activity", "comms", "portal", "fees", "tax", "numbers", "cis", "aml", "engagement", "sales"];
+/** The client page a URL's third part asks for (an old, merged page goes to the one it is now part of). */
+export function clientTabOf(part?: string): ClientTab {
+  if (!part) return "overview";
+  if ((TABS as string[]).includes(part)) return part as ClientTab;
+  return TAB_ALIAS[part] || "overview";
+}
+
+/** Pages that only apply to some clients. Working papers: a company, or anyone with accounts work or papers already started. Numbers: a Xero organisation linked to the client. CIS: in the scheme. */
+export type MenuShow = { papers?: boolean; numbers?: boolean; cis?: boolean; sales?: boolean };
+
+export function clientMenu(c: Client, counts: { jobs: number; tasks: number; letters: number; meetings: number; owing: number }, extra?: MenuEntry, show: MenuShow = {}): MenuSection[] {
   const to = (k: ClientTab) => (k === "overview" ? href("clients", c.Key) : href("clients", c.Key, k));
   const e = (key: ClientTab, label: string, icon: IconName, count?: number): MenuEntry => ({ key, label, icon, to: to(key), count });
   const out: MenuSection[] = [];
   if (extra) out.push({ label: "", items: [extra] });
   out.push(
-    { label: "Info", items: [e("overview", "Overview", "home"), e("details", "Details", "list"), e("fees", "Services & fees", "coins"), e("people", "People", "groups")] },
-    { label: "Work", items: [e("work", "Jobs", "briefcase", counts.jobs), e("tasks", "Tasks", "check", counts.tasks), e("papers", "Working papers", "book")] },
-    { label: "Communication", items: [e("timeline", "Timeline", "clock"), e("memos", "Memos", "edit"), e("comms", "Letters & emails", "mail", counts.letters), e("meetings", "Meetings", "plan", counts.meetings), e("activity", "Activity", "refresh")] },
-    { label: "Documents", items: [e("portal", "Portal", "user"), e("signing", "Signing requests", "letter"), e("forms", "Forms", "form")] },
-    { label: "Finance", items: [e("invoices", "Invoices", "bank"), e("tax", "Tax payments", "coins", counts.owing), e("numbers", "Numbers", "calc"), ...(cis ? [e("cis", "CIS", "building")] : [])] },
-    { label: "Compliance", items: [e("aml", "AML", "scale"), e("clearance", "Professional clearance", "flag"), e("disengage", "Ceasing to act", "close")] },
+    { label: "Info", items: [e("overview", "Overview", "home"), e("details", "Details", "list")] },
+    { label: "Work", items: [e("work", "Jobs & tasks", "briefcase", counts.jobs + counts.tasks), ...(show.papers ? [e("papers", "Working papers", "book")] : [])] },
+    { label: "Communication", items: [e("activity", "Activity", "refresh"), e("comms", "Letters & documents", "mail", counts.letters)] },
+    { label: "Client portal", items: [e("portal", "Portal", "user")] },
+    { label: "Finance", items: [e("fees", "Fees & invoices", "coins"), e("tax", "Tax payments", "bank", counts.owing), ...(show.numbers ? [e("numbers", "Numbers", "calc")] : []), ...(show.cis ? [e("cis", "CIS", "building")] : [])] },
+    ...(show.sales ? [{ label: "Sales", items: [e("sales", "Opportunities & proposals", "chart")] }] : []),
+    { label: "Compliance", items: [e("aml", "AML", "scale"), e("engagement", "Engagement", "letter")] },
   );
   return out;
 }

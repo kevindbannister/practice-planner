@@ -518,7 +518,7 @@ function KycCard({ client }: { client: Row }) {
     <section className="card pad stack" aria-label="Know your client questionnaire">
       <h2 className="sec-h">Know your client questionnaire</h2>
       {!r ? (
-        <p className="muted" style={{ margin: 0, fontSize: 13 }}>Not sent yet. Send "{KYC_PREFIX}: {String(client.Kind) === "Individual" ? "individual" : "company"}" from the client's <a href={href("clients", String(client.Key), "forms")}>Forms tab</a> (add it from the Forms library's starter questionnaires the first time). The client's answers then show here, beside the risk assessment. They are what the client tells you, not verification.</p>
+        <p className="muted" style={{ margin: 0, fontSize: 13 }}>Not sent yet. Send "{KYC_PREFIX}: {String(client.Kind) === "Individual" ? "individual" : "company"}" from the client's <a href={href("clients", String(client.Key), "portal")}>Portal page</a> (add it from the Forms library's starter questionnaires the first time). The client's answers then show here, beside the risk assessment. They are what the client tells you, not verification.</p>
       ) : (
         <>
           <div className="row-wrap" style={{ gap: 8 }}><span className={`chip ${STATUS_CHIP[r.status]}`}>{STATUS_LABEL[r.status]}</span><span className="muted" style={{ fontSize: 13 }}>Sent {fmtDate(r.createdAt.slice(0, 10))}{r.due ? `, due ${fmtDate(r.due)}` : ""} · <a href={href("clients", String(client.Key), "forms")}>Open in Forms</a></span></div>

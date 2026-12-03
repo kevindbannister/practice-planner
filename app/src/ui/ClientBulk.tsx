@@ -107,9 +107,9 @@ export function BulkForm({ clients, done }: { clients: Client[]; done: (note: st
     try {
       await createMany("FormRequests", plan.requests);
       try { await createMany("Activities", plan.activities); } catch { /* the requests exist; the history entries are a nicety */ }
-      done(`Made ${plural(plan.requests.length, "form request")}. Each client's own details are filled in where the form asks for them. Open a client's Documents › Forms tab to enter answers.`);
+      done(`Made ${plural(plan.requests.length, "form request")}. Each client's own details are filled in where the form asks for them. Open a client's Portal page to enter answers under Forms and questionnaires.`);
     } catch {
-      setError("That didn't save. Nothing was changed, or only some of it was. Check the clients' Forms tabs, then try again: clients who already have it are skipped.");
+      setError("That didn't save. Nothing was changed, or only some of it was. Check the clients' Portal pages, then try again: clients who already have it are skipped.");
     } finally {
       setBusy(false);
     }
