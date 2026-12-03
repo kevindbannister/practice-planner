@@ -47,7 +47,7 @@ export function PageMenu({ groups, current, label, className = "", children, tit
             <div className="pm-cols">
               {groups.map((g) => (
                 <div key={g.label} className="pm-group">
-                  <div className="pm-head">{g.label}</div>
+                  {g.label && <div className="pm-head">{g.label}</div>}
                   {g.items.map((i) => (
                     <a key={i.key} role="menuitem" href={i.to} aria-current={current === i.key ? "page" : undefined} onClick={() => setOpen(false)}>
                       {i.label}{i.badge ? <span className="chip amber">{i.badge}</span> : null}

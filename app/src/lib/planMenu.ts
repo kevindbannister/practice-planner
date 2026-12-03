@@ -18,11 +18,24 @@ export function planKeyOf(parts: string[]): string {
   return PLAN_ALIAS[k] || k;
 }
 
+/** The main pages: what the Plan menu lists. Everything else is an option on one of them (the options sit in a row at the top of the page). */
+export type PlanPage = { key: string; label: string; to: string; options: MenuItem[] };
+export const PLAN_PAGES: PlanPage[] = [
+  { key: "today", label: "Today", to: "#/plan/today", options: [] },
+  { key: "calendar", label: "Calendar", to: "#/plan", options: [T("week", "Week", "#/plan"), T("month", "Month", "#/plan/month"), T("rolling", "6 weeks", "#/plan/rolling")] },
+  { key: "tasks", label: "Tasks", to: "#/plan/tasks", options: [T("tasks", "All tasks", "#/plan/tasks"), T("projects", "Projects", "#/plan/projects"), T("done", "Done", "#/plan/done")] },
+  { key: "deadlines", label: "Deadlines", to: "#/plan/deadlines", options: [T("deadlines", "Deadlines", "#/plan/deadlines"), T("months", "Months ahead", "#/plan/months"), T("payroll", "Payroll", "#/plan/payroll")] },
+  { key: "reports", label: "Reports", to: "#/plan/overview", options: [T("overview", "Overview", "#/plan/overview"), T("reports", "Reports", "#/plan/reports")] },
+  { key: "time", label: "Time", to: "#/plan/timesheet", options: [T("timesheet", "Timesheet", "#/plan/timesheet"), T("time", "Time reports", "#/plan/time")] },
+];
+/** The menu's one list of main pages (no group headings). */
+export const PLAN_MENU: MenuGroup[] = [{ label: "", items: PLAN_PAGES.map((p) => ({ key: p.key, label: p.label, to: p.to })) }];
+export const planPageOf = (sub: string): PlanPage | undefined => PLAN_PAGES.find((p) => p.key === sub || p.options.some((o) => o.key === sub));
+
 /** "Calendar · Week" style name for a Plan page (just "Today" where the group has one page). */
 export function planPageName(key: string): { group: string; page: string; text: string } | null {
-  for (const g of PLAN_GROUPS) {
-    const i = g.items.find((x) => x.key === key);
-    if (i) return { group: g.label, page: i.label, text: g.items.length > 1 ? `${g.label} · ${i.label}` : i.label };
-  }
-  return null;
+  const p = planPageOf(key);
+  if (!p) return null;
+  const o = p.options.find((x) => x.key === key);
+  return { group: p.label, page: o?.label || p.label, text: p.options.length > 1 && o ? `${p.label} · ${o.label}` : p.label };
 }

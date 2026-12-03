@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { useBandSlot, usePracticeLayout, useStripSlot } from "./StripSlot";
 import { PageMenu, useMedia } from "./PageMenu";
 import { useMenuKind } from "./navPrefs";
-import { PLAN_ALIAS, PLAN_GROUPS } from "../lib/planMenu";
+import { PLAN_ALIAS, PLAN_GROUPS, PLAN_MENU, planPageOf } from "../lib/planMenu";
 import { isModeKind } from "../lib/navAreas";
 import { logoSrc } from "../lib/logo";
 import { elementsUrl } from "../lib/elements";
@@ -338,7 +338,19 @@ export function PlanTabs({ current }: { current: "today" | "month" | "rolling" |
   const embedded = useContext(PlanEmbed);
   const [kind] = useMenuKind();
   if (embedded) return null;
-  return <GroupedTabs groups={PLAN_GROUPS} current={PLAN_ALIAS[current] || current} label="Plan" heading="Plan" menu={isModeKind(kind)} />;
+  const sub = PLAN_ALIAS[current] || current, page = planPageOf(sub);
+  if (!isModeKind(kind) || !page) return <GroupedTabs groups={PLAN_GROUPS} current={sub} label="Plan" heading="Plan" />;
+  // the menu lists the main pages; what else the page can show is a row of options at the top of it
+  return (
+    <>
+      <GroupedTabs groups={PLAN_MENU} current={page.key} label="Plan" heading="Plan" menu />
+      {page.options.length > 1 && (
+        <nav className="plan-opts" aria-label={`${page.label} options`}>
+          {page.options.map((o) => <a key={o.key} href={o.to} aria-current={o.key === sub ? "page" : undefined}>{o.label}</a>)}
+        </nav>
+      )}
+    </>
+  );
 }
 
 /** A small copy icon: puts `value` on the clipboard and shows a tick for a moment. */

@@ -7,7 +7,7 @@ import { useData } from "./data";
 import { AREAS, LEGACY_WORK_LABELS, LEGACY_WORK_MODULES, MODES, MODULE_LABELS, WORKSPACES, areaOf, isThreeMode, navKeyOf, type AreaId, type MenuKind, type Mode, type NavArea } from "../lib/navAreas";
 import { goToMode, useNavState } from "./navPrefs";
 import { PageMenu } from "./PageMenu";
-import { PLAN_GROUPS, planKeyOf, planPageName } from "../lib/planMenu";
+import { PLAN_MENU, planKeyOf, planPageName, planPageOf } from "../lib/planMenu";
 import { useRoute } from "./bits";
 
 const ICONS: Record<string, IconName> = { plan: "plan", clients: "clients", sales: "chart", comms: "mail", practice: "layout", aml: "scale", papers: "list", tax: "calc", payroll: "coins", cosec: "building", reporting: "chart", advisory: "flag", taxplan: "calc" };
@@ -255,7 +255,7 @@ function PlanMenuItem({ text, here, chase }: { text: string; here: boolean; chas
   const key = planKeyOf(parts), name = key ? planPageName(key) : null;
   return (
     <span className="nv-item-pm" aria-current={here ? "page" : undefined}>
-      <PageMenu groups={PLAN_GROUPS} current={key} here={here} label={text} className="nv-link" title={`${text}: choose a page`}>
+      <PageMenu groups={PLAN_MENU} current={planPageOf(key)?.key || ""} here={here} label={text} className="nv-link" title={`${text}: choose a page`}>
         {text}
         {here && name && <span className="nv-here">{name.text}</span>}
         {chase > 0 && <span className="nav-count" aria-label={`${chase} to chase`}>{chase}</span>}
