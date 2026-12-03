@@ -5895,3 +5895,7 @@ html.hnd-lock, html.hnd-lock body { overflow: hidden; overscroll-behavior: none;
 }
 .topbar.mode-work .nv-here { opacity: 0.85; }
 @media (max-width: 720px) { .pm-cols, .pm-group { width: 100%; box-sizing: border-box; } }
+
+/* V35.83: search in the top bar is an icon until it is clicked (then the search box opens, as before) */
+html .topbar .search-btn { width: 44px; min-width: 44px; padding: 0; gap: 0; justify-content: center; }
+html .topbar .search-btn .search-btn-text, html .topbar .search-btn .search-kbd { display: none; }
