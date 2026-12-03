@@ -142,7 +142,7 @@ export function App({ demo }: { demo: boolean }) {
   } else if (section === "clients" && parts[1] === "all") {
     body = <ClientsPage />;
   } else if (section === "clients" && parts[1]) {
-    body = <ClientPage clientKey={parts[1]} tab={(["work", "tasks", "papers", "numbers", "comms", "meetings", "tax", "activity", "timeline", "signing", "invoices", "clearance", "disengage", "aml", "forms", "portal"].includes(parts[2]) ? parts[2] : "overview") as "overview"} />;
+    body = <ClientPage clientKey={parts[1]} tab={(["details", "fees", "people", "memos", "cis", "work", "tasks", "papers", "numbers", "comms", "meetings", "tax", "activity", "timeline", "signing", "invoices", "clearance", "disengage", "aml", "forms", "portal"].includes(parts[2]) ? parts[2] : "overview") as "overview"} />;
   } else if (section === "groups" || section === "clients") {
     body = <GroupsPage />;
   } else if (section === "work" && ["tax", "payroll", "cosec"].includes(parts[1]) && parts[2]) {

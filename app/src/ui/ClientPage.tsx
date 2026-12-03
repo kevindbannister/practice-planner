@@ -1,6 +1,5 @@
 // The full client page: overview and work tabs, with editable contact and references.
 import { startJobRow } from "../lib/onboarding";
-import { ClientWorkOverview } from "./ClientWorkOverview";
 import { ClientTasks } from "./ClientTasks";
 import { CustomDetailsCard } from "./CustomFields";
 import { XamaClientPanel } from "./XamaClientPanel";
@@ -8,12 +7,16 @@ import { CisCard } from "./CisCard";
 import { cisStatus } from "../lib/cis";
 import { ReactNode, useEffect, useRef, useState } from "react";
 import {
-  Client, IMPORTANCE, Importance, Job, KIND_LABEL, holdLabel, importanceLabel, importanceOf, isOnHold, amlLabel, contactName, fmtDate, fmtHours, fmtMoney, jobState, loeLabel, recordGaps, GAP_FIELD, todayIso,
+  Client, IMPORTANCE, Importance, Job, KIND_LABEL, holdLabel, importanceLabel, importanceOf, isOnHold, contactName, fmtDate, fmtHours, fmtMoney, jobState, loeLabel, todayIso,
 } from "../lib/domain";
 import { Row } from "../lib/schema";
 import { newKey } from "../lib/planning";
 import { ClientPapers } from "./ClientPapers";
 import { ClientLogoMark } from "./LogoMenu";
+import { ClientWorkOverview } from "./ClientWorkOverview";
+import { ClientOverview } from "./ClientOverview";
+import { ClientPhoneMenu, ClientSideMenu, ClientTab, MenuEntry, clientMenu, useClientMenuPlace } from "./ClientMenu";
+import { STAGE_CHIP, STAGE_LABEL, clientStage, currentOnboarding, currentOpportunity } from "../lib/clientStage";
 import { ClientNumbers } from "./ClientNumbers";
 import { ClientBadge, ClientsTabs, CopyButton, DeadlineChip, ElementsLink, Icon, PapersLink, companiesHouseUrl, href } from "./bits";
 import { elementsUrl } from "../lib/elements";
@@ -40,8 +43,7 @@ import { ClientFees } from "./FeesPanel";
 import { SigningRequests } from "./SigningRequests";
 import { XeroInvoices } from "./XeroInvoices";
 import { ClearanceCard, ClearanceTab } from "./Clearance";
-import { latest as latestClearance } from "../lib/clearance";
-import { AddEmpty, openAddField } from "./AddEmpty";
+import { AddEmpty } from "./AddEmpty";
 import { useStaff } from "./staffKit";
 import { DisengageTab } from "./Disengage";
 import { AmlCard, AmlTab } from "./AmlTab";
@@ -49,13 +51,12 @@ import { TaxRefsCard } from "./TaxRefs";
 import { ClientForms } from "./Forms";
 import { ComplianceExtras, MemosCard } from "./ClientExtras";
 import { addDays as addDaysIso } from "../lib/planning";
-import { position as amlPosition } from "../lib/amlAssessment";
 import { ServicesEditor } from "./ServicesEditor";
 import { officerName, pscName } from "../lib/cosecForms";
-import { OverviewGrid, OverviewCard, DefaultColumn } from "./OverviewGrid";
+import type { OverviewCard } from "./OverviewGrid";
 import { sectionJobs, waitingOnClient } from "../lib/workGroups";
 
-export function ClientPage({ clientKey, tab }: { clientKey: string; tab: "overview" | "work" | "tasks" | "papers" | "numbers" | "comms" | "meetings" | "tax" | "activity" | "timeline" | "signing" | "invoices" | "clearance" | "disengage" | "aml" | "forms" | "portal" }) {
+export function ClientPage({ clientKey, tab }: { clientKey: string; tab: ClientTab }) {
   const idx = useIndex();
   const { data: allData } = useData();
   const commsCount = allData.comms.filter((m) => m.ClientKey === clientKey).length;
@@ -66,7 +67,7 @@ export function ClientPage({ clientKey, tab }: { clientKey: string; tab: "overvi
   // on a phone the tags beside the name, and the buttons beside them, show one and open to show the rest. "Needs attention" can be hidden, and comes back when the page is reloaded or another client is opened.
   const [chipsOpen, setChipsOpen] = useState(false), [actionsOpen, setActionsOpen] = useState(false), [alertsHidden, setAlertsHidden] = useState(false);
   useEffect(() => { setChipsOpen(false); setActionsOpen(false); setAlertsHidden(false); }, [clientKey]);
-  const [arrangeTick, setArrangeTick] = useState(0);
+  const place = useClientMenuPlace();
   const c = idx.clientByKey.get(clientKey);
   if (!c) {
     return (
@@ -77,27 +78,26 @@ export function ClientPage({ clientKey, tab }: { clientKey: string; tab: "overvi
   }
   const jobs = idx.jobsByClient.get(c.Key) || [];
   const today = todayIso();
+  const stage = clientStage(c, allData);
+  const onb = stage === "onboarding" ? currentOnboarding(c.Key, allData.onboardings) : undefined;
+  const opp = stage === "prospect" ? currentOpportunity(c.Key, allData.opportunities) : undefined;
+  const extra: MenuEntry | undefined = onb ? { key: "stage", label: "Onboarding", icon: "flag", to: href("sales", "onboard", String(onb.Key)), tone: "amber" }
+    : opp ? { key: "stage", label: "Proposal", icon: "chart", to: href("sales", "opp", String(opp.Key)), tone: "blue" } : undefined;
+  const hasCis = cisStatus(c) !== "" || allData.jobs.some((j) => j.ClientKey === c.Key && j.ServiceKey === "CIS");
+  const sections = clientMenu(c, { jobs: jobs.length, tasks: openTaskCount, letters: commsCount, meetings: meetingsCount, owing: owingCount }, extra, hasCis);
   const company = c.Kind === "Ltd" || c.Kind === "LLP";
   const ch = company ? companiesHouseUrl(c.CompanyNumber) : undefined;
   const urgent = jobs.filter((j) => !isOnHold(j) && (j.Priority === "urgent" || jobState(j, today).state === "overdue"));
-  const aml = amlLabel(c.XamaStatus);
-  const amlPos = amlPosition(c as never, allData.amlAssessments, allData.onboardings, todayIso());
-  const amlAlert = amlPos.state === "overdue" || amlPos.state === "soon" || amlPos.state === "stopped" || ((amlPos.state === "none" || amlPos.state === "declined" || amlPos.state === "inprogress") && aml.warn);
-  const loe = loeLabel(c.LoEStatus);
-  const gaps = recordGaps(c, idx.servicesByClient.get(c.Key) || new Set());
-  const amlSerious = amlPos.state === "overdue" || amlPos.state === "stopped";
-  const amlText = amlPos.state === "stopped" ? "AML: due diligence could not be completed. Don't do work for this client" : amlPos.state === "overdue" ? "AML review overdue" : amlPos.state === "soon" ? "AML review due soon" : `AML: ${amlPos.state === "none" ? "no assessment" : amlPos.state === "inprogress" ? "assessment in progress" : "not approved"}`;
-  const showCard = (id: string) => window.dispatchEvent(new CustomEvent("pp-show-card", { detail: { id } }));
 
   return (
-    <div className="page client-page">
-      <ClientsTabs current="all" />
+    <div className={`page client-page cp-${place}`}>
+      {place === "side" ? <ClientSideMenu client={c} sections={sections} tab={tab} /> : <ClientsTabs current="all" />}
       <div className="page-head client-head">
         <div className="client-head-id">
-          <h1>{c.Title}</h1>
-          <ClientLogoMark client={c} />
+          {place === "side" ? <h1 className="sr-only">{c.Title}</h1> : <h1>{c.Title}</h1>}
+          {place !== "side" && <ClientLogoMark client={c} />}
           <div className={`row-wrap client-head-chips fold${chipsOpen ? " open" : ""}`} style={{ gap: 6 }} onClick={(e) => { if (!(e.target as HTMLElement).closest("button, a")) setChipsOpen((v) => !v); }}>
-            <span className="chip green">{c.Status === "active" || !c.Status ? "Active" : String(c.Status)}</span>
+            <span className={`chip ${STAGE_CHIP[stage]}`}>{STAGE_LABEL[stage]}</span>
             <span className="chip">{KIND_LABEL[c.Kind || ""] || c.Kind}</span>
             {importanceOf(c) !== "normal" && <span className={`chip ${importanceOf(c) === "key" ? "amber" : ""}`}>{importanceLabel(c)}</span>}
             {c.CompanyNumber && <span className="chip mono">{c.CompanyNumber}<CopyButton value={c.CompanyNumber} label="company number" /></span>}
@@ -117,6 +117,7 @@ export function ClientPage({ clientKey, tab }: { clientKey: string; tab: "overvi
           {ch && <a className="btn" href={ch} target="_blank" rel="noreferrer"><Icon name="building" size={16} /> Companies House</a>}
           {elementsUrl(c) && <a className="btn" href={elementsUrl(c)} target="_blank" rel="noreferrer noopener" title="Open this client in Iris Elements"><Icon name="book" size={16} /> Iris Elements<span aria-hidden="true"> ↗</span><span className="sr-only"> (opens in a new tab)</span></a>}
           {c.Email && <a className="btn" href={`mailto:${c.Email}`}><Icon name="mail" size={16} /> Email</a>}
+          <button type="button" className="btn iconbtn" aria-label="Client settings" title="Client settings" aria-expanded={settingsOpen} onClick={() => setSettingsOpen((v) => !v)}><Icon name="cog" size={16} /></button>
           <button type="button" className="btn fold-more" aria-expanded={actionsOpen} onClick={() => setActionsOpen((v) => !v)}>{actionsOpen ? "Fewer" : "More"}</button>
         </div>
       </div>
@@ -125,10 +126,10 @@ export function ClientPage({ clientKey, tab }: { clientKey: string; tab: "overvi
         <section className="alerts" aria-label="Ceased client"><div className="alert amber"><strong>Ceased{c.CeasedOn ? ` on ${fmtDate(String(c.CeasedOn))}` : ""}{c.CeasedReason ? `: ${String(c.CeasedReason)}` : ""}</strong><a href={href("clients", c.Key, "disengage")}>Ceasing to act</a> <a href={href("compliance", "retention")}>Retention</a></div></section>
       )}
 
-      {(urgent.length > 0 || (tab === "overview" && (amlAlert || loe.warn || gaps.length > 0))) && alertsHidden && (
+      {tab !== "overview" && urgent.length > 0 && alertsHidden && (
         <div className="alerts-hidden"><button type="button" className="linkbtn" onClick={() => setAlertsHidden(false)}>Show needs attention</button></div>
       )}
-      {(urgent.length > 0 || (tab === "overview" && (amlAlert || loe.warn || gaps.length > 0))) && !alertsHidden && (
+      {tab !== "overview" && urgent.length > 0 && !alertsHidden && (
         <section className="alerts" aria-label="Needs attention">
           {urgent.slice(0, 3).map((j) => {
             const st = jobState(j, today);
@@ -142,62 +143,30 @@ export function ClientPage({ clientKey, tab }: { clientKey: string; tab: "overvi
               </div>
             );
           })}
-          {tab === "overview" && (amlAlert || loe.warn || gaps.length > 0) && (
-            <div className={`alert attention${amlAlert && amlSerious ? "" : " amber"}`}>
-              <strong>Needs attention</strong>
-              <ul className="attention-list">
-                {amlAlert && <li><span>{amlText}</span><a href={href("clients", c.Key, "aml")}>Open AML</a></li>}
-                {loe.warn && <li><span>Engagement letter: {loe.text.toLowerCase()}</span><button type="button" className="linkbtn" onClick={() => showCard("letters")}>Go to engagement letters</button></li>}
-                {gaps.length > 0 && (
-                  <li>
-                    <span>Missing from this record:</span>
-                    <span className="row-wrap" style={{ gap: "0 6px" }}>{gaps.map((g, i) => <span key={g}><button type="button" className="linkbtn" onClick={() => openAddField(GAP_FIELD[g])}>{g}</button>{i < gaps.length - 1 ? "," : ""}</span>)}</span>
-                  </li>
-                )}
-              </ul>
-            </div>
-          )}
           <div className="alerts-hide"><button type="button" className="linkbtn" onClick={() => setAlertsHidden(true)} title="Hidden until you reload the page">Hide</button></div>
         </section>
       )}
 
-      {(() => {
-        type T = { key: typeof tab; label: string; count?: number };
-        const groups: { label: string; tabs: T[] }[] = [
-          { label: "Overview", tabs: [{ key: "overview", label: "Overview" }] },
-          { label: "Work", tabs: [{ key: "work", label: "Jobs", count: jobs.length }, { key: "tasks", label: "Tasks", count: openTaskCount }, { key: "papers", label: "Working papers" }] },
-          { label: "Communication", tabs: [{ key: "timeline", label: "Communication" }, { key: "activity", label: "Activity" }, { key: "comms", label: "Letters and emails", count: commsCount }, { key: "meetings", label: "Meetings", count: meetingsCount }] },
-          { label: "Documents", tabs: [{ key: "signing", label: "Signing requests" }, { key: "forms", label: "Forms" }, { key: "portal", label: "Portal" }] },
-          { label: "Finance", tabs: [{ key: "invoices", label: "Invoices" }, { key: "tax", label: "Tax payments", count: owingCount }, { key: "numbers", label: "Numbers" }] },
-          { label: "Compliance", tabs: [{ key: "aml", label: "AML" }, { key: "clearance", label: "Clearance" }, { key: "disengage", label: "Ceasing to act" }] },
-        ];
-        const to = (k: typeof tab) => (k === "overview" ? href("clients", c.Key) : href("clients", c.Key, k));
-        const active = groups.find((g) => g.tabs.some((t) => t.key === tab)) || groups[0];
+      {place === "phone" && <ClientPhoneMenu sections={sections} tab={tab} />}
+      {place === "tabs" && (() => {
+        const active = sections.find((g) => g.items.some((t) => t.key === tab)) || sections.find((g) => g.label === "Info")!;
         const chip = (n?: number) => (n ? <span className="chip" style={{ marginLeft: 4 }}>{n}</span> : null);
         return (
           <>
-            <div className="tabs-row">
             <nav className="tabs" aria-label="Client sections">
-              {groups.map((g) => {
-                const sub = g.tabs.length > 1;
-                const count = g.tabs.reduce((n, t) => n + (t.count || 0), 0);
-                return <a key={g.label} href={to(g.tabs[0].key)} aria-current={g === active ? "page" : undefined}>{g.label}{sub ? chip(count) : null}</a>;
+              {sections.map((g) => {
+                const count = g.items.reduce((n, t) => n + (t.count || 0), 0);
+                return <a key={g.label || "stage"} href={g.items[0].to} aria-current={g === active ? "page" : undefined}>{g.label || g.items[0].label}{g.items.length > 1 ? chip(count) : null}</a>;
               })}
             </nav>
-            <span className="tabs-tools">
-              {tab === "overview" && <button type="button" className="btn iconbtn tabs-arrange" aria-label="Arrange cards" title="Arrange cards" onClick={() => setArrangeTick((n) => n + 1)}><Icon name="layout" size={18} /></button>}
-              <button type="button" className="btn iconbtn" aria-label="Client settings" title="Client settings" aria-expanded={settingsOpen} onClick={() => setSettingsOpen((v) => !v)}><Icon name="cog" size={18} /></button>
-            </span>
-            </div>
-            {active.tabs.length > 1 && (
+            {active.items.length > 1 && (
               <nav className="tabs sub-tabs" aria-label={`${active.label} sections`} style={{ fontSize: 13, marginTop: -8 }}>
-                {active.tabs.map((t) => <a key={t.key} href={to(t.key)} aria-current={tab === t.key ? "page" : undefined}>{t.label}{chip(t.count)}</a>)}
+                {active.items.map((t) => <a key={t.key} href={t.to} aria-current={tab === t.key ? "page" : undefined}>{t.label}{chip(t.count)}</a>)}
               </nav>
             )}
           </>
         );
       })()}
-
       {settingsOpen && <ClientSettings client={c} onClose={() => setSettingsOpen(false)} />}
       {tab === "meetings" && (
         <div className="stack">
@@ -214,13 +183,17 @@ export function ClientPage({ clientKey, tab }: { clientKey: string; tab: "overvi
       {tab === "signing" && <SigningRequests client={c} />}
       {tab === "invoices" && <XeroInvoices client={c} />}
       {tab === "clearance" && <ClearanceTab client={c} />}
-      {tab === "overview" && <ClientWorkOverview clientKey={String(c.Key)} />}
       {tab === "tasks" && <ClientTasks client={c} />}
       {tab === "disengage" && <DisengageTab client={c} />}
       {tab === "aml" && <AmlTab client={c} />}
       {tab === "forms" && <ClientForms client={c} />}
       {tab === "portal" && <div className="stack"><ClientPortalUsers client={c} /><ClientMessages client={c} /><ClientRequests client={c} /><ClientDocuments client={c} /></div>}
-      {tab === "tasks" || tab === "meetings" || tab === "tax" || tab === "activity" || tab === "timeline" || tab === "signing" || tab === "invoices" || tab === "clearance" || tab === "disengage" || tab === "aml" || tab === "forms" || tab === "portal" ? null : tab === "overview" ? <Overview client={c} jobs={jobs} arrangeSignal={arrangeTick} /> : tab === "work" ? <WorkTab client={c} jobs={jobs} /> : tab === "papers" ? <ClientPapers client={c} jobs={jobs} /> : tab === "numbers" ? <ClientNumbers client={c} /> : (
+      {tab === "details" && <ClientCards client={c} jobs={jobs} ids={["profile", "refs", "addresses", "custom", "team", "compliance", "letters", "sales"]} />}
+      {tab === "fees" && <ClientCards client={c} jobs={jobs} ids={["services", "fees"]} />}
+      {tab === "people" && <ClientCards client={c} jobs={jobs} ids={["contact", "people", "portal"]} />}
+      {tab === "memos" && <ClientCards client={c} jobs={jobs} ids={["memos"]} />}
+      {tab === "cis" && <ClientCards client={c} jobs={jobs} ids={["cis"]} />}
+      {tab === "tasks" || tab === "meetings" || tab === "tax" || tab === "activity" || tab === "timeline" || tab === "signing" || tab === "invoices" || tab === "clearance" || tab === "disengage" || tab === "aml" || tab === "forms" || tab === "portal" || tab === "details" || tab === "fees" || tab === "people" || tab === "memos" || tab === "cis" ? null : tab === "overview" ? <ClientOverview client={c} jobs={jobs} stage={stage} /> : tab === "work" ? <div className="stack"><ClientWorkOverview clientKey={String(c.Key)} /><WorkTab client={c} jobs={jobs} /></div> : tab === "papers" ? <ClientPapers client={c} jobs={jobs} /> : tab === "numbers" ? <ClientNumbers client={c} /> : (
         <div className="stack">
           <div className="row-wrap" style={{ justifyContent: "space-between" }}>
             <p className="muted" style={{ margin: 0, fontSize: 13 }}>Letters and emails to {c.Title}, newest first.</p>
@@ -238,15 +211,14 @@ export function ClientPage({ clientKey, tab }: { clientKey: string; tab: "overvi
   );
 }
 
-function Overview({ client: c, jobs, arrangeSignal }: { client: Client; jobs: Job[]; arrangeSignal: number }) {
+/** The client's cards for one page of their menu (Details, Services & fees, People...), in the order asked for. */
+function ClientCards({ client: c, jobs, ids }: { client: Client; jobs: Job[]; ids: string[] }) {
   const { data } = useData();
   const idx = useIndex();
   const company = c.Kind === "Ltd" || c.Kind === "LLP";
   const today = todayIso();
 
-  // Each card is its own piece, so the user can move and resize them (see OverviewGrid). Standard layout: three
-  // columns that each answer one question at a glance: the work and money, who and what the client is, and
-  // compliance and sales.
+  // Each card is its own piece; each page of the client menu shows the ones it lists.
   const cards: OverviewCard[] = [
     { id: "work", label: "Open work", node: (
     <section className="card" aria-labelledby="work-h">
@@ -338,46 +310,11 @@ function Overview({ client: c, jobs, arrangeSignal }: { client: Client; jobs: Jo
     <CisCard client={c} hasCisWork={jobs.some((j) => j.ServiceKey === "CIS")} />
     ) },
   ];
-  // cards with nothing in them yet fold into one "Not set up yet" card, so a new client's page is not a column of empty boxes
-  const empty = new Set<string>();
-  if (jobs.length === 0) empty.add("work");
-  if (company && !data.cosecOfficers.some((o) => o.ClientKey === c.Key && o.Status === "current") && !data.cosecPscs.some((p) => p.ClientKey === c.Key && p.Status === "current")) empty.add("people");
-  if (latestClearance(data.clearances, c.Key, today).status === "none") empty.add("clearance");
-  if (cisStatus(c) === "" && !jobs.some((j) => j.ServiceKey === "CIS")) empty.add("cis");
-  if (!data.activities.some((a) => a.ClientKey === c.Key && a.Type === "note" && a.Source === "manual")) empty.add("memos");
-  const folded = cards.filter((x) => empty.has(x.id));
-  const shown = cards.filter((x) => !empty.has(x.id));
-  if (folded.length > 0) shown.push({ id: "empty", label: "Not set up yet", node: <EmptyGroup items={folded} /> });
-  return <OverviewGrid cards={shown} columns={STANDARD_COLUMNS} name="the overview" store="overview" arrangeSignal={arrangeSignal} />;
+  const byId = new Map(cards.map((x) => [x.id, x]));
+  const shown = ids.map((id) => byId.get(id)).filter((x): x is OverviewCard => !!x);
+  return <div className="cp-cards">{shown.map((x) => <div key={x.id} data-card={x.id}>{x.node}</div>)}</div>;
 }
 
-/** The cards that have nothing in them yet, folded into one. Opening it shows each card as usual, so nothing is out of reach. */
-function EmptyGroup({ items }: { items: OverviewCard[] }) {
-  const [open, setOpen] = useState(false);
-  const ids = items.map((i) => i.id).join("|");
-  useEffect(() => {
-    const on = (e: Event) => {
-      const id = (e as CustomEvent<{ id: string }>).detail?.id;
-      if (!id) return;
-      if (items.some((i) => i.id === id)) setOpen(true);
-      window.setTimeout(() => document.querySelector(`[data-card="${id}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 80);
-    };
-    window.addEventListener("pp-show-card", on);
-    return () => window.removeEventListener("pp-show-card", on);
-  }, [ids]); // eslint-disable-line react-hooks/exhaustive-deps
-  return (
-    <details className="card pad empty-group" open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
-      <summary><h2>Not set up yet</h2><span className="chip">{items.length}</span><span className="muted">{items.map((i) => i.label).join(", ")}</span></summary>
-      <div className="stack" style={{ marginTop: 12 }}>{items.map((i) => <div key={i.id} data-card={i.id}>{i.node}</div>)}</div>
-    </details>
-  );
-}
-
-const STANDARD_COLUMNS: DefaultColumn[] = [
-  { w: 30, ids: ["work", "services", "fees", "empty"] },
-  { w: 15, ids: ["profile", "custom", "portal", "contact", "refs"] },
-  { w: 15, ids: ["people", "compliance", "aml", "sales", "letters", "addresses", "team", "clearance", "memos", "cis"] },
-];
 
 /** Key, normal or low-touch: how much this client matters when the planner decides what comes first. */
 function ImportanceRow({ client: c }: { client: Client }) {
