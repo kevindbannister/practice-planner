@@ -5948,11 +5948,11 @@ html .seg button[aria-pressed="true"] { background: var(--surface); color: var(-
   .lrail-item:hover, .lrail-item.open { background: rgba(255,255,255,0.1); color: #fff; }
   .lrail-item[aria-current="page"] { background: rgba(255,255,255,0.16); color: #fff; }
   .lrail-badge { position: absolute; top: 1px; right: 3px; min-width: 15px; padding: 0 4px; border-radius: 999px; background: #E5484D; color: #fff; font-size: 9.5px; line-height: 1.4; }
-  html[data-rail] body { padding-left: 60px; }
+  html[data-rail] body { padding-left: 76px; }
   html[data-rail] .topbar-left > .hide-phone { display: none; }
   html[data-rail] .topbar-left { gap: 0; }
-  html[data-rail] .band-slot, html[data-rail] .adv-band { left: 60px !important; }
-  html[data-rail][data-pflat]:not([data-work]):not([data-advisory]) .page-tabs { width: calc(100vw - var(--sb, 0px) - 60px); margin-left: calc(50% - (100vw - var(--sb, 0px) - 60px) / 2); }
+  html[data-rail] .band-slot, html[data-rail] .adv-band { left: 76px !important; }
+  html[data-rail][data-pflat]:not([data-work]):not([data-advisory]) .page-tabs { width: calc(100vw - var(--sb, 0px) - 76px); margin-left: calc(50% - (100vw - var(--sb, 0px) - 76px) / 2); }
 }
 
 /* V35.93: Settings overview - every set-up screen in grouped cards with a search, like a control panel */
@@ -6006,4 +6006,11 @@ html .seg button[aria-pressed="true"] { background: var(--surface); color: var(-
   :root:not([data-theme="light"]) .lrail.lrail-practice .lrail-modes { background: rgba(255, 255, 255, 0.07); }
 }
 /* "List down the left" page lists sit beside the left rail rather than under it */
-@media (min-width: 901px) { html[data-rail] .rail-slot:not(:empty) { left: 60px; } }
+@media (min-width: 901px) { html[data-rail] .rail-slot:not(:empty) { left: 76px; } }
+
+/* V35.97: the left rail floats - a small margin all round, rounded corners and a soft shadow */
+@media (min-width: 721px) {
+  .lrail { top: 8px; bottom: 8px; left: 8px; border-radius: 16px; box-shadow: 0 2px 6px rgba(20, 40, 80, 0.08), 0 10px 28px rgba(20, 40, 80, 0.12); }
+  .lrail.lrail-practice { border: 1px solid #DCE8F5; }
+  .ap-stage .lrail { margin: 8px; min-height: calc(100% - 16px); }
+}
