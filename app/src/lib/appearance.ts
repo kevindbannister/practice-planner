@@ -80,7 +80,9 @@ export function lookVars(look: PracticeLook): Record<string, string> {
 
 export type Layout = "top" | "side";
 export type WorkViewChoice = "table" | "cards" | "bars" | "summary";
-export type ThemeChoice = "system" | "light" | "dark" | "white";
+export type ThemeChoice = "system" | "light" | "dark";
+/** The colour scheme: the practice's colours, or White (plain backgrounds, a light grey second menu). Works in light and dark. */
+export type PaletteChoice = "standard" | "white";
 /** How the job card is laid out: 1 the original single column, 2 the wide two-column card, 3 half the screen with everything in view. */
 export type JobCardVersion = "1" | "2" | "3" | "4";
 export const JOB_CARDS: [JobCardVersion, string, string][] = [
@@ -89,8 +91,8 @@ export const JOB_CARDS: [JobCardVersion, string, string][] = [
   ["2", "Version 2", "Wide card in two columns, with More folded at the bottom"],
   ["1", "Version 1", "The original single column"],
 ];
-export type Personal = { layout: Layout; workView: WorkViewChoice; tips: boolean; theme: ThemeChoice; jobCard: JobCardVersion; updated: string };
-export const DEFAULT_PERSONAL: Personal = { layout: "top", workView: "table", tips: false, theme: "system", jobCard: "4", updated: "" };
+export type Personal = { layout: Layout; workView: WorkViewChoice; tips: boolean; theme: ThemeChoice; palette: PaletteChoice; jobCard: JobCardVersion; updated: string };
+export const DEFAULT_PERSONAL: Personal = { layout: "top", workView: "table", tips: false, theme: "system", palette: "standard", jobCard: "4", updated: "" };
 export const personalKey = (user: string) => `appearance:${user.trim().toLowerCase()}`;
 
 export function readPersonal(raw: unknown): Personal | undefined {
@@ -100,7 +102,9 @@ export function readPersonal(raw: unknown): Personal | undefined {
     layout: o.layout === "side" ? "side" : "top",
     workView: o.workView === "cards" || o.workView === "bars" || o.workView === "summary" ? o.workView : "table",
     tips: o.tips === true,
-    theme: o.theme === "light" || o.theme === "dark" || o.theme === "white" ? o.theme : "system",
+    // "white" was briefly a theme: it meant light, with the White colours
+    theme: o.theme === "light" || o.theme === "dark" ? o.theme : o.theme === "white" ? "light" : "system",
+    palette: o.palette === "white" || o.theme === "white" ? "white" : "standard",
     jobCard: o.jobCard === "1" || o.jobCard === "2" || o.jobCard === "3" ? o.jobCard : "4",
     updated: typeof o.updated === "string" ? o.updated : "",
   };

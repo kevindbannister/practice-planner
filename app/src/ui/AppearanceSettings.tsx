@@ -17,9 +17,9 @@ import { devicePersonal, usePracticeLook, useSavePersonal } from "./appearanceKi
 import { Icon } from "./bits";
 import { useData } from "./data";
 import { useStaff } from "./staffKit";
-import { ThemeChoice } from "./theme";
+import { ThemeChoice, type PaletteChoice } from "./theme";
 
-type Mine = { kind: MenuKind; layout: "top" | "side"; workView: WorkViewChoice; theme: ThemeChoice; tips: boolean; jobCard: JobCardVersion; rail: boolean; railAt: RailModesAt; railLook: RailLook; phoneMenu: PhoneMenu; bandHidden: boolean };
+type Mine = { kind: MenuKind; layout: "top" | "side"; workView: WorkViewChoice; theme: ThemeChoice; palette: PaletteChoice; tips: boolean; jobCard: JobCardVersion; rail: boolean; railAt: RailModesAt; railLook: RailLook; phoneMenu: PhoneMenu; bandHidden: boolean };
 
 export function AppearanceSettings() {
   const { data, saveSetting } = useData();
@@ -34,7 +34,7 @@ export function AppearanceSettings() {
   const [phoneMenu, setPhoneMenu] = usePhoneMenu();
   const saved = usePracticeLook();
 
-  const current = (): Mine => { const p = devicePersonal(); return { kind, layout: p.layout, workView: p.workView, theme: p.theme, tips: p.tips, jobCard: p.jobCard, rail, railAt: modesAt, railLook, phoneMenu, bandHidden }; };
+  const current = (): Mine => { const p = devicePersonal(); return { kind, layout: p.layout, workView: p.workView, theme: p.theme, palette: p.palette, tips: p.tips, jobCard: p.jobCard, rail, railAt: modesAt, railLook, phoneMenu, bandHidden }; };
   const [mine, setMine] = useState<Mine>(current);
   const [look, setLook] = useState<PracticeLook>(saved);
   // once the account's menu style has loaded, or the saved look changes, start from them
@@ -69,7 +69,7 @@ export function AppearanceSettings() {
     if (mine.railLook !== railLook) setRailLook(mine.railLook);
     if (mine.phoneMenu !== phoneMenu) setPhoneMenu(mine.phoneMenu);
     if (mine.bandHidden !== bandHidden) setBandHidden(mine.bandHidden);
-    await savePersonal({ layout: mine.layout, workView: mine.workView, theme: mine.theme, tips: mine.tips, jobCard: mine.jobCard });
+    await savePersonal({ layout: mine.layout, workView: mine.workView, theme: mine.theme, palette: mine.palette, tips: mine.tips, jobCard: mine.jobCard });
     say("Your view is saved");
   };
   const saveLook = async () => { await saveSetting(LOOK_KEY, look); say("The practice look is saved"); };
@@ -123,12 +123,22 @@ export function AppearanceSettings() {
           </fieldset>
 
           <fieldset className="ap-field">
-            <legend>Theme</legend>
+            <legend>Light or dark</legend>
             <div className="ap-seg" role="radiogroup">
-              {([["system", "Same as this computer"], ["light", "Light"], ["white", "White"], ["dark", "Dark"]] as const).map(([k, label]) => (
+              {([["system", "Same as this computer"], ["light", "Light"], ["dark", "Dark"]] as const).map(([k, label]) => (
                 <label key={k} className={mine.theme === k ? "on" : ""}><input type="radio" name="ap-theme" checked={mine.theme === k} onChange={() => set("theme", k)} />{label}</label>
               ))}
             </div>
+          </fieldset>
+
+          <fieldset className="ap-field">
+            <legend>Colours</legend>
+            <div className="ap-seg" role="radiogroup">
+              {([["standard", "Standard"], ["white", "White"]] as const).map(([k, label]) => (
+                <label key={k} className={mine.palette === k ? "on" : ""}><input type="radio" name="ap-palette" checked={mine.palette === k} onChange={() => set("palette", k)} />{label}</label>
+              ))}
+            </div>
+            <p className="muted ap-hint">White: the top bar, the left rail and every background plain, with the second menu a light grey. Works with light and dark.</p>
           </fieldset>
 
           <fieldset className="ap-field">

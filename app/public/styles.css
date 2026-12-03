@@ -6461,35 +6461,56 @@ html[data-phone-menu-open] { overflow: hidden; }
   html[data-rail] .dtype-pick, html[data-rail] .dtype-pick select { max-width: 100%; min-width: 0; }
 }
 
-/* V36.8: the White theme. The light theme with the top bar, the rail, the page and every background behind it white, and the
-   second menu (the list beside the rail, or a client's menu) a light grey, #F9F9F9. These override the practice look's colours. */
+/* V36.8 / V37.0: the White colour scheme (Settings, Appearance, Colours). The top bar, the rail, the page and every background
+   behind it are the page's own colour, and the second menu (the list beside the rail, a client's menu, the phone menus) a
+   light grey, #F9F9F9. It is a set of colours, not a mode: in dark mode the same parts take the dark page colour, with the
+   second menu a shade lighter. */
 html[data-white] {
-  --canvas-practice: #FFFFFF !important; --canvas-work: #FFFFFF !important; --ground: #FFFFFF;
-  --practice-bar: #FFFFFF !important; --practice-line: #FFFFFF !important; --topbar-bg: #FFFFFF;
-  --side-grey: #F9F9F9;
+  --wt-bg: #FFFFFF; --wt-side: #F9F9F9; --wt-line: #EDEDED; --wt-hover: #EFEFEF; --wt-chip: #F4F4F5; --wt-on-line: #E6E6E6;
+  --canvas-practice: var(--wt-bg) !important; --canvas-work: var(--wt-bg) !important; --ground: var(--wt-bg);
+  --practice-bar: var(--wt-bg) !important; --practice-line: var(--wt-bg) !important; --practice-line-dark: var(--wt-bg) !important; --topbar-bg: var(--wt-bg);
 }
-html[data-white], html[data-white] body { background: #FFFFFF !important; }
-html[data-white] .topbar, html[data-white] .topbar::before { background: #FFFFFF !important; -webkit-backdrop-filter: none; backdrop-filter: none; }
-html[data-white] .topbar { border-bottom: 1px solid #EDEDED; }
-html[data-white] .band-slot { background: #FFFFFF !important; }
-html[data-white] .lrail.lrail-practice { background: #FFFFFF !important; border-color: #EDEDED !important; box-shadow: none; }
-html[data-white] .lrail.lrail-practice .lrail-modes { background: #F4F4F5; }
-html[data-white] .lrail.lrail-practice .lrail-item:hover .lrail-ic, html[data-white] .lrail.lrail-practice .lrail-item.open .lrail-ic { background: #F1F1F2; }
-html[data-white] .recent-bar { background: #FFFFFF !important; border-color: #EDEDED !important; }
-html[data-white] .page-frame { border-color: #EDEDED !important; }
+:root[data-theme="dark"][data-white] {
+  --wt-bg: var(--surface); --wt-side: color-mix(in srgb, var(--surface) 94%, #ffffff); --wt-line: rgba(255, 255, 255, 0.09);
+  --wt-hover: rgba(255, 255, 255, 0.06); --wt-chip: rgba(255, 255, 255, 0.07); --wt-on-line: rgba(255, 255, 255, 0.12);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"])[data-white] {
+    --wt-bg: var(--surface); --wt-side: color-mix(in srgb, var(--surface) 94%, #ffffff); --wt-line: rgba(255, 255, 255, 0.09);
+    --wt-hover: rgba(255, 255, 255, 0.06); --wt-chip: rgba(255, 255, 255, 0.07); --wt-on-line: rgba(255, 255, 255, 0.12);
+  }
+}
+/* in dark mode the rail's selected page is a light square with a dark icon, and its name light, so it stands out */
+:root[data-theme="dark"][data-white] .lrail.lrail-practice .lrail-item[aria-current="page"] { color: var(--ink) !important; }
+:root[data-theme="dark"][data-white] .lrail.lrail-practice .lrail-item[aria-current="page"] .lrail-ic { background: #E8EEF6 !important; color: #14284A !important; }
+:root[data-theme="dark"][data-white] .lrail.lrail-practice .lrail-item { color: var(--ink-2); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"])[data-white] .lrail.lrail-practice .lrail-item[aria-current="page"] { color: var(--ink) !important; }
+  :root:not([data-theme="light"])[data-white] .lrail.lrail-practice .lrail-item[aria-current="page"] .lrail-ic { background: #E8EEF6 !important; color: #14284A !important; }
+  :root:not([data-theme="light"])[data-white] .lrail.lrail-practice .lrail-item { color: var(--ink-2); }
+}
+html[data-white], html[data-white] body { background: var(--wt-bg) !important; }
+html[data-white] .topbar, html[data-white] .topbar::before { background: var(--wt-bg) !important; -webkit-backdrop-filter: none; backdrop-filter: none; }
+html[data-white] .topbar { border-bottom: 1px solid var(--wt-line); }
+html[data-white] .band-slot { background: var(--wt-bg) !important; border-top-color: var(--wt-line) !important; }
+html[data-white] .lrail.lrail-practice { background: var(--wt-bg) !important; border-color: var(--wt-line) !important; box-shadow: none; }
+html[data-white] .lrail.lrail-practice .lrail-modes { background: var(--wt-chip); }
+html[data-white] .lrail.lrail-practice .lrail-item:hover .lrail-ic, html[data-white] .lrail.lrail-practice .lrail-item.open .lrail-ic { background: var(--wt-hover); }
+html[data-white] .recent-bar { background: var(--wt-bg) !important; border-color: var(--wt-line) !important; }
+html[data-white] .page-frame { border-color: var(--wt-line) !important; }
 @media (min-width: 721px) {
-  html[data-white][data-white][data-white] .rail-slot:not(:empty), html[data-white][data-rail][data-pflat] .rail-slot:not(:empty), html[data-white][data-rail][data-work] .rail-slot:not(:empty) { background: var(--side-grey) !important; border-color: #EDEDED !important; }
-  html[data-white] .rail-slot .rail-link:hover, html[data-white] .rail-slot .rail-sub a:hover, html[data-white] .cm-item:hover { background: #EFEFEF; }
-  html[data-white] .rail-slot .rail-link[aria-current], html[data-white] .rail-slot .rail-sub a[aria-current], html[data-white] .cm-item[aria-current="page"] { background: #FFFFFF !important; box-shadow: 0 0 0 1px #E6E6E6; }
-  html[data-white] .cm-head { border-bottom-color: #ECECEC; }
-  html[data-white] .cm-item[aria-current="page"] .cm-count { background: #F1F1F2; }
-  html[data-white] .lrail-peek { background: #FFFFFF; }
+  html[data-white][data-white][data-white] .rail-slot:not(:empty), html[data-white][data-rail][data-pflat] .rail-slot:not(:empty), html[data-white][data-rail][data-work] .rail-slot:not(:empty) { background: var(--wt-side) !important; border-color: var(--wt-line) !important; }
+  html[data-white] .rail-slot .rail-link:hover, html[data-white] .rail-slot .rail-sub a:hover, html[data-white] .cm-item:hover { background: var(--wt-hover); }
+  html[data-white] .rail-slot .rail-link[aria-current], html[data-white] .rail-slot .rail-sub a[aria-current], html[data-white] .cm-item[aria-current="page"] { background: var(--wt-bg) !important; box-shadow: 0 0 0 1px var(--wt-on-line); }
+  html[data-white] .rail-slot .rail-head, html[data-white] .cm-head, html[data-white] .sx-favs { border-bottom-color: var(--wt-line); }
+  html[data-white] .cm-item[aria-current="page"] .cm-count { background: var(--wt-chip); }
+  html[data-white] .lrail-peek { background: var(--wt-bg); }
 }
-/* the phone's menus: the side menu and a client's centred menu use the same light grey */
-html[data-white] .pside, html[data-white] .cm-phone-menu { background: var(--side-grey); }
-html[data-white] .pside-item[aria-current="page"], html[data-white] .pside-view[aria-current="page"] { background: #FFFFFF; box-shadow: 0 0 0 1px #E6E6E6; }
+/* the phone's menus use the same grey */
+html[data-white] .pside, html[data-white] .cm-phone-menu { background: var(--wt-side); }
+html[data-white] .pside-item[aria-current="page"], html[data-white] .pside-view[aria-current="page"] { background: var(--wt-bg); box-shadow: 0 0 0 1px var(--wt-on-line); }
 @media (max-width: 720px) {
-  html[data-white] .nav, html[data-white] .areas { background: #FFFFFF !important; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  html[data-white] .nav, html[data-white] .areas { background: var(--wt-bg) !important; -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 
 /* V36.9: the second menu's extras: favourites at the top, the Clients menu's saved views, the small options button on a

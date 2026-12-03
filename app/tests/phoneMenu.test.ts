@@ -12,8 +12,9 @@ test("the phone menu follows the left rail unless chosen", () => {
   assert.equal(readPhoneMenu({ getItem: () => null }), "auto");
 });
 
-test("the White theme is kept with the rest of a person's view", async () => {
+test("White is a colour scheme kept beside light or dark, and the old White theme becomes light + White", async () => {
   const { readPersonal } = await import("../src/lib/appearance");
-  assert.equal(readPersonal({ theme: "white" }).theme, "white");
-  assert.equal(readPersonal({ theme: "pink" }).theme, "system");
+  assert.deepEqual([readPersonal({ theme: "dark", palette: "white" })!.theme, readPersonal({ theme: "dark", palette: "white" })!.palette], ["dark", "white"]);
+  assert.deepEqual([readPersonal({ theme: "white" })!.theme, readPersonal({ theme: "white" })!.palette], ["light", "white"]);
+  assert.equal(readPersonal({ theme: "pink" })!.palette, "standard");
 });
