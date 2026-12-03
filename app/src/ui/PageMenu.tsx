@@ -12,7 +12,7 @@ export function useMedia(query: string): boolean {
   return on;
 }
 
-export function PageMenu({ groups, current, label, className = "", children, title, here }: { groups: MenuGroup[]; current: string; label: string; className?: string; children: ReactNode; title?: string; here?: boolean }) {
+export function PageMenu({ groups, current, label, className = "", children, title, side, here }: { groups: MenuGroup[]; current: string; label: string; className?: string; children: ReactNode; title?: string; side?: boolean; here?: boolean }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number }>({ top: 0, left: 8 });
   const phone = useMedia("(max-width: 720px)");
@@ -21,8 +21,8 @@ export function PageMenu({ groups, current, label, className = "", children, tit
   useLayoutEffect(() => {
     if (!open || phone || !btn.current) return;
     const r = btn.current.getBoundingClientRect(), w = Math.min(panel.current?.offsetWidth || 640, window.innerWidth - 16);
-    setPos({ top: r.bottom + 8, left: Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) });
-  }, [open, phone]);
+    setPos(side ? { top: Math.max(8, Math.min(r.top, window.innerHeight - (panel.current?.offsetHeight || 300) - 8)), left: r.right + 8 } : { top: r.bottom + 8, left: Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) });
+  }, [open, phone, side]);
   useEffect(() => {
     if (!open) return;
     const close = () => setOpen(false);
@@ -37,7 +37,7 @@ export function PageMenu({ groups, current, label, className = "", children, tit
     <>
       <button ref={btn} type="button" className={`pm-btn ${className}${open ? " open" : ""}`} aria-haspopup="menu" aria-expanded={open} aria-current={here ? "page" : undefined} aria-label={`${label}: choose a page`} title={title} onClick={() => setOpen((o) => !o)}>
         {children}
-        <svg className="nv-caret" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        {!side && <svg className="nv-caret" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>}
       </button>
       {open && createPortal(
         <>

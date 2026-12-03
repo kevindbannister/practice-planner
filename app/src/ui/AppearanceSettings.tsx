@@ -12,6 +12,7 @@ import { useMenuKind } from "./AreaMenu";
 import { WORK_VIEWS } from "./HomeWork";
 import { MenuPreview } from "./MenuPreview";
 import { useBandHidden } from "../lib/bandPref";
+import { useRail } from "../lib/railPref";
 import { devicePersonal, usePracticeLook, useSavePersonal } from "./appearanceKit";
 import { Icon } from "./bits";
 import { useData } from "./data";
@@ -27,6 +28,7 @@ export function AppearanceSettings() {
   const [kind, setKind] = useMenuKind();
   const savePersonal = useSavePersonal();
   const [bandHidden, setBandHidden] = useBandHidden();
+  const [rail, setRail] = useRail();
   const saved = usePracticeLook();
 
   const current = (): Mine => { const p = devicePersonal(); return { kind, layout: p.layout, workView: p.workView, theme: p.theme, tips: p.tips, jobCard: p.jobCard }; };
@@ -120,6 +122,7 @@ export function AppearanceSettings() {
             </div>
           </fieldset>
 
+          <label className="ap-check"><input type="checkbox" checked={rail} onChange={(e) => setRail(e.target.checked)} /> Left rail menu: the pages down a slim column on the left (workspace switch at the top, a panel opens beside pages with several views). Larger screens only. Kept on this device.</label>
           <label className="ap-check"><input type="checkbox" checked={bandHidden} onChange={(e) => setBandHidden(e.target.checked)} /> Hide the second menu bar (the strip under the top menu). Pages with their own tabs show them on the page instead. Kept on this device.</label>
 
           <label className="ap-check"><input type="checkbox" checked={mine.tips} onChange={(e) => set("tips", e.target.checked)} /> Show tips on each screen</label>

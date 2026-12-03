@@ -3,6 +3,8 @@ declare const __DEMO__: boolean;
 import { QuickAddProvider, useQuickAdd } from "./QuickAdd";
 import { VERSION } from "../version";
 import { useBandHidden } from "../lib/bandPref";
+import { useRail } from "../lib/railPref";
+import { Rail } from "./Rail";
 import { MOBILE_MAX, isPhoneUA, readMode, saveMode } from "../lib/phoneLayout";
 import { AreaMenu, AreaPicker, ModeMenu, ModeSwitch, TwoLineAreas, TwoLineModules, modeModules, useMenuKind, useMode } from "./AreaMenu";
 import { NavPrefsSync, notePage, useNavState } from "./navPrefs";
@@ -249,8 +251,11 @@ function TopBar({ section, routeKey, demo, ready, scrolls = false }: { section: 
   useEffect(() => { document.documentElement.setAttribute("data-pflat", ""); }, []);
   // the band under the full-width bar is only a desktop thing: on a phone the views stay on the page
   const [bandHidden] = useBandHidden();
+  const [railPref] = useRail();
   const [wide, setWide] = useState(() => typeof matchMedia === "function" && matchMedia("(min-width: 721px)").matches);
   useEffect(() => { const m = matchMedia("(min-width: 721px)"); const f = () => setWide(m.matches); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
+  const rail = railPref && toggle && wide && nav.ready;
+  useEffect(() => { document.documentElement.toggleAttribute("data-rail", rail); }, [rail]);
   // the sheet design (grey background, white sheet, navy table headings) is used in both Practice and Work
   useEffect(() => { document.documentElement.setAttribute("data-sheet", ""); }, []);
   // the width of the window's scroll bar, so edge-to-edge strips line up exactly on every page
@@ -281,6 +286,7 @@ function TopBar({ section, routeKey, demo, ready, scrolls = false }: { section: 
   const PHONE_LABELS: Record<string, string> = { papers: "Papers", advisory: "Plans", practice: "Practice", taxplan: "Tax plan", reporting: "Reports" };
   return (
     <>
+    {rail && <Rail section={section} mode={mode} kind={menuKind} chase={ready ? chase : 0} />}
     <header className={`topbar${two ? " two" : ""}${toggle ? " mode-bar" : ""}${work || advisory ? " mode-work" : ""}${advisory ? " mode-advisory" : ""}${scrolls ? " scrolls" : ""}`}>
       <div className="topbar-left">
         <Brand />
