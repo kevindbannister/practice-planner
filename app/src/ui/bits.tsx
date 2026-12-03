@@ -288,10 +288,28 @@ export function SectionTitle({ label, to }: { label: string; to: string }) {
   return <GroupedTabs groups={[{ label, items: [{ key: "", label, to }] }]} current="" label={label} />;
 }
 
+/** A section's tabs: with the drop-down menu style, the section's pages are in the top bar's drop-down and a group's other views are a row of options on the page; otherwise the usual tabs. */
+export function SectionTabs({ groups, current, label, heading }: { groups: TabGroup[]; current: string; label: string; heading?: string }) {
+  const [kind] = useMenuKind();
+  if (!isModeKind(kind)) return <GroupedTabs groups={groups} current={current} label={label} heading={heading} />;
+  const active = groups.find((g) => g.items.some((i) => i.key === current)) || groups[0];
+  const entries: TabGroup[] = [{ label: "", items: groups.map((g) => ({ key: g.label, label: g.label, to: g.items[0].to, badge: g.items.reduce((n, i) => n + (i.badge || 0), 0) || undefined })) }];
+  return (
+    <>
+      <GroupedTabs groups={entries} current={active.label} label={label} heading={heading} menu />
+      {active.items.length > 1 && (
+        <nav className="plan-opts" aria-label={`${active.label} options`}>
+          {active.items.map((o) => <a key={o.key} href={o.to} aria-current={o.key === current ? "page" : undefined}>{o.label}</a>)}
+        </nav>
+      )}
+    </>
+  );
+}
+
 /** The two Clients pages: client groups, and the full list. */
 export function ClientsTabs({ current }: { current: "groups" | "all" }) {
   const groups: TabGroup[] = [{ label: "Groups", items: [{ key: "groups", label: "Groups", to: "#/clients" }] }, { label: "All clients", items: [{ key: "all", label: "All clients", to: "#/clients/all" }] }];
-  return <GroupedTabs groups={groups} current={current} label="Clients" />;
+  return <SectionTabs groups={groups} current={current} label="Clients" />;
 }
 
 /** Pages listed down the left in groups (used where a section has too many pages for a row of tabs, such as Settings).

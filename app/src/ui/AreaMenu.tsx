@@ -7,7 +7,7 @@ import { useData } from "./data";
 import { AREAS, LEGACY_WORK_LABELS, LEGACY_WORK_MODULES, MODES, MODULE_LABELS, WORKSPACES, areaOf, isThreeMode, navKeyOf, type AreaId, type MenuKind, type Mode, type NavArea } from "../lib/navAreas";
 import { goToMode, useNavState } from "./navPrefs";
 import { PageMenu } from "./PageMenu";
-import { PLAN_MENU, planKeyOf, planPageName, planPageOf } from "../lib/planMenu";
+import { hasMenu, menuEntries, whereIs } from "../lib/sectionMenus";
 import { useRoute } from "./bits";
 
 const ICONS: Record<string, IconName> = { plan: "plan", clients: "clients", sales: "chart", comms: "mail", practice: "layout", aml: "scale", papers: "list", tax: "calc", payroll: "coins", cosec: "building", reporting: "chart", advisory: "flag", taxplan: "calc" };
@@ -238,7 +238,7 @@ export function ModeMenu({ section, mode, kind, chase }: { section: string; mode
     <nav className="nv-nav mode-nav" aria-label={`${w.name} menu`}>
       <ModeSwitch kind={kind} mode={mode} />
       <a className="nv-link nv-home-link" href={w.home} aria-label={w.homeLabel} title={w.homeLabel} aria-current={section === w.homeSection ? "page" : undefined}><Icon name="home" size={18} /></a>
-      {modules.map((k) => k === "plan" ? <PlanMenuItem key={k} text={label(k)} here={here === k} chase={chase} /> : (
+      {modules.map((k) => hasMenu(k) && (mode === "practice" || k === "plan") ? <SectionMenuItem key={k} module={k} text={label(k)} here={here === k} chase={chase} /> : (
         <a key={k} className="nv-link" href={to(k)} aria-current={here === k ? "page" : undefined}>
           {label(k)}
           {k === "plan" && chase > 0 && <span className="nav-count" aria-label={`${chase} to chase`}>{chase}</span>}
@@ -248,16 +248,16 @@ export function ModeMenu({ section, mode, kind, chase }: { section: string; mode
   );
 }
 
-/** Plan in the top bar is a menu: its pages drop down under it (there is no second row of tabs). The bar says which page you are on. */
-function PlanMenuItem({ text, here, chase }: { text: string; here: boolean; chase: number }) {
+/** A Practice item in the top bar is a menu: its pages drop down under it (there is no second row of tabs). The bar says which page you are on. */
+function SectionMenuItem({ module, text, here, chase }: { module: string; text: string; here: boolean; chase: number }) {
   const { parts } = useRoute();
-  const key = planKeyOf(parts), name = key ? planPageName(key) : null;
+  const at = here ? whereIs(module, parts) : { group: "", text: "" };
   return (
     <span className="nv-item-pm" aria-current={here ? "page" : undefined}>
-      <PageMenu groups={PLAN_MENU} current={planPageOf(key)?.key || ""} here={here} label={text} className="nv-link" title={`${text}: choose a page`}>
+      <PageMenu groups={menuEntries(module)} current={at.group} here={here} label={text} className="nv-link" title={`${text}: choose a page`}>
         {text}
-        {here && name && <span className="nv-here">{name.text}</span>}
-        {chase > 0 && <span className="nav-count" aria-label={`${chase} to chase`}>{chase}</span>}
+        {here && at.text && at.text !== text && <span className="nv-here">{at.text}</span>}
+        {module === "plan" && chase > 0 && <span className="nav-count" aria-label={`${chase} to chase`}>{chase}</span>}
       </PageMenu>
     </span>
   );

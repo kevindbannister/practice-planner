@@ -11,7 +11,7 @@ import { returnLive, Live } from "../lib/amlReturn";
 import { DOCX_TYPE } from "../lib/docx";
 import { fmtDate, todayIso } from "../lib/domain";
 import { Row } from "../lib/schema";
-import { GroupedTabs, TabGroup, href, useRoute } from "./bits";
+import { SectionTabs, TabGroup, href, useRoute } from "./bits";
 import { Entry, REC_TYPES, RecType, Tone, timeline } from "../lib/amlTimelineView";
 import { amlStampRead } from "../lib/xamaActions";
 import { screening as screeningOf } from "../lib/amlScreening";
@@ -578,7 +578,7 @@ export function AmlPage() {
   } else body = def ? <FormScreen key={def.id} def={def} /> : null;
   return (
     <div className="page">
-      <div className="no-print"><GroupedTabs groups={AML_GROUPS} current={tab} label="AML" /></div>
+      <div className="no-print"><SectionTabs groups={AML_GROUPS} current={tab} label="AML" /></div>
       {body}
     </div>
   );

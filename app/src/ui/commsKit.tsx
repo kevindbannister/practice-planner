@@ -1,6 +1,6 @@
 // Shared by letters and emails, meetings and payment reminders: the AI client, your sign-off
 // settings, Outlook drafts, the communications tabs.
-import { GroupedTabs, TabGroup } from "./bits";
+import { SectionTabs, TabGroup } from "./bits";
 import { useMemo } from "react";
 import { getAccessToken, hasExtraScope } from "../lib/auth";
 import { AiApi, FakeAi, HttpAi } from "../lib/ai";
@@ -51,5 +51,5 @@ export async function outlookDraft(graph: Graph, o: { to: string; subject: strin
 export function CommsTabs({ current }: { current: "letters" | "meetings" | "payments" | "mail" | "documents" }) {
   const T = (key: string, label: string, to: string): TabGroup => ({ label, items: [{ key, label, to }] });
   const groups = [T("mail", "Email", "#/comms"), T("letters", "Letters and emails", "#/comms/letters"), T("documents", "Documents", "#/comms/documents"), T("meetings", "Meetings and calls", "#/comms/meetings"), T("payments", "Payment reminders", "#/comms/payments")];
-  return <GroupedTabs groups={groups} current={current} label="Email" />;
+  return <SectionTabs groups={groups} current={current} label="Email" />;
 }

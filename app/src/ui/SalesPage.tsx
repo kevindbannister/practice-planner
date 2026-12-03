@@ -6,7 +6,7 @@ import {
   ACTIVITY_KINDS, ActivityInput, Lead, Match, Opp, createLead, createOpp, findDuplicates, inStage, isOpenOpp, linkToClient, logActivity, logRow, moveStage, outcomeOf, reopen, setOutcome, totals,
 } from "../lib/sales";
 import { Row } from "../lib/schema";
-import { GroupedTabs, PlanSection, TabGroup, href, useRoute } from "./bits";
+import { SectionTabs, PlanSection, TabGroup, href, useRoute } from "./bits";
 import { useData } from "./data";
 import { money, outcomeChip, useSales } from "./salesKit";
 import { useBoardDrag } from "./useBoardDrag";
@@ -33,7 +33,7 @@ export function SalesPage() {
   const current = sub === "reports" ? "" : sub === "onboarding" || sub === "onboard" ? "engagements" : sub === "lead" ? "leads" : sub === "opp" ? "pipeline" : sub === "proposal" ? "proposals" : sub === "engagement" ? "engagements" : sub === "onboard" ? "onboarding" : sub;
   return (
     <div className="page">
-      <GroupedTabs groups={SALES_GROUPS} current={current} label="Sales" heading="Sales" />
+      <SectionTabs groups={SALES_GROUPS} current={current} label="Sales" heading="Sales" />
       {sub === "pipeline" && <Pipeline />}
       {sub === "leads" && <Leads />}
       {sub === "lead" && parts[2] && <LeadDetail leadKey={parts[2]} />}

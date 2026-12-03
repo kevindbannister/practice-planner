@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fmtDate } from "../lib/domain";
 import { INDEX_KEY, NoteDoc, NoteMeta, emptyDoc, filterNotes, newNoteId, noteItem, noteTitle, parseDoc, readIndex, serializeDoc, sortNotes } from "../lib/handwriting";
-import { GroupedTabs } from "./bits";
+import { SectionTabs } from "./bits";
 import { readSetting, useData } from "./data";
 import { HandwritingEditor } from "./HandwritingEditor";
 
@@ -17,7 +17,7 @@ export function NotesPage({ id }: { id?: string }) {
   const saveIndex = useCallback(async (next: NoteMeta[]) => { latest.current = next; await saveSetting(INDEX_KEY, next); }, [saveSetting]);
 
   const meta = id ? index.find((n) => n.id === id) : undefined;
-  if (id) return <div className="page"><GroupedTabs groups={PRACTICE_TABS} current="notes" label="Practice view" />{meta ? <NoteHost key={meta.id} meta={meta} clientTitle={clientTitle} saveIndex={saveIndex} latest={latest} /> : <div className="card empty">That note couldn't be found. <a href="#/practice/notes">Back to the notes</a></div>}</div>;
+  if (id) return <div className="page"><SectionTabs groups={PRACTICE_TABS} current="notes" label="Practice view" />{meta ? <NoteHost key={meta.id} meta={meta} clientTitle={clientTitle} saveIndex={saveIndex} latest={latest} /> : <div className="card empty">That note couldn't be found. <a href="#/practice/notes">Back to the notes</a></div>}</div>;
   return <NoteList index={index} clientTitle={clientTitle} saveIndex={saveIndex} store={store} />;
 }
 
@@ -43,7 +43,7 @@ function NoteList({ index, clientTitle, saveIndex, store }: { index: NoteMeta[];
   };
   return (
     <div className="page">
-      <GroupedTabs groups={PRACTICE_TABS} current="notes" label="Practice view" />
+      <SectionTabs groups={PRACTICE_TABS} current="notes" label="Practice view" />
       <div className="page-head"><h1>Handwritten notes</h1></div>
       <p className="muted tip" style={{ margin: "0 0 12px" }}>Write with a pen on a tablet (or a finger or mouse). Pick a client to keep a note with their work, or leave it as a general note. Notes are saved to your OneDrive as you write.</p>
       <section className="card pad stack" style={{ gap: 10 }} aria-label="New note">
