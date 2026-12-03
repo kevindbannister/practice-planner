@@ -9,6 +9,8 @@ import { AreaMenu, AreaPicker, ModeMenu, TwoLineAreas, TwoLineModules } from "./
 import { WorkDisplay, type Item } from "./HomeWork";
 import { Brand, Icon } from "./bits";
 import { useData } from "./data";
+import { Rail } from "./Rail";
+import type { RailModesAt } from "../lib/railPref";
 
 const WIDTH = 1240;
 const SECTION: Record<Mode, string> = { practice: "home", work: "work", advisory: "advisory-overview" };
@@ -20,8 +22,8 @@ const SAMPLE = [
 
 export type PreviewTypes = { key: string; name: string; slot: number }[];
 
-export function MenuPreview({ kind, look, layout, workView, types, mode }: {
-  kind: MenuKind; look: PracticeLook; layout: "top" | "side"; workView: WorkViewChoice; types: PreviewTypes; mode: Mode;
+export function MenuPreview({ kind, look, layout, workView, types, mode, rail = false, railAt = "top", bandHidden = false }: {
+  kind: MenuKind; look: PracticeLook; layout: "top" | "side"; workView: WorkViewChoice; types: PreviewTypes; mode: Mode; rail?: boolean; railAt?: RailModesAt; bandHidden?: boolean;
 }) {
   const { user } = useData();
   const box = useRef<HTMLDivElement>(null);
@@ -61,12 +63,14 @@ export function MenuPreview({ kind, look, layout, workView, types, mode }: {
 
   return (
     <div ref={box} className="ap-preview" style={{ height }} aria-hidden="true">
-      <div ref={stage} className={`ap-stage${work || advisory ? " ap-work" : ""}`} style={{ ...vars, width: WIDTH, transform: `scale(${scale})` }}>
+      <div ref={stage} className={`ap-stage${work || advisory ? " ap-work" : ""}${rail ? " ap-has-rail" : ""}`} style={{ ...vars, width: WIDTH, transform: `scale(${scale})` }}>
+        {rail && <Rail section={section} mode={shownMode} kind={kind} chase={3} at={railAt} />}
+        <div className="ap-stage-main">
         <header className={`topbar${two ? " two" : ""}${toggle ? " mode-bar" : ""}${work || advisory ? " mode-work" : ""}${advisory ? " mode-advisory" : ""}`}>
           <div className="topbar-left">
             <Brand />
             <div className="hide-phone">
-              {toggle ? <ModeMenu section={section} mode={shownMode} kind={kind} chase={3} />
+              {rail ? null : toggle ? <ModeMenu section={section} mode={shownMode} kind={kind} chase={3} />
                 : two ? <TwoLineAreas section={section} area={area} onPick={() => undefined} />
                 : kind === "pick" ? <AreaPicker section={section} area={area} onPick={() => undefined} chase={3} />
                 : <AreaMenu section={section} rename={kind === "named"} chase={3} />}
@@ -94,12 +98,12 @@ export function MenuPreview({ kind, look, layout, workView, types, mode }: {
               {["Working papers", "Tax", "Payroll", "Co Sec", "Change client"].map((t) => <span key={t} className="btn small">{t}</span>)}
             </span>
           </div>
-        ) : advisory ? (
+        ) : advisory ? (bandHidden ? null :
           <div className="ap-line">
             <span className="page-tabs-name"><Icon name="chart" size={20} />{WORKSPACES.advisory.homeLabel}</span>
             <span className="ap-line-tools"><span className="btn small primary">Start a Freedom Plan</span><span className="btn small">Start a tax plan</span></span>
           </div>
-        ) : (
+        ) : bandHidden ? null : (
           <div className="ap-line">
             <span className="page-tabs-name"><Icon name="home" size={20} />Home</span>
             {layout === "top" && (
@@ -118,6 +122,7 @@ export function MenuPreview({ kind, look, layout, workView, types, mode }: {
             <div className="ap-hw-head"><h2>Work by type</h2></div>
             <WorkDisplay view={workView} items={items} bands={bandsShown(false)} />
           </section>
+        </div>
         </div>
       </div>
     </div>

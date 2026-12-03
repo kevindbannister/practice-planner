@@ -5937,17 +5937,17 @@ html .seg button[aria-pressed="true"] { background: var(--surface); color: var(-
 }
 
 /* V35.91: left rail menu (Appearance > "Left rail menu"), desktop only */
-.rail { display: none; }
+.lrail { display: none; }
 @media (min-width: 721px) {
-  .rail { display: flex; flex-direction: column; align-items: center; gap: 4px; position: fixed; z-index: 30; left: 0; top: 0; bottom: 0; width: 60px; padding: 10px 4px; gap: 2px; background: #14284A; color: #C9D6EA; overflow-y: auto; }
-  .rail-modes { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; padding: 4px; border-radius: 12px; gap: 4px; background: rgba(255,255,255,0.07); }
-  .rail-mode { width: 32px; height: 32px; padding: 0; border: 0; border-radius: 9px; background: transparent; color: #C9D6EA; display: grid; place-items: center; cursor: pointer; }
-  .rail-mode.on { background: #fff; color: #14284A; }
-  .rail-mode:not(.on):hover { background: rgba(255,255,255,0.12); }
-  .rail-item { position: relative; width: 52px; padding: 6px 1px 5px; border: 0; border-radius: 10px; background: transparent; color: #C9D6EA; display: flex; flex-direction: column; align-items: center; gap: 2px; font: 600 10px/1.1 inherit; text-align: center; text-decoration: none; cursor: pointer; }
-  .rail-item:hover, .rail-item.open { background: rgba(255,255,255,0.1); color: #fff; }
-  .rail-item[aria-current="page"] { background: rgba(255,255,255,0.16); color: #fff; }
-  .rail-badge { position: absolute; top: 1px; right: 3px; min-width: 15px; padding: 0 4px; border-radius: 999px; background: #E5484D; color: #fff; font-size: 9.5px; line-height: 1.4; }
+  .lrail { display: flex; flex-direction: column; align-items: center; gap: 4px; position: fixed; z-index: 30; left: 0; top: 0; bottom: 0; width: 60px; padding: 10px 4px; gap: 2px; background: #14284A; color: #C9D6EA; overflow-y: auto; }
+  .lrail-modes { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; padding: 4px; border-radius: 12px; gap: 4px; background: rgba(255,255,255,0.07); }
+  .lrail-mode { width: 32px; height: 32px; padding: 0; border: 0; border-radius: 9px; background: transparent; color: #C9D6EA; display: grid; place-items: center; cursor: pointer; }
+  .lrail-mode.on { background: #fff; color: #14284A; }
+  .lrail-mode:not(.on):hover { background: rgba(255,255,255,0.12); }
+  .lrail-item { position: relative; width: 52px; padding: 6px 1px 5px; border: 0; border-radius: 10px; background: transparent; color: #C9D6EA; display: flex; flex-direction: column; align-items: center; gap: 2px; font: 600 10px/1.1 inherit; text-align: center; text-decoration: none; cursor: pointer; }
+  .lrail-item:hover, .lrail-item.open { background: rgba(255,255,255,0.1); color: #fff; }
+  .lrail-item[aria-current="page"] { background: rgba(255,255,255,0.16); color: #fff; }
+  .lrail-badge { position: absolute; top: 1px; right: 3px; min-width: 15px; padding: 0 4px; border-radius: 999px; background: #E5484D; color: #fff; font-size: 9.5px; line-height: 1.4; }
   html[data-rail] body { padding-left: 60px; }
   html[data-rail] .topbar-left > .hide-phone { display: none; }
   html[data-rail] .topbar-left { gap: 0; }
@@ -5973,18 +5973,37 @@ html .seg button[aria-pressed="true"] { background: var(--surface); color: var(-
 
 /* V35.94: the left rail takes its workspace's colours (Practice pale blue, Work navy, Advisory indigo), smaller labels, and the mode switch can sit at the bottom */
 @media (min-width: 721px) {
-  .rail .rail-item { font-size: 9px; font-weight: 600; letter-spacing: 0.01em; }
-  .rail.rail-modes-bottom .rail-modes { margin: auto 0 0; }
-  .rail.rail-practice { background: var(--practice-bar, linear-gradient(180deg, #E7FAFF 0%, #F2F8FE 50%, #F2F3FF 100%)); color: #1B3049; border-right: 1px solid #DCE8F5; }
-  .rail.rail-practice .rail-item { color: #3B5170; }
-  .rail.rail-practice .rail-item:hover, .rail.rail-practice .rail-item.open { background: rgba(27, 48, 73, 0.07); color: #1B3049; }
-  .rail.rail-practice .rail-item[aria-current="page"] { background: #1B3049; color: #fff; }
-  .rail.rail-practice .rail-modes { background: rgba(27, 48, 73, 0.07); }
-  .rail.rail-practice .rail-mode { color: #3B5170; }
-  .rail.rail-practice .rail-mode:not(.on):hover { background: rgba(27, 48, 73, 0.08); }
-  .rail.rail-practice .rail-mode.on { background: #1B3049; color: #fff; }
-  .rail.rail-work { background: linear-gradient(180deg, #1E3550, #182C44); }
-  .rail.rail-work .rail-mode.on { color: #1B3049; }
-  .rail.rail-advisory { background: linear-gradient(180deg, var(--adv-deep), var(--adv-deep-2, var(--adv-deep))); }
-  .rail.rail-advisory .rail-mode.on { color: var(--adv-deep); }
+  .lrail .lrail-item { font-size: 9px; font-weight: 600; letter-spacing: 0.01em; }
+  .lrail.lrail-modes-bottom .lrail-modes { margin: auto 0 0; }
+  .lrail.lrail-practice { background: var(--practice-bar, linear-gradient(180deg, #E7FAFF 0%, #F2F8FE 50%, #F2F3FF 100%)); color: #1B3049; border-right: 1px solid #DCE8F5; }
+  .lrail.lrail-practice .lrail-item { color: #3B5170; }
+  .lrail.lrail-practice .lrail-item:hover, .lrail.lrail-practice .lrail-item.open { background: rgba(27, 48, 73, 0.07); color: #1B3049; }
+  .lrail.lrail-practice .lrail-item[aria-current="page"] { background: #1B3049; color: #fff; }
+  .lrail.lrail-practice .lrail-modes { background: rgba(27, 48, 73, 0.07); }
+  .lrail.lrail-practice .lrail-mode { color: #3B5170; }
+  .lrail.lrail-practice .lrail-mode:not(.on):hover { background: rgba(27, 48, 73, 0.08); }
+  .lrail.lrail-practice .lrail-mode.on { background: #1B3049; color: #fff; }
+  .lrail.lrail-work { background: linear-gradient(180deg, #1E3550, #182C44); }
+  .lrail.lrail-work .lrail-mode.on { color: #1B3049; }
+  .lrail.lrail-advisory { background: linear-gradient(180deg, var(--adv-deep), var(--adv-deep-2, var(--adv-deep))); }
+  .lrail.lrail-advisory .lrail-mode.on { color: var(--adv-deep); }
 }
+
+/* V35.96: the left rail in the Appearance preview, and in dark mode */
+.ap-stage.ap-has-rail { display: flex; align-items: stretch; }
+.ap-stage-main { flex: 1; min-width: 0; }
+.ap-stage .lrail { display: flex; position: relative; inset: auto; height: auto; min-height: 100%; flex: none; overflow: visible; }
+@media (min-width: 721px) {
+  :root[data-theme="dark"] .lrail.lrail-practice { background: linear-gradient(180deg, #10293b 0%, #1a2145 100%); border-right-color: rgba(255, 255, 255, 0.08); }
+  :root[data-theme="dark"] .lrail.lrail-practice .lrail-item, :root[data-theme="dark"] .lrail.lrail-practice .lrail-mode { color: #C9D6EA; }
+  :root[data-theme="dark"] .lrail.lrail-practice .lrail-item[aria-current="page"], :root[data-theme="dark"] .lrail.lrail-practice .lrail-mode.on { background: #fff; color: #10293b; }
+  :root[data-theme="dark"] .lrail.lrail-practice .lrail-modes { background: rgba(255, 255, 255, 0.07); }
+}
+@media (min-width: 721px) and (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .lrail.lrail-practice { background: linear-gradient(180deg, #10293b 0%, #1a2145 100%); border-right-color: rgba(255, 255, 255, 0.08); }
+  :root:not([data-theme="light"]) .lrail.lrail-practice .lrail-item, :root:not([data-theme="light"]) .lrail.lrail-practice .lrail-mode { color: #C9D6EA; }
+  :root:not([data-theme="light"]) .lrail.lrail-practice .lrail-item[aria-current="page"], :root:not([data-theme="light"]) .lrail.lrail-practice .lrail-mode.on { background: #fff; color: #10293b; }
+  :root:not([data-theme="light"]) .lrail.lrail-practice .lrail-modes { background: rgba(255, 255, 255, 0.07); }
+}
+/* "List down the left" page lists sit beside the left rail rather than under it */
+@media (min-width: 901px) { html[data-rail] .rail-slot:not(:empty) { left: 60px; } }
