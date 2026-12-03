@@ -356,7 +356,7 @@ export const PlanEmbed = createContext(false);
 export function PlanSection({ title, id, open, count, children }: { title: string; id: string; open: boolean; count?: number; children: ReactNode }) {
   return (
     <details id={id} className="card pad plan-section" open={open} style={{ marginTop: 12 }}>
-      <summary style={{ cursor: "pointer", fontWeight: 600, fontSize: 17 }}>{title}{count ? <span className="chip amber" style={{ marginLeft: 8 }}>{count}</span> : null}</summary>
+      <summary style={{ cursor: "pointer", fontWeight: 700, fontSize: 16 }}>{title}{count ? <span className="chip amber" style={{ marginLeft: 8 }}>{count}</span> : null}</summary>
       <div style={{ marginTop: 10 }}><PlanEmbed.Provider value={true}>{children}</PlanEmbed.Provider></div>
     </details>
   );

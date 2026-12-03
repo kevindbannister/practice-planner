@@ -273,6 +273,21 @@ function TopBar({ section, routeKey, demo, ready, scrolls = false }: { section: 
   const [practiceLayout] = usePracticeLayout();
   const sideList = frame && practiceLayout === "side";
   useEffect(() => { document.documentElement.toggleAttribute("data-side-list", sideList); }, [sideList]);
+  // in Work and Advisory the client strip sits under the bar: the second menu starts below it, wherever it ends
+  useEffect(() => {
+    const root = document.documentElement;
+    const set = () => {
+      const strips = [...document.querySelectorAll<HTMLElement>(".work-strip, .adv-band, .work-client")];
+      const bottom = strips.reduce((m, el) => Math.max(m, el.getBoundingClientRect().bottom), 0);
+      if (bottom > 0) root.style.setProperty("--strip-bottom", `${Math.round(bottom)}px`); else root.style.removeProperty("--strip-bottom");
+    };
+    set();
+    const ro = new ResizeObserver(set);
+    document.querySelectorAll(".work-strip, .adv-band, .work-client").forEach((el) => ro.observe(el));
+    const t = window.setInterval(set, 1000);
+    window.addEventListener("scroll", set, { passive: true });
+    return () => { ro.disconnect(); window.clearInterval(t); window.removeEventListener("scroll", set); };
+  }, [work, advisory, section]);
   // the sheet design (grey background, white sheet, navy table headings) is used in both Practice and Work
   useEffect(() => { document.documentElement.setAttribute("data-sheet", ""); }, []);
   // the width of the window's scroll bar, so edge-to-edge strips line up exactly on every page
