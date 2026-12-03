@@ -2,8 +2,11 @@
 // down its left side and a way back to the overview. Kept apart from the Settings page so Checks and the Client portal
 // can sit inside it without loading every settings screen.
 import { ReactNode, useState } from "react";
+import { createPortal } from "react-dom";
 import { Icon, IconName, TabGroup, href } from "./bits";
 import { usePortal } from "./portalKit";
+import { usePracticeLayout, useStripSlot } from "./StripSlot";
+import { useMedia } from "./PageMenu";
 
 export const TABS: [string, string][] = [
   ["week", "Your week"], ["firm", "Your firm"], ["appearance", "Appearance"], ["work", "Types of work"], ["services", "Services & pricing"], ["fields", "Your own fields"], ["pricing", "Pricing rules"], ["design", "Document design"], ["clearance", "Clearance points"], ["adfin", "Adfin"], ["engagement", "Engagement letters"], ["onboarding", "Onboarding"], ["calendar", "Calendar"], ["companies-house", "Companies House"], ["letters", "Letters and email"], ["forms", "Forms"], ["xero", "Xero"], ["detailedpl", "Detailed P&L"], ["hmrc", "HMRC"], ["cosec", "Co Sec"], ["xama", "Xama"], ["sales", "Sales"], ["backups", "Backups"],
@@ -40,6 +43,7 @@ export function SettingsOverview() {
   const shown = SECTIONS.map((g) => ({ ...g, keys: g.keys.filter((k) => !f || labelOf(k).toLowerCase().includes(f) || g.name.toLowerCase().includes(f)) })).filter((g) => g.keys.length);
   return (
     <div className="page settings-page set-over">
+      <SettingsSideMenu current="" groups={settingsGroups(waiting)} />
       <div className="set-over-head">
         <h1>Settings</h1>
         <label className="set-search"><Icon name="search" size={16} /><span className="sr-only">Search settings</span><input className="input" placeholder="Search settings" value={q} onChange={(e) => setQ(e.target.value)} autoFocus /></label>
@@ -66,6 +70,15 @@ export function SettingsTabs({ current, children }: { current: string; children?
   const cur = SETTINGS_ALIAS[current] || current;
   const groups = settingsGroups(waiting);
   const here = groups.flatMap((g) => g.items).find((i) => i.key === cur);
+  // with "List down the left" beside the left rail, the settings list is the second menu and the screen fills the page
+  if (useSettingsSide()) {
+    return (
+      <div className="page settings-page set-in-side">
+        <SettingsSideMenu current={cur} groups={groups} />
+        {children}
+      </div>
+    );
+  }
   return (
     <div className="page settings-page">
       <div className="side-shell">
@@ -89,5 +102,37 @@ export function SettingsTabs({ current, children }: { current: string; children?
         <div className="side-main">{children}</div>
       </div>
     </div>
+  );
+}
+
+/** True when the settings list goes in the second menu (the list beside the left rail). */
+function useSettingsSide(): boolean {
+  const [layout] = usePracticeLayout();
+  const slot = useStripSlot();
+  const wide = useMedia("(min-width: 721px)");
+  return layout === "side" && !!slot && wide;
+}
+
+/** The settings list in the second menu: a way back to every setting, then each group with its screens. */
+function SettingsSideMenu({ current, groups }: { current: string; groups: TabGroup[] }) {
+  const slot = useStripSlot();
+  const side = useSettingsSide();
+  if (!side || !slot) return null;
+  return createPortal(
+    <nav className="rail set-rail" aria-label="Settings">
+      <div className="rail-head"><span className="rail-icon" aria-hidden="true"><Icon name="cog" size={18} /></span><strong>Settings</strong></div>
+      <a className="rail-link set-rail-all" href="#/settings" aria-current={current ? undefined : "page"}><Icon name="layout" size={16} /><span className="rail-name">All settings</span></a>
+      {groups.map((g) => (
+        <div key={g.label} className="set-rail-group">
+          <div className="set-rail-label">{g.label}</div>
+          {g.items.map((i) => (
+            <a key={i.key} className="rail-link" href={i.to} aria-current={i.key === current ? "page" : undefined}>
+              <span className="rail-name">{i.label}</span>{i.badge ? <span className="chip amber">{i.badge}</span> : null}
+            </a>
+          ))}
+        </div>
+      ))}
+    </nav>,
+    slot,
   );
 }

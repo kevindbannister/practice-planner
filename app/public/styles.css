@@ -6239,7 +6239,7 @@ html .seg button[aria-pressed="true"] { background: var(--surface); color: var(-
     margin: calc(var(--frame-top) - 40px) 6px 0 calc(var(--frame-left) - 72px) !important; max-width: none !important; min-height: 0 !important;
     border: 0 !important; border-radius: 0 !important; box-shadow: none !important; background: var(--surface); box-sizing: border-box; }
   html[data-rail]:not([data-work]):not([data-advisory]) #root > :is(.page, .plan, .split):not(.paper-page) ~ :is(.page, .plan, .split) { margin-top: 0 !important; }
-  html[data-rail]:not([data-work]):not([data-advisory]) #root > .split > .split-main { border: 0 !important; border-radius: 0 !important; min-height: 0 !important; }
+  html[data-rail]:not([data-work]):not([data-advisory]) #root > .split > .split-main { border: 0 !important; border-radius: 0 !important; min-height: 0 !important; outline: 0 !important; }
 
   /* the rail's selected item: circle */
   .lrail.lrail-look-circle .lrail-ic { border-radius: 50%; }
@@ -6551,3 +6551,16 @@ html[data-page-drag] .rail-slot:not(:empty)::before { content: "Drop here to add
 .rail-slot.sx-drop-over { outline-style: solid !important; background: #F3F7FE !important; }
 .pside-favs { padding-bottom: 6px; margin-bottom: 6px; border-bottom: 1px solid var(--line-2); }
 .pside-favs .pside-label svg { color: #D99A1C; vertical-align: -1px; }
+
+/* V37.1: Settings in the second menu. With "List down the left" beside the left rail, the settings groups are the second
+   menu (All settings at the top, then each group's screens) and the screen itself fills the page on the right. */
+.set-rail .set-rail-all { gap: 10px; justify-content: flex-start; }
+.set-rail .set-rail-all svg { flex: none; color: var(--muted); }
+.set-rail-group { display: flex; flex-direction: column; gap: 2px; }
+.set-rail-label { margin: 12px 0 2px; padding: 0 8px; font-size: 12px; font-weight: 700; color: var(--ink); }
+.set-rail .rail-link { justify-content: space-between; }
+.set-rail .rail-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.settings-page.set-in-side > .page-head:first-of-type { margin-top: 0; }
+/* a screen that is a page of its own (Checks, Dependencies, Client portal) sits flat inside the settings page */
+html body .settings-page.set-in-side > .page, html[data-rail] body:has(.rail-slot:not(:empty)) .settings-page.set-in-side > .page:not(.paper-page) {
+  max-width: none !important; margin: 0 !important; padding: 0 !important; background: transparent !important; box-shadow: none !important; border: 0 !important; border-radius: 0 !important; min-height: 0 !important; outline: 0 !important; }
