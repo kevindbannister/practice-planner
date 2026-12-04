@@ -44,6 +44,7 @@ class ReminderError extends Error {
 }
 
 function createReminders({ audit, mailer, now = () => Date.now(), practiceName = "Your accountant", portalUrl = "", signing, requests, identity, changes }) {
+  const link = () => { const u = String((typeof portalUrl === "function" ? portalUrl() : portalUrl) || ""); return u ? `: ${u}` : "."; };
   const ev = (store, e) => audit.record(store, e);
   const safeSend = async (m) => { try { await mailer.send(m); return true; } catch { return false; } };
 
@@ -126,7 +127,7 @@ function createReminders({ audit, mailer, now = () => Date.now(), practiceName =
       const marked = new Set();
       for (const [email, e] of due) {
         const lines = [...e.kinds].map((k) => `- ${KINDS[k].what}`).join("\n");
-        const ok = await safeSend({ to: email, subject: `${practiceName}: ${e.items.length === 1 ? "a reminder" : "reminders"}, something is waiting for you`, text: `Hello ${e.name || ""},\n\nThis is a friendly reminder. In your secure portal you have:\n\n${lines}\n\nSign in to deal with ${e.items.length === 1 ? "it" : "them"}${portalUrl ? `: ${portalUrl}` : "."}\n\n${practiceName}\n` });
+        const ok = await safeSend({ to: email, subject: `${practiceName}: ${e.items.length === 1 ? "a reminder" : "reminders"}, something is waiting for you`, text: `Hello ${e.name || ""},\n\nThis is a friendly reminder. In your secure portal you have:\n\n${lines}\n\nSign in to deal with ${e.items.length === 1 ? "it" : "them"}${link()}\n\n${practiceName}\n` });
         if (!ok) continue;
         result.people++;
         for (const x of e.items) marked.add(x.key + "|" + x.kind + "|" + x.item.itemId + "|" + x.item.clientKey);

@@ -40,6 +40,7 @@ function addMonths(date, n) {
 const addDays = (date, n) => iso(Date.parse(date + "T00:00:00Z") + n * DAY).slice(0, 10);
 
 function createIdentity({ audit, mailer, notices = null, files, scanner = null, secret, now = () => Date.now(), practiceId, practiceName = "Your accountant", notifyEmail = "", portalUrl = "", verifiers = [], reminderDays = [7, 14], beforeExpiryDays = 7, maxBytes }) {
+  const link = () => { const u = String((typeof portalUrl === "function" ? portalUrl() : portalUrl) || ""); return u ? `: ${u}` : "."; };
   if (!secret) throw new Error("A key is needed for identity files");
   const key = Buffer.from(crypto.hkdfSync("sha256", Buffer.from(secret), Buffer.alloc(0), "xproflow identity files v1", 32));
   const ev = (store, e) => audit.record(store, e);
@@ -168,7 +169,7 @@ function createIdentity({ audit, mailer, notices = null, files, scanner = null, 
     await ev(store, { type: reason === "renewal" ? "identity.renewal-requested" : "identity.requested", source: by === "auto" ? "system" : "staff", actor: staffName, userId: user.id, recordId: r.id, meta: { kind: r.kind, reason } });
     if (notices) await notices.create(store, { userId: user.id, clientKey: "", text: reason === "renewal" ? "A document of yours is due to expire. We need a new one" : "We need a document from you", link: "identity" });
     // The email asks them to sign in; it carries nothing about the document.
-    await safeSend({ to: user.email, subject: `${practiceName}: we need a document from you`, text: `Hello ${user.name || ""},\n\n${practiceName} has asked you for a document ${reason === "renewal" ? "to replace one that is due to expire" : ""}in your secure portal.\n\nSign in to see what is needed${portalUrl ? `: ${portalUrl}` : "."}\n` });
+    await safeSend({ to: user.email, subject: `${practiceName}: we need a document from you`, text: `Hello ${user.name || ""},\n\n${practiceName} has asked you for a document ${reason === "renewal" ? "to replace one that is due to expire" : ""}in your secure portal.\n\nSign in to see what is needed${link()}\n` });
     return u;
   }
 
@@ -240,7 +241,7 @@ function createIdentity({ audit, mailer, notices = null, files, scanner = null, 
     const u = await store.update("identity", r.id, { history: [...(r.history || []), rejected], request: { id: newId("idq-"), requestedAt: t, requestedBy: staff.name, reason: "rejected", rejectedReason: text(reason, 300), note: "", reminders: [] } }, r.rev);
     await ev(store, { type: "identity.rejected", source: "staff", actor: staff.name, userId: r.userId, recordId: r.id, meta: { kind: r.kind, reason: text(reason, 300) } });
     const user = await store.get("users", r.userId);
-    if (user) await safeSend({ to: user.email, subject: `${practiceName}: we need another document from you`, text: `Hello ${user.name || ""},\n\nWe couldn't accept the document you sent. Please sign in to see why and to send another${portalUrl ? `: ${portalUrl}` : "."}\n` });
+    if (user) await safeSend({ to: user.email, subject: `${practiceName}: we need another document from you`, text: `Hello ${user.name || ""},\n\nWe couldn't accept the document you sent. Please sign in to see why and to send another${link()}\n` });
     return staffView(u, await peopleMap(store), await clientsMap(reader));
   }
 
@@ -302,7 +303,7 @@ function createIdentity({ audit, mailer, notices = null, files, scanner = null, 
         if (dueKinds.length) {
           const t = iso(now());
           const u = await store.update("identity", r.id, { request: { ...r.request, reminders: [...sent, ...dueKinds.map((k) => ({ kind: k, at: t }))] } }, r.rev);
-          await safeSend({ to: user.email, subject: `${practiceName}: reminder, we still need a document from you`, text: `Hello ${user.name || ""},\n\nWe're still waiting for a document in your secure portal.\n\nSign in to send it${portalUrl ? `: ${portalUrl}` : "."}\n` });
+          await safeSend({ to: user.email, subject: `${practiceName}: reminder, we still need a document from you`, text: `Hello ${user.name || ""},\n\nWe're still waiting for a document in your secure portal.\n\nSign in to send it${link()}\n` });
           await ev(store, { type: "identity.reminded", source: "system", actor: practiceName, userId: r.userId, recordId: u.id, meta: { kinds: dueKinds } });
           done.reminded++;
         }

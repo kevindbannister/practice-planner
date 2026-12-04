@@ -28,6 +28,7 @@ const iso = (ms) => new Date(ms).toISOString();
 const text = (v, max = 1000) => String(v ?? "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").trim().slice(0, max);
 
 function createMessages({ audit, mailer, notices, now = () => Date.now(), practiceName = "Your accountant", notifyEmail = "", portalUrl = "" }) {
+  const link = () => { const u = String((typeof portalUrl === "function" ? portalUrl() : portalUrl) || ""); return u ? `: ${u}` : "."; };
   const ev = (store, e) => audit.record(store, e);
   const safeSend = async (m) => { try { await mailer.send(m); return true; } catch { return false; } };
 
@@ -132,7 +133,7 @@ function createMessages({ audit, mailer, notices, now = () => Date.now(), practi
     let told = 0;
     for (const u of await recipients(store, t)) {
       await notices.create(store, { userId: u.id, clientKey: t.clientKey, text: `New message from ${practiceName}`, link: "messages" });
-      if (await safeSend({ to: u.email, subject: `${practiceName}: you have a new message`, text: `Hello ${u.name || ""},\n\nYou have a new message in your secure portal${portalUrl ? `: ${portalUrl}` : "."}\n\nFor your security the message itself isn't included in this email.\n` })) told++;
+      if (await safeSend({ to: u.email, subject: `${practiceName}: you have a new message`, text: `Hello ${u.name || ""},\n\nYou have a new message in your secure portal${link()}\n\nFor your security the message itself isn't included in this email.\n` })) told++;
     }
     return told;
   }

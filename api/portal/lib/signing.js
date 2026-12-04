@@ -69,6 +69,7 @@ const LABEL = {
 };
 
 function createSigning({ audit, mailer, notices = null, files, docs, auditKey, now = () => Date.now(), practiceId, practiceName = "Your accountant", notifyEmail = "", portalUrl = "" }) {
+  const link = () => { const u = String((typeof portalUrl === "function" ? portalUrl() : portalUrl) || ""); return u ? `: ${u}` : "."; };
   const ev = (store, e) => audit.record(store, e);
   const safeSend = async (m) => { try { await mailer.send(m); return true; } catch { return false; } };
   const imgPath = (r, s) => `${practiceId}/${r.clientKey}/signing/${r.id}/${s.id}.png`;
@@ -139,7 +140,7 @@ function createSigning({ audit, mailer, notices = null, files, docs, auditKey, n
     for (const s of r.signatories) {
       if (turn(r, s) !== "pending") continue;
       if (notices) await notices.create(store, { userId: s.userId, clientKey: r.clientKey, text: "A document is waiting for your signature", link: "signing" });
-      if (await safeSend({ to: s.email, subject: `${practiceName}: ${reminder ? "reminder, " : ""}a document is waiting for your signature`, text: `Hello ${s.name},\n\n${practiceName} has asked you to sign a document in your secure portal.\n\nSign in to read and sign it${portalUrl ? `: ${portalUrl}` : "."}\n` })) n++;
+      if (await safeSend({ to: s.email, subject: `${practiceName}: ${reminder ? "reminder, " : ""}a document is waiting for your signature`, text: `Hello ${s.name},\n\n${practiceName} has asked you to sign a document in your secure portal.\n\nSign in to read and sign it${link()}\n` })) n++;
     }
     if (n) await ev(store, { type: reminder ? "signing.reminded" : "signing.sent", source: "system", actor: practiceName, clientKey: r.clientKey, recordId: r.id, meta: { count: n } });
     return n;
@@ -272,7 +273,7 @@ function createSigning({ audit, mailer, notices = null, files, docs, auditKey, n
     done.sealMac = sealMac(done);
     const u = await store.update("signing", r.id, { status: "completed", completedAt, sealedDocId: sealedDoc.id, certDocId: certDoc.id, sealedSha256, certSha256: done.certSha256, sealMac: done.sealMac }, r.rev);
     await ev(store, { type: "signing.sealed", source: "system", actor: practiceName, clientKey: r.clientKey, recordId: r.id, meta: { ref: r.ref, originalSha256: r.sha256, sealedSha256, certificateSha256: done.certSha256 } });
-    for (const s of r.signatories) await safeSend({ to: s.email, subject: `${practiceName}: your signed document is ready`, text: `Hello ${s.name},\n\nEveryone has signed. The signed copy and its certificate are in your secure portal${portalUrl ? `: ${portalUrl}` : "."}\n` });
+    for (const s of r.signatories) await safeSend({ to: s.email, subject: `${practiceName}: your signed document is ready`, text: `Hello ${s.name},\n\nEveryone has signed. The signed copy and its certificate are in your secure portal${link()}\n` });
     if (notifyEmail) await safeSend({ to: notifyEmail, subject: "Portal: a document was signed by everyone", text: `Reference ${r.ref} is complete. The signed copy and certificate are with the client's documents.` });
     return u;
   }

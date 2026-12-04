@@ -200,7 +200,9 @@ function createService({ audit, mailer, now = () => Date.now(), portalUrl = "", 
   }
 
   function inviteMail(to, name, kind) {
-    const url = portalUrl || "";
+    const url = String((typeof portalUrl === "function" ? portalUrl() : portalUrl) || "");
+    // An invitation without a link is no use to anyone: say so instead of sending it.
+    if (!url) return null;
     const hello = name ? `Hello ${name.split(" ")[0]},` : "Hello,";
     const body =
       kind === "email"
@@ -210,6 +212,7 @@ function createService({ audit, mailer, now = () => Date.now(), portalUrl = "", 
   }
 
   async function send(mail) {
+    if (!mail) return { emailed: false, emailError: "The portal's web address isn't known yet, so there's no link to send. Set PORTAL_URL in Azure, or open Portal > Set-up once so the address is picked up." };
     try {
       await mailer.send(mail);
       return { emailed: true };

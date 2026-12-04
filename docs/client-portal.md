@@ -15,39 +15,71 @@ The client portal lets clients register, sign in once, and see only the business
 
 ## One-off setup
 
-Do these in order. About an hour.
+Do these in order. About an hour. Portal › Set-up in the app shows which settings are still missing, and **Test the connections** there tries each part for real.
 
 ### 1. An external tenant for clients
-1. In the Microsoft Entra admin centre, create an **external tenant** (Entra External ID, customers). It is separate from your Microsoft 365 tenant, so clients never become users in it.
-2. In that tenant: **App registrations › New registration**, name "xproflow client portal". Platform **Single-page application**, redirect URI `https://<your app address>/portal` (add `http://localhost` ones only for testing). Copy the **Application (client) ID**.
-3. **User flows › New**: sign up and sign in, with email (one-time passcode, or email with password), collect Display name. Attach the app registration.
-4. From the app's **Endpoints** page, open the OpenID Connect metadata document and copy the `issuer` and `jwks_uri` values.
+1. In the Microsoft Entra admin centre (entra.microsoft.com), create an **external tenant** (Entra External ID, customers). It is separate from your Microsoft 365 tenant, so clients never become users in it. Switch into it for the rest of this step.
+2. **App registrations › New registration**, name "xproflow client portal", accounts in this organisational directory only. Platform **Single-page application**, redirect URI `https://<your app address>/portal` (for example `https://kind-smoke-0153bb410.5.azurestaticapps.net/portal`). Add `http://localhost:5174/portal` only if you want to test locally. Copy the **Application (client) ID**.
+3. In that app, **Authentication**: under *Front-channel logout URL* nothing is needed; make sure *Allow public client flows* is **No** (the portal uses the authorisation-code flow with PKCE, which a single-page application platform allows).
+4. **Put the email address in the sign-in token.** In the app, **Token configuration › Add optional claim › ID › email**, and tick the box to turn on the Microsoft Graph email permission if asked. The portal matches each invitation to the person by their email address; without this claim every client is refused with "Your sign-in didn't include an email address".
+5. **User flows › New user flow**: sign up and sign in, identity provider **Email one-time passcode** (or email with password), and under *User attributes* collect **Display Name**. Save it, open it, then **Applications › Add application** and pick "xproflow client portal".
+6. Back in the app, **Overview › Endpoints** and open the **OpenID Connect metadata document**. Copy the `issuer` and `jwks_uri` values exactly. The issuer looks like `https://<tenant id>.ciamlogin.com/<tenant id>/v2.0`.
 
 ### 2. A server identity for the portal (your Microsoft 365 tenant)
-1. **App registrations › New registration**, name "xproflow portal server", single tenant. Add a client secret.
-2. Give it access to the planner site only: grant **Sites.Selected** (application permission, admin consent), then give the app the **write** role on the Practice Planner site (Graph `POST /sites/{site-id}/permissions`).
-3. For email, add **Mail.Send** (application) and limit it to one mailbox with an Exchange application access policy, so the app can't send as anyone else. Use a mailbox such as `portal@yourpractice.co.uk`.
+1. Switch back to your own Microsoft 365 tenant. **App registrations › New registration**, name "xproflow portal server", single tenant. **Certificates & secrets › New client secret**; copy the secret's *value* (shown once) and note its expiry date: when it expires the portal stops until you add a new one.
+2. **API permissions › Add a permission › Microsoft Graph › Application permissions**: add **Sites.Selected** and **Mail.Send**, then **Grant admin consent**.
+3. **Give it write on the Practice Planner site only.** Sites.Selected grants nothing until a site is named. In Graph Explorer (developer.microsoft.com/graph/graph-explorer), signed in as a global or SharePoint administrator with the *Sites.FullControl.All* permission consented:
+   - `GET https://graph.microsoft.com/v1.0/sites/insightinformation.sharepoint.com:/sites/PracticePlanner?$select=id` and copy the `id`.
+   - `POST https://graph.microsoft.com/v1.0/sites/{that id}/permissions` with the body
+     ```json
+     { "roles": ["write"], "grantedToIdentities": [{ "application": { "id": "<portal server client ID>", "displayName": "xproflow portal server" } }] }
+     ```
+   **Test the connections** later shows "Reading your clients" and "Saving portal records" as working once this is right.
+4. **Limit email to one mailbox.** Create a shared mailbox such as `portal@yourpractice.co.uk`, and a mail-enabled security group containing only it. In Exchange Online PowerShell:
+   ```powershell
+   New-ApplicationAccessPolicy -AppId <portal server client ID> -PolicyScopeGroupId <group email> -AccessRight RestrictAccess -Description "Client portal sends only as the portal mailbox"
+   ```
+   Without this, Mail.Send lets the app send as anyone in your tenant.
 
-### 3. Azure application settings (Static Web App › Environment variables)
+### 3. Azure application settings (Static Web App › Settings › Environment variables)
 
-| Setting | Value |
-|---|---|
-| `PORTAL_IDP_ISSUER` | the `issuer` from step 1.4 |
-| `PORTAL_IDP_JWKS_URL` | the `jwks_uri` from step 1.4 |
-| `PORTAL_IDP_CLIENT_ID` | the client portal app's Application (client) ID |
-| `PORTAL_GRAPH_TENANT_ID` | your Microsoft 365 tenant ID |
-| `PORTAL_GRAPH_CLIENT_ID` | the portal server app's client ID |
-| `PORTAL_GRAPH_CLIENT_SECRET` | its secret |
-| `PORTAL_AUDIT_KEY` | a long random string (keep it: changing it makes older audit events show as Altered) |
-| `PORTAL_MAIL_FROM` | the mailbox from step 2.3 |
-| `PORTAL_URL` | `https://<your app address>/portal` |
-| `PORTAL_PRACTICE_NAME` | your practice name (until branding is set) |
-| `PORTAL_ADMINS_MANAGE_ACCESS` | optional: `true` lets a business's Administrators invite and remove people for that business |
+| Setting | Value | Needed? |
+|---|---|---|
+| `PORTAL_IDP_ISSUER` | the `issuer` from step 1.6 | required |
+| `PORTAL_IDP_JWKS_URL` | the `jwks_uri` from step 1.6 | required |
+| `PORTAL_IDP_CLIENT_ID` | the client portal app's Application (client) ID | required |
+| `PORTAL_GRAPH_TENANT_ID` | your Microsoft 365 tenant ID | required |
+| `PORTAL_GRAPH_CLIENT_ID` | the portal server app's client ID | required |
+| `PORTAL_GRAPH_CLIENT_SECRET` | its secret | required |
+| `PORTAL_AUDIT_KEY` | a long random string. Keep it: changing it makes older audit events show as Altered | required |
+| `PORTAL_MAIL_FROM` | the mailbox from step 2.4. Without it no invitation or reminder is emailed | before inviting |
+| `PORTAL_URL` | `https://<your app address>/portal`, the link in every email. If it isn't set, the address staff use to open Portal › Set-up is used instead; if neither is known, invitations are saved but not sent, and staff are told why | before inviting |
+| `PORTAL_ID_KEY` | a long random string that encrypts identity documents. Set it before anyone uploads one and never change it (without it the audit key is used) | before inviting |
+| `PORTAL_SWEEP_KEY` | a long random string for the hourly reminders (see *Scheduler* below) | before inviting |
+| `PORTAL_PRACTICE_NAME` | your practice name (until branding is set) | optional |
+| `PORTAL_NOTIFY_EMAIL` | where the practice is told about client activity (uploads, answers, signatures) | optional |
+| `VIRUSTOTAL_API_KEY` | checks uploaded files against VirusTotal's list of known bad files | optional |
+| `PORTAL_ADMINS_MANAGE_ACCESS` | `true` lets a business's Administrators invite and remove people for that business | optional |
 
-Portal › Set-up shows which of these are still missing.
+To make a long random string: `openssl rand -base64 48`, or any password manager's generator at 48+ characters. Keep a copy of `PORTAL_AUDIT_KEY` and `PORTAL_ID_KEY` somewhere safe.
 
-### 4. First run
-Open xproflow as staff once. It creates the `PP Portal …` lists automatically (like every other list). Then Portal › People › Invite someone.
+### 4. Reminders on a timer
+In GitHub › the repository › Settings › Secrets and variables › Actions, add `PORTAL_BASE_URL` (the site's address, without `/portal`) and `PORTAL_SWEEP_KEY` (the same value as in Azure). The *Portal reminders* workflow then runs every hour; you can start it by hand from the Actions tab to try it.
+
+### 5. First run and checks
+1. Open xproflow as staff once. It creates the `PP Portal …` lists automatically (like every other list).
+2. Portal › Set-up: everything should show **Set**. Press **Test the connections**: each line should say *Works*. A *Problem* line says what to fix.
+3. **Send a test email** to yourself and check it arrives (and isn't in junk).
+4. Portal › Branding: logo, colours, welcome message and contact details. Saving is refused if the colours aren't readable.
+5. Try it as a client: invite yourself on a personal email address (see below), register, and check you see the business, then share a document, send a test PDF for signing and send a message.
+
+## Inviting a client
+
+1. Portal › People › **Invite someone** (or a client's Portal tab, or Client portal access on an individual's page).
+2. Enter their email address and name, link them to their person record if they have one, and choose each business they should see with a level: **Administrator** (everything, and can manage the business's details), **Standard** (documents, requests, messages), **Restricted** (only what is assigned to them) or **Signatory** (only documents they are named on to sign).
+3. They get an email with the link. They choose **Create an account**, register with **that same email address** and confirm it with a one-time code. Their login becomes active and they see only the businesses you chose.
+4. If they register with a different address, they get a login with no access; it appears on Portal › Overview as waiting, and you can give it access there.
+5. Invitations last a limited time; **Resend invitation** sends a new one and renews it. Inviting the same email again adds businesses to the one login, never a second account.
 
 ## Two-step sign-in (MFA): what the provider offers
 
@@ -137,4 +169,4 @@ Suggested retention (the practice decides; nothing here deletes automatically): 
 
 ## Tests
 
-`cd api && node --test test/*.test.js` (177 tests, in-memory store with a fake identity provider using real signatures) and `cd app && node --import tsx --test tests/*.test.ts`. `api/test/portalAcceptance.test.js` holds the cross-cutting checks from the specification (internal-information sweep over every portal screen at every level, cross-business and cross-practice isolation across all modules, audit accuracy over a whole journey, GDPR). Browser walk-throughs run against `api/portal/dev.js` (a local server with a stand-in sign-in).
+`cd api && node --test test/*.test.js` (run `node app/tools/build-server-lib.mjs` and `npm install` in `api` first; in-memory store with a fake identity provider using real signatures) and `cd app && node --import tsx --test tests/*.test.ts`. `api/test/portalAcceptance.test.js` holds the cross-cutting checks from the specification (internal-information sweep over every portal screen at every level, cross-business and cross-practice isolation across all modules, audit accuracy over a whole journey, GDPR). Browser walk-throughs run against `api/portal/dev.js` (a local server with a stand-in sign-in).

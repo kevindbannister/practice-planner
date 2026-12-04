@@ -25,7 +25,8 @@ function modules(parts, ctx) {
   const companies = parts.companies || createCompanies({ key: String(ctx.env.CH_API_KEY || "").trim(), fetch: ctx.fetch, now: ctx.now });
 
   const docs = createDocuments({ ...common, files: parts.files, scanner: ctx.scanner || null, practiceId: parts.store.practiceId, notifyEmail: ctx.env.PORTAL_NOTIFY_EMAIL || "", maxBytes: Number(ctx.env.PORTAL_MAX_UPLOAD_MB) ? Number(ctx.env.PORTAL_MAX_UPLOAD_MB) * 1048576 : undefined });
-  const portalUrl = ctx.env.PORTAL_URL || "";
+  // The portal's address for email links: the PORTAL_URL setting, or the site's own address once it is known.
+  const portalUrl = ctx.portalUrl || (() => ctx.env.PORTAL_URL || "");
   const signing = createSigning({ ...common, files: parts.files, docs, auditKey: ctx.env.PORTAL_AUDIT_KEY || "test-key", practiceId: parts.store.practiceId, notifyEmail: ctx.env.PORTAL_NOTIFY_EMAIL || "", portalUrl });
   const list = (v, d) => String(v || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean).concat(d || []);
   const identity = createIdentity({ ...common, files: parts.files, scanner: ctx.scanner || null, secret: ctx.env.PORTAL_ID_KEY || ctx.env.PORTAL_AUDIT_KEY || "test-key", practiceId: parts.store.practiceId, notifyEmail: ctx.env.PORTAL_NOTIFY_EMAIL || "", portalUrl, verifiers: list(ctx.env.PORTAL_ID_VERIFIERS), maxBytes: Number(ctx.env.PORTAL_MAX_UPLOAD_MB) ? Number(ctx.env.PORTAL_MAX_UPLOAD_MB) * 1048576 : undefined });
@@ -160,8 +161,8 @@ function modules(parts, ctx) {
       "branding-save": wrap(async (store, reader, staff, b) => branding.save({ name: staff }, b.branding)),
       "branding-reset": wrap(async (store, reader, staff) => branding.reset({ name: staff })),
       "branding-email": wrap(async (store, reader, staff, b) => ({ html: branding.previewEmail(b.branding) })),
-      "messages-start": wrap(async (store, reader, staff, b) => messages.staffStart(store, { name: staff }, b, (f, t) => docs.staffAdd(store, { name: staff }, { clientKey: t.clientKey, title: `${t.subject}: ${f.fileName || "file"}`, category: "Other", fileName: f.fileName, content: f.content, publish: true, notify: false, assignedTo: t.assignedTo || [], message: "Attached to a message" }, portalUrl))),
-      "messages-reply": wrap(async (store, reader, staff, b) => messages.staffReply(store, { name: staff }, b.id, b, async (f, t) => (await docs.staffAdd(store, { name: staff }, { clientKey: t.clientKey, title: `${t.subject}: ${f.fileName || "file"}`, category: "Other", fileName: f.fileName, content: f.content, publish: true, notify: false, assignedTo: t.assignedTo || [], message: "Attached to a message" }, portalUrl)))),
+      "messages-start": wrap(async (store, reader, staff, b) => messages.staffStart(store, { name: staff }, b, (f, t) => docs.staffAdd(store, { name: staff }, { clientKey: t.clientKey, title: `${t.subject}: ${f.fileName || "file"}`, category: "Other", fileName: f.fileName, content: f.content, publish: true, notify: false, assignedTo: t.assignedTo || [], message: "Attached to a message" }, portalUrl()))),
+      "messages-reply": wrap(async (store, reader, staff, b) => messages.staffReply(store, { name: staff }, b.id, b, async (f, t) => (await docs.staffAdd(store, { name: staff }, { clientKey: t.clientKey, title: `${t.subject}: ${f.fileName || "file"}`, category: "Other", fileName: f.fileName, content: f.content, publish: true, notify: false, assignedTo: t.assignedTo || [], message: "Attached to a message" }, portalUrl())))),
       "requests-create": wrap(async (store, reader, staff, b) => ({ request: await requests.create(store, { name: staff }, b) })),
       "requests-reply": wrap(async (store, reader, staff, b) => ({ request: await requests.reply(store, { name: staff }, b.id, b) })),
       "requests-complete": wrap(async (store, reader, staff, b) => ({ request: await requests.setStatus(store, { name: staff }, b.id, "complete") })),
@@ -177,11 +178,11 @@ function modules(parts, ctx) {
       "signing-cancel": wrap(async (store, reader, staff, b) => ({ request: await signing.cancel(store, { name: staff }, b.id) })),
       "signing-remind": wrap(async (store, reader, staff, b) => ({ request: await signing.remind(store, { name: staff }, b.id) })),
       "signing-verify": wrap(async (store, reader, staff, b) => signing.verify(store, b.id)),
-      "documents-add": wrap(async (store, reader, staff, b) => ({ document: await docs.staffAdd(store, { name: staff }, b, portalUrl) })),
-      "documents-publish": wrap(async (store, reader, staff, b) => ({ document: await docs.staffPublish(store, { name: staff }, b.id, b, portalUrl) })),
+      "documents-add": wrap(async (store, reader, staff, b) => ({ document: await docs.staffAdd(store, { name: staff }, b, portalUrl()) })),
+      "documents-publish": wrap(async (store, reader, staff, b) => ({ document: await docs.staffPublish(store, { name: staff }, b.id, b, portalUrl()) })),
       "documents-unpublish": wrap(async (store, reader, staff, b) => ({ document: await docs.staffUnpublish(store, { name: staff }, b.id) })),
       "documents-archive": wrap(async (store, reader, staff, b) => ({ document: await docs.staffArchive(store, { name: staff }, b.id) })),
-      "documents-version": wrap(async (store, reader, staff, b) => ({ document: await docs.staffNewVersion(store, { name: staff }, b.id, b, portalUrl) })),
+      "documents-version": wrap(async (store, reader, staff, b) => ({ document: await docs.staffNewVersion(store, { name: staff }, b.id, b, portalUrl()) })),
       "documents-edit": wrap(async (store, reader, staff, b) => ({ document: await docs.staffEdit(store, { name: staff }, b.id, b) })),
       "documents-seen": wrap(async (store, reader, staff, b) => ({ document: await docs.markSeen(store, { name: staff }, b.id) })),
       "documents-download": wrap(async (store, reader, staff, b) => docs.staffDownload(store, { name: staff }, b.id, b.version)),

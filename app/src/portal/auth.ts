@@ -92,6 +92,8 @@ export async function signIn(cfg: Config, opts: { register?: boolean; hint?: str
     client_id: cfg.clientId, response_type: "code", redirect_uri: redirectUri(), scope: SCOPE, state, code_challenge: await challenge(verifier), code_challenge_method: "S256", response_mode: "query",
   });
   if (opts.hint) q.set("login_hint", opts.hint);
+  // Opens the provider's page on its "create an account" side (Entra External ID supports prompt=create).
+  if (opts.register) q.set("prompt", "create");
   location.assign(`${cfg.authority}/authorize?${q}`);
 }
 

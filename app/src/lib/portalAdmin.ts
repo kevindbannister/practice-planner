@@ -27,7 +27,8 @@ export type ChangeRequestStaff = {
 };
 export type DecideResult = { ok: boolean; outcome: string; applied: string[]; statutory: { field: string; body: string }[] };
 export type PortalEvent = { id: string; at: string; type: string; source: string; userId: string; actor: string; clientKey: string; recordId: string; meta: Record<string, unknown>; verified: boolean };
-export type PortalStatus = { configured: boolean; missing: string[]; optional: string[]; practiceId: string; policy: { adminsManageAccess: boolean } };
+export type PortalStatus = { configured: boolean; missing: string[]; optional: string[]; practiceId: string; policy: { adminsManageAccess: boolean }; portalUrl?: string; portalUrlFrom?: "setting" | "site" | "" };
+export type PortalCheck = { key: string; label: string; ok: boolean; detail: string; warn?: boolean };
 export type InviteResult = { user: PortalPerson; created: boolean; emailed: boolean; emailError?: string };
 
 export type ProposalLinkInput = { proposalKey: string; ref: string; version: number; title: string; recipientName: string; recipientEmail: string; validUntil: string; bodyHash: string; practiceName?: string; content: { blocks: unknown[] }; optional: { id: string; label: string; price: string }[] };
@@ -117,6 +118,10 @@ export class PortalAdminApi {
   status(): Promise<PortalStatus> {
     return this.call("GET", "status");
   }
+  /** Tries each connection the portal needs (sign-in provider, SharePoint, email settings) and reports. */
+  async check(): Promise<PortalCheck[]> { return (await this.call("POST", "check")).checks; }
+  /** Sends a test email, to you unless another address is given. */
+  testEmail(to = ""): Promise<{ ok: boolean; to: string; error?: string }> { return this.call("POST", "test-email", to ? { to } : {}); }
   overview(): Promise<PortalOverview> {
     return this.call("GET", "overview");
   }

@@ -19,6 +19,7 @@ const text = (v, max = 1000) => String(v ?? "").replace(/[\u0000-\u0008\u000b\u0
 const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || "")) && new Date(s + "T00:00:00Z").toISOString().slice(0, 10) === s;
 
 function createRequests({ audit, mailer, docs, notices, now = () => Date.now(), practiceName = "Your accountant", notifyEmail = "", portalUrl = "" }) {
+  const link = () => { const u = String((typeof portalUrl === "function" ? portalUrl() : portalUrl) || ""); return u ? `: ${u}` : "."; };
   const ev = (store, e) => audit.record(store, e);
   const safeSend = async (m) => { try { await mailer.send(m); return true; } catch { return false; } };
 
@@ -80,7 +81,7 @@ function createRequests({ audit, mailer, docs, notices, now = () => Date.now(), 
     if (notify !== false) {
       for (const u of await recipients(store, r)) {
         await notices.create(store, { userId: u.id, clientKey: key, text: "We need some information from you", link: "requests" });
-        if (await safeSend({ to: u.email, subject: `${practiceName}: we need some information from you`, text: `Hello ${u.name || ""},\n\n${practiceName} has asked for some information in your secure portal.\n\nSign in to see what is needed${portalUrl ? `: ${portalUrl}` : "."}\n` })) told++;
+        if (await safeSend({ to: u.email, subject: `${practiceName}: we need some information from you`, text: `Hello ${u.name || ""},\n\n${practiceName} has asked for some information in your secure portal.\n\nSign in to see what is needed${link()}\n` })) told++;
       }
     }
     return { ...staffView(r), told };
@@ -106,7 +107,7 @@ function createRequests({ audit, mailer, docs, notices, now = () => Date.now(), 
     await ev(store, { type: "request.staff-reply", source: "staff", actor: staff.name, clientKey: r.clientKey, recordId: r.id });
     for (const x of await recipients(store, u)) {
       await notices.create(store, { userId: x.id, clientKey: r.clientKey, text: "We've replied to a request", link: "requests" });
-      await safeSend({ to: x.email, subject: `${practiceName}: an update on a request`, text: `Hello ${x.name || ""},\n\nThere's an update on one of your requests in your secure portal${portalUrl ? `: ${portalUrl}` : "."}\n` });
+      await safeSend({ to: x.email, subject: `${practiceName}: an update on a request`, text: `Hello ${x.name || ""},\n\nThere's an update on one of your requests in your secure portal${link()}\n` });
     }
     return staffView(u);
   }

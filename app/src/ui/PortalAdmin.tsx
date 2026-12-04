@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Client, fmtDate } from "../lib/domain";
 import { Row } from "../lib/schema";
-import { ChangeRequestStaff, DecideResult, LEVELS, PortalBusiness, PortalEvent, PortalLevel, PortalPerson, STATUS_LABEL, eventLabel, levelLabel } from "../lib/portalAdmin";
+import { ChangeRequestStaff, DecideResult, LEVELS, PortalBusiness, PortalCheck, PortalEvent, PortalLevel, PortalPerson, STATUS_LABEL, eventLabel, levelLabel } from "../lib/portalAdmin";
 import { GroupedTabs, PlanSection, TabGroup, TabItem, href, useRoute } from "./bits";
 import { useData } from "./data";
 import { say, useFresh, usePortal } from "./portalKit";
@@ -530,33 +530,82 @@ function ActivityLog() {
   );
 }
 
-const SETTINGS: [string, string, boolean][] = [
-  ["PORTAL_IDP_ISSUER", "The identity provider's issuer address (from the Entra External ID app's OpenID configuration).", true],
-  ["PORTAL_IDP_JWKS_URL", "Where the provider publishes its signing keys.", true],
-  ["PORTAL_IDP_CLIENT_ID", "The client portal app's Application (client) ID in the external tenant.", true],
-  ["PORTAL_GRAPH_TENANT_ID", "Your Microsoft 365 tenant ID (for the portal server's own access).", true],
-  ["PORTAL_GRAPH_CLIENT_ID", "The portal server app registration's client ID (access to the planner site only).", true],
-  ["PORTAL_GRAPH_CLIENT_SECRET", "That app registration's secret.", true],
-  ["PORTAL_AUDIT_KEY", "A long random string that signs audit events, so edits are detectable.", true],
-  ["PORTAL_MAIL_FROM", "The mailbox invitations and reminders are sent from.", false],
-  ["PORTAL_URL", "The portal's web address, put in invitation emails.", false],
-  ["PORTAL_PRACTICE_NAME", "Your practice name, used in emails until branding is set.", false],
-  ["PORTAL_ADMINS_MANAGE_ACCESS", "Set to true to let a business's administrators invite and remove people for that business.", false],
+// Each setting: name, what it is, and how much it matters ("required" stops the portal, "recommended" breaks something specific).
+const SETTINGS: [string, string, "required" | "recommended" | "optional"][] = [
+  ["PORTAL_IDP_ISSUER", "The identity provider's issuer address (from the Entra External ID app's OpenID configuration).", "required"],
+  ["PORTAL_IDP_JWKS_URL", "Where the provider publishes its signing keys.", "required"],
+  ["PORTAL_IDP_CLIENT_ID", "The client portal app's Application (client) ID in the external tenant.", "required"],
+  ["PORTAL_GRAPH_TENANT_ID", "Your Microsoft 365 tenant ID (for the portal server's own access).", "required"],
+  ["PORTAL_GRAPH_CLIENT_ID", "The portal server app registration's client ID (access to the planner site only).", "required"],
+  ["PORTAL_GRAPH_CLIENT_SECRET", "That app registration's secret.", "required"],
+  ["PORTAL_AUDIT_KEY", "A long random string that signs audit events, so edits are detectable. Never change it.", "required"],
+  ["PORTAL_MAIL_FROM", "The mailbox invitations and reminders are sent from. Without it no email goes out.", "recommended"],
+  ["PORTAL_URL", "The portal's web address, put in every email. Without it, this site's own address is used once staff have opened this screen.", "recommended"],
+  ["PORTAL_ID_KEY", "A long random string that encrypts identity documents. Set it before the first upload and never change it.", "recommended"],
+  ["PORTAL_SWEEP_KEY", "Lets the hourly GitHub workflow run reminders and renewals. Also add it, with PORTAL_BASE_URL, as GitHub secrets.", "recommended"],
+  ["PORTAL_PRACTICE_NAME", "Your practice name, used in emails until branding is set.", "optional"],
+  ["PORTAL_NOTIFY_EMAIL", "Where the practice is told about client activity (uploads, answers, signatures).", "optional"],
+  ["VIRUSTOTAL_API_KEY", "Checks uploaded files against VirusTotal's list of known bad files.", "optional"],
+  ["PORTAL_ADMINS_MANAGE_ACCESS", "Set to true to let a business's administrators invite and remove people for that business.", "optional"],
 ];
+const LEVEL_CHIP = { required: ["red", "Missing"], recommended: ["amber", "Not set"], optional: ["dashed", "Not set"] } as const;
 
 function SetupInfo() {
-  const { status, reload } = usePortal();
-  const missing = new Set([...(status?.missing || []), ...(status?.optional || [])]);
+  const { status, reload, api } = usePortal();
+  const [checks, setChecks] = useState<PortalCheck[] | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [mailTo, setMailTo] = useState("");
+  const [mail, setMail] = useState<{ busy: boolean; text: string; ok: boolean } | null>(null);
+  const [err, setErr] = useState("");
+  const unset = new Set([...(status?.missing || []), ...(status?.optional || [])]);
+  const needed = SETTINGS.filter(([k, , lvl]) => lvl === "recommended" && unset.has(k) && !(k === "PORTAL_URL" && status?.portalUrl));
+  const runChecks = async () => {
+    setChecking(true); setErr("");
+    try { setChecks(await api.check()); } catch (e) { setErr(say(e)); } finally { setChecking(false); }
+  };
+  const sendTest = async () => {
+    setMail({ busy: true, text: "", ok: false });
+    try {
+      const r = await api.testEmail(mailTo.trim());
+      setMail({ busy: false, ok: r.ok, text: r.ok ? `Sent to ${r.to}. Check it arrived (and isn't in junk).` : `Couldn't send to ${r.to}: ${r.error || "the mailbox refused it"}. Check PORTAL_MAIL_FROM, the Mail.Send permission and the Exchange access policy.` });
+    } catch (e) { setMail({ busy: false, ok: false, text: say(e) }); }
+  };
   return (
     <div className="stack">
       <section className="card pad stack">
-        <h2 className="sec-h">{status?.configured ? "The client portal is switched on" : "The client portal needs setting up"}</h2>
-        <p className="muted" style={{ margin: 0 }}>Clients register and sign in through Microsoft Entra External ID, a separate sign-in service for customers, so no passwords are kept here and two-step sign-in comes with it. Their browser only talks to the portal server, never to SharePoint. The server needs these Azure application settings; the full steps are in <code>docs/client-portal.md</code>.</p>
+        <h2 className="sec-h">{!status ? "Can't reach the portal server" : !status.configured ? "The client portal needs setting up" : needed.length ? "The client portal is switched on, with things still to finish" : "The client portal is switched on"}</h2>
+        <p className="muted" style={{ margin: 0 }}>Clients register and sign in through Microsoft Entra External ID, a separate sign-in service for customers, so no passwords are kept here. Their browser only talks to the portal server, never to SharePoint. The step-by-step guide is in <code>docs/client-portal.md</code>.</p>
+        {status?.configured && needed.length > 0 && <p className="import-list warn" role="status" style={{ margin: 0 }}>Before inviting clients, set {needed.map(([k]) => k).join(", ")}. {needed.map(([k]) => k === "PORTAL_MAIL_FROM" ? "Without a mailbox no invitations are emailed." : k === "PORTAL_ID_KEY" ? "Without the identity key, ID documents are encrypted with the audit key." : k === "PORTAL_SWEEP_KEY" ? "Without the sweep key, reminders only go when someone presses Run now." : "Without an address, emails have no link.").join(" ")}</p>}
+        {status && <p style={{ margin: 0 }}><b>Link in emails:</b> {status?.portalUrl ? <><span className="mono">{status.portalUrl}</span>{status.portalUrlFrom === "site" && <span className="muted"> (this site's own address; set PORTAL_URL to fix it)</span>}</> : <span className="error-text">not known yet. Set PORTAL_URL.</span>}</p>}
         <div className="table-wrap"><table className="bank-table">
           <thead><tr><th>Setting</th><th>What it is</th><th>Status</th></tr></thead>
-          <tbody>{SETTINGS.map(([k, what, required]) => <tr key={k}><td className="mono">{k}</td><td>{what}</td><td>{missing.has(k) ? <span className={`chip ${required ? "red" : "amber"}`}>{required ? "Missing" : "Not set"}</span> : <span className="chip green">Set</span>}</td></tr>)}</tbody>
+          <tbody>{SETTINGS.map(([k, what, lvl]) => <tr key={k}><td className="mono">{k}</td><td>{what}</td><td>{!status ? <span className="chip dashed">Unknown</span> : unset.has(k) ? <span className={`chip ${LEVEL_CHIP[lvl][0]}`}>{LEVEL_CHIP[lvl][1]}</span> : <span className="chip green">Set</span>}</td></tr>)}</tbody>
         </table></div>
         <div><button type="button" className="btn small" onClick={() => void reload()}>Check again</button></div>
+      </section>
+
+      <section className="card pad stack" aria-labelledby="pchk-h">
+        <h2 id="pchk-h" className="sec-h">Test the connections</h2>
+        <p className="muted" style={{ margin: 0 }}>Settings can be present but wrong. This tries each part for real: the client sign-in provider, reading your clients and saving a record in SharePoint, and the email settings. It sends nothing to clients.</p>
+        <div><button type="button" className="btn primary small" disabled={checking} onClick={() => void runChecks()}>{checking ? "Testing…" : checks ? "Test again" : "Test the connections"}</button></div>
+        {err && <p className="error-text" role="alert">{err}</p>}
+        {checks && (
+          <ul className="stack" style={{ listStyle: "none", padding: 0, margin: 0, gap: 8 }} aria-live="polite">
+            {checks.map((c) => (
+              <li key={c.key} style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: "2px 10px", alignItems: "baseline" }}>
+                <span className={`chip ${c.ok ? "green" : c.warn ? "amber" : "red"}`}>{c.ok ? "Works" : c.warn ? "To do" : "Problem"}</span>
+                <b>{c.label}</b>
+                <span />
+                <span className="muted" style={{ fontSize: 13 }}>{c.detail}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="row-wrap" style={{ gap: 8, alignItems: "end", borderTop: "1px solid var(--line)", paddingTop: 12 }}>
+          <label style={{ display: "grid", gap: 4, flex: "1 1 240px" }}><span style={{ fontSize: 13, fontWeight: 600 }}>Send a test email to</span><input className="input" type="email" placeholder="You (leave blank)" value={mailTo} onChange={(e) => setMailTo(e.target.value)} /></label>
+          <button type="button" className="btn small" disabled={mail?.busy} onClick={() => void sendTest()}>{mail?.busy ? "Sending…" : "Send a test email"}</button>
+        </div>
+        {mail && !mail.busy && <p className={mail.ok ? "muted" : "error-text"} role="status" style={{ margin: 0 }}>{mail.text}</p>}
       </section>
     </div>
   );
