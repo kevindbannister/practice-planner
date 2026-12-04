@@ -11,7 +11,7 @@ An internal practice manager for a single accounting and advisory practice, buil
 - **Chasing records:** clients whose records are due or late, with an email from a template and a log of each chase
 - **Companies House:** each company checked daily through a server-side function (`api/`) that holds the API key; changes are reviewed in Settings before anything is updated
 
-See [docs/spec.md](docs/spec.md) for the full spec and [docs/setup-microsoft.md](docs/setup-microsoft.md) for the one-off Microsoft 365 setup.
+See [docs/spec.md](docs/spec.md) for the full spec and [docs/setup-microsoft.md](docs/setup-microsoft.md) for the one-off Microsoft 365 setup. To connect HMRC, Companies House, Xero, the client portal and the rest, follow [docs/connections-setup.md](docs/connections-setup.md).
 
 ## Repository layout
 
