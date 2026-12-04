@@ -153,7 +153,7 @@ export function reminderGroups(payments: TaxPayment[], today: string, days = 30)
     if (p.RemindedOn && (!g.reminded || p.RemindedOn > g.reminded)) g.reminded = String(p.RemindedOn);
     map.set(k, g);
   }
-  const order: Record<string, number> = { balancing: 1, poa1: 2, poa2: 3, ct: 4, other: 5 };
+  const order: Record<string, number> = { balancing: 1, poa1: 2, poa2: 3, ct: 4, vat: 5, paye: 6, other: 7 };
   for (const g of map.values()) g.payments.sort((a, b) => order[a.Kind] - order[b.Kind]);
   return [...map.values()].sort((a, b) => a.due.localeCompare(b.due));
 }

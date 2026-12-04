@@ -272,6 +272,30 @@
     {
      "name": "PracticeId",
      "type": "text"
+    },
+    {
+     "name": "MaritalStatus",
+     "type": "text"
+    },
+    {
+     "name": "SpouseClientKey",
+     "type": "text"
+    },
+    {
+     "name": "SpouseName",
+     "type": "text"
+    },
+    {
+     "name": "StudentLoan",
+     "type": "text"
+    },
+    {
+     "name": "ChildBenefit",
+     "type": "text"
+    },
+    {
+     "name": "IncomeSources",
+     "type": "note"
     }
    ]
   },

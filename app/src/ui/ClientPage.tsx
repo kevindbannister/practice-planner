@@ -53,6 +53,11 @@ import { AmlCard, AmlTab } from "./AmlTab";
 import { HmrcAuthCard, RefRow, TaxRefsCard } from "./TaxRefs";
 import { ClientForms } from "./Forms";
 import { MemosCard } from "./ClientExtras";
+import { ConnectedClientsCard, PersonalTaxCard } from "./ClientPersonal";
+import { useTimeFinance } from "./useTimeFinance";
+import { clientTime, recovery } from "../lib/timeReports";
+import { penceToPounds } from "../lib/rates";
+import { revenue } from "../lib/fees";
 import { addDays as addDaysIso } from "../lib/planning";
 import { ServicesEditor } from "./ServicesEditor";
 import { officerName, pscName } from "../lib/cosecForms";
@@ -178,7 +183,7 @@ export function ClientPage({ clientKey, tab }: { clientKey: string; tab: ClientT
       })()}
       {settingsOpen && <ClientSettings client={c} onClose={() => setSettingsOpen(false)} />}
       {tab === "overview" && <ClientOverview client={c} jobs={jobs} stage={stage} />}
-      {tab === "details" && <ClientCards client={c} jobs={jobs} ids={["profile", "contact", "people", "refs", "addresses", "custom", "team"]} />}
+      {tab === "details" && <ClientCards client={c} jobs={jobs} ids={["profile", "contact", "personal", "people", "refs", "addresses", "connected", "custom", "team"]} />}
       {tab === "work" && <WorkAndTasks client={c} jobs={jobs} />}
       {tab === "papers" && <ClientPapers client={c} jobs={jobs} />}
       {tab === "activity" && (
@@ -205,6 +210,7 @@ export function ClientPage({ clientKey, tab }: { clientKey: string; tab: ClientT
       {tab === "portal" && <PortalTab client={c} />}
       {tab === "fees" && (
         <div className="stack">
+          <FeeTimeCard client={c} />
           <ClientCards client={c} jobs={jobs} ids={["services", "fees"]} />
           <XeroInvoices client={c} />
         </div>
@@ -269,6 +275,8 @@ function ClientCards({ client: c, jobs, ids }: { client: Client; jobs: Job[]; id
     { id: "fees", label: "Fee schedule", node: <ClientFees client={c} /> },
     { id: "profile", label: "Profile", node: <ProfileCard client={c} /> },
     { id: "custom", label: "Your own details", node: <CustomDetailsCard clientKey={c.Key} /> },
+    ...(c.Kind === "Individual" ? [{ id: "personal", label: "Personal tax details", node: <PersonalTaxCard client={c} /> }] : []),
+    { id: "connected", label: "Connected clients", node: <ConnectedClientsCard client={c} /> },
     ...(company ? [{ id: "people", label: "Directors and people", node: <PeopleCard client={c} /> }] : []),
     { id: "contact", label: "Contact", node: (
     <EditableCard
@@ -548,6 +556,36 @@ function PortalTab({ client: c }: { client: Client }) {
       <section className="stack" aria-labelledby="forms-h"><h2 id="forms-h" className="sec-h" style={{ margin: 0 }}>Forms and questionnaires</h2><ClientForms client={c} /></section>
       {!down && <ClientPortalUsers client={c} />}
     </div>
+  );
+}
+
+/** The year's agreed fees against the time spent on the client in the last 12 months: hours, their value at charge rates and their cost,
+ *  how much of that value the fees recover, and what an hour earned. Only time the signed-in person may see is counted. */
+function FeeTimeCard({ client: c }: { client: Client }) {
+  const tf = useTimeFinance();
+  const today = todayIso();
+  const from = addDaysIso(today, -364);
+  const schedule = tf.data.clientServices.filter((r) => r.ClientKey === c.Key);
+  const charges = tf.data.feeCharges.filter((r) => r.ClientKey === c.Key);
+  const rev = revenue(schedule, charges);
+  const agreedPence = Math.round((rev.arr || Number(c.AnnualFees) || 0) * 100);
+  const t = clientTime(tf.recs, String(c.Key), from, today, tf.ctx);
+  const r = recovery(agreedPence, t);
+  const tile = (label: string, value: string, sub?: string, tone?: string) => (
+    <div className={`tile${tone ? ` ${tone}` : ""}`}><div className="label">{label}</div><div className="value" style={{ fontSize: 20 }}>{value}</div>{sub && <div className="muted" style={{ fontSize: 13 }}>{sub}</div>}</div>
+  );
+  return (
+    <section className="card pad stack" aria-labelledby="feetime-h" style={{ gap: 10 }}>
+      <div className="card-title-row"><h2 id="feetime-h" className="sec-h">Fees and time</h2><span className="muted" style={{ fontSize: 13 }}>Time in the last 12 months</span></div>
+      <div className="tiles">
+        {tile("Agreed fees a year", agreedPence ? penceToPounds(agreedPence) : "None agreed", rev.oneOff ? `plus ${penceToPounds(Math.round(rev.oneOff * 100))} one-off` : undefined)}
+        {tile("Time recorded", t.minutes ? `${(t.minutes / 60).toFixed(1)} hours` : "None", t.entries ? `${t.entries} ${t.entries === 1 ? "entry" : "entries"}` : undefined)}
+        {tile("Value at charge rates", t.minutes ? penceToPounds(t.valuePence) : "—", t.missingRate ? `${t.missingRate} without a charge rate` : t.costPence ? `cost ${penceToPounds(t.costPence)}` : undefined)}
+        {tile("Recovery", r.pct === null ? "—" : `${r.pct}%`, r.perHourPence ? `${penceToPounds(r.perHourPence)} an hour earned` : undefined, r.pct === null ? undefined : r.pct < 80 ? "red" : r.pct < 100 ? "amber" : undefined)}
+      </div>
+      {!t.minutes && <p className="muted" style={{ margin: 0, fontSize: 13 }}>No time has been recorded for {c.Title} in the last 12 months, so recovery can't be worked out yet.</p>}
+      {t.billedPence > 0 && <p className="muted" style={{ margin: 0, fontSize: 13 }}>{penceToPounds(t.billedPence)} of time charged by the hour has been billed.</p>}
+    </section>
   );
 }
 

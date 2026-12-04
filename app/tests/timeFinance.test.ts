@@ -4,7 +4,7 @@ import { Rate, addRate, fixedFeeResult, rateProblems, readRates, resolveRate, va
 import { Ctx, Rec, billingReview, billingTotals, chargeValue, markBilled, markPending, readRec, release, writeDown, writeOff, JobInfo } from "../src/lib/timeBilling";
 import { approve, correction, reopen, returnTime, submit } from "../src/lib/timeApproval";
 import { DEFAULT_ROLES, checkWrite, can, roleOf, teamFrom, visibleUsers } from "../src/lib/permissions";
-import { estimatingAccuracy, myTime, plannedVsActual, profitability, reschedulingReport, toCsv, utilisation } from "../src/lib/timeReports";
+import { clientTime, recovery, estimatingAccuracy, myTime, plannedVsActual, profitability, reschedulingReport, toCsv, utilisation } from "../src/lib/timeReports";
 import { checkTime } from "../src/lib/timeCheck";
 import { DEFAULT_ACTIVITIES, manualEntry, readEntry } from "../src/lib/timesheet";
 import { Session } from "../src/lib/planSessions";
@@ -229,4 +229,15 @@ test("performance: ten thousand entries are reported in well under a second", ()
   const t = Date.now();
   profitability(recs, [], "client", "2026-11-01", "2026-11-30", c); billingReview(recs, c); utilisation(recs, ["kevin"], "2026-11-01", "2026-11-30", () => 450, c); checkTime(recs, [], { jobs: new Set(["J1"]), tasks: new Set(), clients: new Set(["C1"]) }, [], now, false);
   assert.ok(Date.now() - t < 1500, `took ${Date.now() - t}ms`);
+});
+
+test("a client's time valued at charge rates against their fees, fixed fee or not", () => {
+  const jobs = [job({ fixedFeePence: 60000 }), job({ key: "J2", clientKey: "C2" })];
+  const c = ctx([rate({}), rate({ kind: "cost", pence: 2500 })], jobs);
+  const recs = [rec({ minutes: 480 }), rec({ minutes: 60, date: "2026-11-10" }), rec({ jobKey: "J2", clientKey: "C2", minutes: 90 })];
+  const t = clientTime(recs, "C1", "2026-11-01", "2026-11-30", c);
+  assert.equal(t.minutes, 540); assert.equal(t.valuePence, 90000); assert.equal(t.costPence, 22500); assert.equal(t.entries, 2);
+  assert.deepEqual(recovery(60000, t), { pct: 67, perHourPence: 6667 });
+  assert.deepEqual(recovery(0, t), { pct: null, perHourPence: null });
+  assert.equal(clientTime(recs, "C1", "2026-11-01", "2026-11-30", ctx([], jobs)).missingRate, 2);
 });

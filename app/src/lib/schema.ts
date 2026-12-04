@@ -39,6 +39,7 @@ export const LISTS: ListDef[] = [
       t("CISStatus"), t("CISRegistered"), t("CISFirstPayment"),
       note("CorrespondenceAddress"), note("CHVerified"),
       t("CeasedOn"), t("CeasedReason"), t("PracticeId", true),
+      t("MaritalStatus"), t("SpouseClientKey"), t("SpouseName"), t("StudentLoan"), t("ChildBenefit"), note("IncomeSources"),
     ],
   },
   {

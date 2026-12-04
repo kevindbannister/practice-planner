@@ -144,3 +144,28 @@ export function estimatingAccuracy(recs: Rec[], jobs: JobRef[], from: string, to
   const est = rows.reduce((t, r) => t + r.estimate, 0), act = rows.reduce((t, r) => t + r.actual, 0);
   return { rows: rows.sort((a, b) => b.varianceHours - a.varianceHours), overall: est > 0 ? Math.round((act / est) * 100) : null };
 }
+
+// ------------------------------------------------------------------ one client's time against their fees
+
+export type ClientTime = { minutes: number; valuePence: number; costPence: number; billedPence: number; missingRate: number; missingCost: number; entries: number };
+/** All of a client's finished time in the dates, valued at the charge rate that applies to each entry (whatever the billing basis, so it can be
+ *  compared with the fees agreed), with its cost and what has been billed by time. Entries with no charge or cost rate are counted, not guessed. */
+export function clientTime(recs: Rec[], clientKey: string, from: string, to: string, c: Ctx): ClientTime {
+  const out: ClientTime = { minutes: 0, valuePence: 0, costPence: 0, billedPence: 0, missingRate: 0, missingCost: 0, entries: 0 };
+  for (const e of recs) {
+    const ck = e.clientKey || c.jobs.get(e.jobKey)?.clientKey || "";
+    if (ck !== clientKey || !within(e, from, to)) continue;
+    const m = entryMinutes(e, c.now), ctx = rateContext(e, c);
+    out.minutes += m; out.entries++;
+    const charge = resolveRate(c.rates, "charge", ctx), cost = resolveRate(c.rates, "cost", ctx);
+    if (charge) out.valuePence += valueOf(m, charge.pence); else out.missingRate++;
+    if (cost) out.costPence += valueOf(m, cost.pence); else out.missingCost++;
+    if (billableByTime(e, c) && e.bill === "billed") out.billedPence += chargeValue(e, c).pence;
+  }
+  return out;
+}
+
+/** Fees against time: the share of the time's value the fees recover, and what an hour worked earned. Null where it can't be worked out. */
+export function recovery(feePence: number, t: ClientTime): { pct: number | null; perHourPence: number | null } {
+  return { pct: t.valuePence > 0 && feePence > 0 ? Math.round((feePence / t.valuePence) * 100) : null, perHourPence: t.minutes > 0 && feePence > 0 ? Math.round((feePence * 60) / t.minutes) : null };
+}
