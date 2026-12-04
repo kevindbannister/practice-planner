@@ -8,7 +8,7 @@ import { readSetting, useData } from "./data";
 import { VIEWS_KEY, readViews } from "../lib/clientFilter";
 import { navItem } from "../lib/navItems";
 import { recentLabel } from "../lib/recentTabs";
-import { addFavourite, moveFavourite, removeFavourite, updateMenuPrefs, useMenuPrefs, withDefault, type Favourite } from "../lib/menuPrefs";
+import { addFavourite, favouritesIn, moveFavourite, removeFavourite, sectionOf, updateMenuPrefs, useMenuPrefs, withDefault, type Favourite } from "../lib/menuPrefs";
 import { useStripSlot } from "./StripSlot";
 
 /** The sections whose heading has the button. */
@@ -21,15 +21,20 @@ function useHere(): string {
   return typeof window === "undefined" ? "" : window.location.hash || "#/";
 }
 
+/** The favourites for the section you're in: a client's page shows under Clients, a sales view under Sales, and so on. */
 export function SideFavourites() {
   const { favourites } = useMenuPrefs();
   const here = useHere();
-  if (!favourites.length) return null;
+  const mine = favouritesIn(favourites, sectionOf(here));
+  if (!mine.length) return null;
   return (
     <div className="sx-section sx-favs">
       <div className="sx-label"><Icon name="star" size={12} />Favourites</div>
-      {favourites.map((f) => (
-        <a key={f.to} className="rail-link sx-link" href={f.to} aria-current={f.to === here ? "page" : undefined} title={f.label}><span className="rail-name">{f.label}</span></a>
+      {mine.map((f) => (
+        <div key={f.to} className="sx-fav">
+          <a className="rail-link sx-link" href={f.to} aria-current={f.to === here ? "page" : undefined} title={f.label}><span className="rail-name">{f.label}</span></a>
+          <button type="button" className="sx-fav-x" aria-label={`Remove ${f.label} from favourites`} title="Remove from favourites" onClick={() => updateMenuPrefs((p) => ({ ...p, favourites: removeFavourite(p.favourites, f.to) }))}><Icon name="close" size={11} /></button>
+        </div>
       ))}
     </div>
   );
@@ -95,6 +100,8 @@ function MenuPrefsPopup({ itemKey, anchor, onClose }: { itemKey: string; anchor:
   const clientName = (k: string) => { const c = data.clients.find((x) => x.Key === k); return c ? String(c.Title) : undefined; };
   const hereLabel = parts[0] === "clients" && query.get("view") ? `Clients · ${query.get("view")}` : recentLabel(parts, clientName);
   const hereSaved = favourites.some((f) => f.to === here);
+  const mine = favouritesIn(favourites, itemKey);
+  const hereElsewhere = sectionOf(here) !== itemKey ? navItem(sectionOf(here))?.label || "its own section" : "";
   return createPortal(
     <div ref={box} className="sx-pop" role="dialog" aria-label={`${it.label} menu options`} style={{ left: pos.left, top: pos.top }}>
       <h3>When I click {it.label}, open</h3>
@@ -106,14 +113,14 @@ function MenuPrefsPopup({ itemKey, anchor, onClose }: { itemKey: string; anchor:
           </label>
         ))}
       </div>
-      <h3>Favourites</h3>
-      {favourites.length ? (
+      <h3>{it.label} favourites</h3>
+      {mine.length ? (
         <ul className="sx-favlist">
-          {favourites.map((f, i) => (
+          {mine.map((f, i) => (
             <li key={f.to}>
               <a href={f.to} title={f.label}>{f.label}</a>
               <button type="button" aria-label={`Move ${f.label} up`} disabled={i === 0} onClick={() => setFavs((l) => moveFavourite(l, f.to, -1))}><Icon name="up" size={12} /></button>
-              <button type="button" aria-label={`Move ${f.label} down`} disabled={i === favourites.length - 1} onClick={() => setFavs((l) => moveFavourite(l, f.to, 1))}><Icon name="down" size={12} /></button>
+              <button type="button" aria-label={`Move ${f.label} down`} disabled={i === mine.length - 1} onClick={() => setFavs((l) => moveFavourite(l, f.to, 1))}><Icon name="down" size={12} /></button>
               <button type="button" aria-label={`Remove ${f.label}`} onClick={() => setFavs((l) => removeFavourite(l, f.to))}><Icon name="close" size={12} /></button>
             </li>
           ))}
@@ -122,7 +129,8 @@ function MenuPrefsPopup({ itemKey, anchor, onClose }: { itemKey: string; anchor:
       <button type="button" className="btn small" disabled={hereSaved} onClick={() => setFavs((l) => addFavourite(l, { to: here, label: hereLabel }))}>
         <Icon name="star" size={13} />{hereSaved ? "This page is a favourite" : `Add “${hereLabel}”`}
       </button>
-      <p className="sx-hint">Or drag a page from the Recent bar at the bottom onto this menu. Kept on this device.</p>
+      {hereElsewhere && !hereSaved && <p className="sx-hint">This page belongs to {hereElsewhere}, so it will show in that menu.</p>}
+      <p className="sx-hint">Or drag a page from the Recent bar at the bottom onto this menu. Each favourite shows in the menu of the section its page is in. Kept on this device.</p>
     </div>,
     document.body,
   );

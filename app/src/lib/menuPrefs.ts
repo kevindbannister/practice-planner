@@ -1,11 +1,14 @@
 // Each person's own menu choices, kept on this device: which page a menu item opens on (Clients could open on Active clients
-// or a saved view rather than Groups), and their favourite pages, listed at the top of the second menu.
+// or a saved view rather than Groups), and their favourite pages, listed at the top of the second menu. Each favourite belongs
+// to the menu section its page is in (a client's page to Clients, a sales view to Sales), worked out from its address, and
+// shows only in that section's menu.
 import { useSyncExternalStore } from "react";
+import { locate } from "./navItems";
 
 export type Favourite = { to: string; label: string };
 export type MenuPrefs = { defaults: Record<string, string>; favourites: Favourite[] };
 export const MENU_PREFS_KEY = "pp.menuprefs";
-export const FAVOURITES_MAX = 20;
+export const FAVOURITES_MAX = 40; // across all sections
 const EVENT = "pp-menuprefs-change";
 const EMPTY: MenuPrefs = { defaults: {}, favourites: [] };
 
@@ -25,16 +28,28 @@ export function readMenuPrefs(raw: string | null | undefined): MenuPrefs {
   } catch { return EMPTY; }
 }
 
+/** The menu section a page belongs to: its menu item (clients, plan, tasks, sales...), or else the first part of its address. */
+export function sectionOf(to: string): string {
+  const parts = String(to || "").replace(/^#\/?/, "").split("?")[0].split("/").filter(Boolean);
+  return locate(parts)?.item || parts[0] || "home";
+}
+/** The favourites that show in a section's menu, in their saved order. */
+export const favouritesIn = (list: Favourite[], section: string): Favourite[] => list.filter((f) => sectionOf(f.to) === section);
+
 /** Adds a page to the end of the favourites (a page already there keeps its place); false when the list is full. */
 export function addFavourite(list: Favourite[], fav: Favourite): Favourite[] {
   if (!isHash(fav.to) || list.some((f) => f.to === fav.to) || list.length >= FAVOURITES_MAX) return list;
   return [...list, { to: fav.to, label: fav.label.trim().slice(0, 80) || fav.to }];
 }
 export const removeFavourite = (list: Favourite[], to: string): Favourite[] => list.filter((f) => f.to !== to);
-/** Moves a favourite one place up (-1) or down (+1). */
+/** Moves a favourite one place up (-1) or down (+1) among the favourites of its own section (others keep their places). */
 export function moveFavourite(list: Favourite[], to: string, by: -1 | 1): Favourite[] {
-  const i = list.findIndex((f) => f.to === to), j = i + by;
-  if (i < 0 || j < 0 || j >= list.length) return list;
+  const i = list.findIndex((f) => f.to === to);
+  if (i < 0) return list;
+  const sec = sectionOf(to);
+  let j = i + by;
+  while (j >= 0 && j < list.length && sectionOf(list[j].to) !== sec) j += by;
+  if (j < 0 || j >= list.length) return list;
   const next = [...list];
   [next[i], next[j]] = [next[j], next[i]];
   return next;

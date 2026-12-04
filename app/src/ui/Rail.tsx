@@ -1,5 +1,5 @@
 // The left rail: workspace switch at the top, the workspace's pages as icon-over-label items, pages with several views open a panel beside them.
-import { menuHref, useMenuPrefs } from "../lib/menuPrefs";
+import { favouritesIn, menuHref, sectionOf, useMenuPrefs } from "../lib/menuPrefs";
 import { Icon, IconName, useRoute } from "./bits";
 import { goToMode } from "./navPrefs";
 import { useClientHref } from "./WorkClientBar";
@@ -100,6 +100,8 @@ export function PhoneSideMenu({ section, mode, kind, chase }: { section: string;
     return () => { window.removeEventListener("keydown", f); document.documentElement.removeAttribute("data-phone-menu-open"); };
   }, [open]);
   const views = mode === "practice" && here ? navItem(here)?.views : undefined;
+  // only the favourites for the section you're in, as on a computer
+  const favs = favouritesIn(prefs.favourites, sectionOf(typeof window === "undefined" ? "" : window.location.hash));
   return (
     <>
       <button type="button" className="pside-btn" aria-label="Menu" aria-expanded={open} onClick={() => setOpen(true)}><Icon name="menu" size={22} /></button>
@@ -117,10 +119,10 @@ export function PhoneSideMenu({ section, mode, kind, chase }: { section: string;
               </div>
               <button type="button" className="pside-close" aria-label="Close menu" onClick={() => setOpen(false)}><Icon name="close" size={18} /></button>
             </div>
-            {prefs.favourites.length > 0 && (
+            {favs.length > 0 && (
               <div className="pside-favs">
                 <div className="pside-label"><Icon name="star" size={12} /> Favourites</div>
-                {prefs.favourites.map((f) => <a key={f.to} className="pside-view" href={f.to}>{f.label}</a>)}
+                {favs.map((f) => <a key={f.to} className="pside-view" href={f.to}>{f.label}</a>)}
               </div>
             )}
             <a className="pside-item" href={w.home} aria-current={section === w.homeSection ? "page" : undefined}><Icon name="home" size={18} /><span>{mode === "advisory" ? "Overview" : "Home"}</span></a>
