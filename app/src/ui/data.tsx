@@ -2,7 +2,7 @@
 // back to SharePoint. Components read from here with useData().
 import { tooLong } from "../lib/textLimit";
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { Client, Job, Task, isOpen, setTightDays } from "../lib/domain";
+import { Client, Job, Task, isOpen, readableService, setTightDays } from "../lib/domain";
 import { PlannerSettings, newKey, readSettings } from "../lib/planning";
 import { changeEvents, createdEvent } from "../lib/timeline";
 import { readConfig, Answer, Template } from "../lib/checklist";
@@ -508,7 +508,9 @@ export function useIndex() {
   return useMemo(() => {
     const clientByKey = new Map(data.clients.map((c) => [c.Key, c]));
     const groupByKey = new Map(data.groups.map((g) => [g.Key as string, g]));
-    const serviceName = new Map(data.services.map((s) => [s.Key as string, s.Title as string]));
+    const serviceName = new Map(data.services.filter((s) => s.Title).map((s) => [s.Key as string, s.Title as string]));
+    // a service used on a job or client but missing from the practice's list still gets a readable name, never its code
+    for (const r of [...data.jobs, ...data.clientServices]) { const k = String(r.ServiceKey || ""); if (k && !serviceName.has(k)) serviceName.set(k, readableService(k)); }
     const openJobs = data.jobs.filter(isOpen);
     const openTasks = data.tasks.filter(isOpen);
     const jobsByClient = new Map<string, Job[]>();

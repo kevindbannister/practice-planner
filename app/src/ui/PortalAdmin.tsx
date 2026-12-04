@@ -445,11 +445,11 @@ export function ClientPortalUsers({ client }: { client: Client }) {
         )}
         {err && <p className="error-text" role="alert">{err}</p>}
       </section>
-      <section className="card pad stack" aria-labelledby="pa-h">
-        <h2 id="pa-h" style={{ margin: 0, fontSize: 17 }}>Levels</h2>
+      <details className="card pad stack" aria-labelledby="pa-h">
+        <summary style={{ cursor: "pointer" }}><h2 id="pa-h" style={{ margin: 0, fontSize: 17, display: "inline" }}>What each level can see</h2></summary>
         <dl className="pt-kv">{LEVELS.map((l) => <div key={l.key}><dt>{l.label}</dt><dd>{l.blurb}</dd></div>)}</dl>
         <p className="muted" style={{ margin: 0 }}>Being listed as {client.Kind === "Individual" ? "a contact" : "a director or contact"} doesn't give anyone access. Only people you add here can see {client.Title}, and signing always needs the person to be named on the document.</p>
-      </section>
+      </details>
       <section className="card pad stack"><h2 className="sec-h">History</h2><ClientHistory clientKey={client.Key} /></section>
     </div>
   );

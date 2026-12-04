@@ -37,3 +37,11 @@ test("authorisation state", () => {
   const rows = [{ ClientKey: "C1", Service: "vat", Status: "requested", LinkSent: "2026-01-01" }, { ClientKey: "C1", Service: "vat", Status: "authorised", LinkSent: "2026-06-01" }] as any;
   assert.equal(authRow(rows, "C1", "vat")!.Status, "authorised");
 });
+
+test("an individual only sees VAT and PAYE references when they apply", () => {
+  const none = { vat: false, paye: false };
+  assert.deepEqual(groupsFor({ Kind: "Individual" } as any, none).map((g) => g.key), ["sa"]);
+  assert.deepEqual(groupsFor({ Kind: "Individual" } as any, { vat: true, paye: false }).map((g) => g.key), ["vat", "sa"]);
+  assert.deepEqual(groupsFor({ Kind: "Individual", PAYERef: "123/AB456" } as any, none).map((g) => g.key), ["paye", "sa"]);
+  assert.deepEqual(groupsFor({ Kind: "Ltd" } as any, none).map((g) => g.key), ["ch", "vat", "ct", "paye", "sa"]);
+});

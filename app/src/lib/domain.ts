@@ -206,3 +206,15 @@ export function loeLabel(status?: string): { text: string; warn: boolean } {
 export function contactName(c: Client): string {
   return [c.ContactPreferred || c.ContactFirst, c.ContactLast].filter(Boolean).join(" ");
 }
+
+const SERVICE_NAMES: Record<string, string> = {
+  ACCS_LTD: "Limited Company Accounts", ACCS_LLP: "LLP Accounts", SE_ACCOUNTS: "Sole Trader Accounts", CHARITY_ACCOUNTS: "Charity Accounts", ACCS_OTHER: "Accounts",
+  CT600: "Corporation Tax", VAT: "VAT", PAYROLL: "Payroll", CIS: "CIS", CS01: "Confirmation Statement", SA100: "Self Assessment", SA800: "Partnership Return",
+  MGMT_ACCOUNTS: "Management Accounts", BOOKKEEPING: "Bookkeeping", CGT: "Capital Gains Tax", MYS: "Make Your Submission", ONBOARDING: "Onboarding", SOFTWARE: "Software",
+};
+/** A readable name for a service code that isn't in the practice's own service list ("BOOKKEEPING" becomes "Bookkeeping"). */
+export function readableService(key: string): string {
+  if (SERVICE_NAMES[key]) return SERVICE_NAMES[key];
+  const words = key.replace(/[_-]+/g, " ").trim().toLowerCase();
+  return words ? words[0].toUpperCase() + words.slice(1) : key;
+}

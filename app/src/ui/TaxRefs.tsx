@@ -3,15 +3,16 @@
 import { useState } from "react";
 import { Client, fmtDate, todayIso } from "../lib/domain";
 import { newKey } from "../lib/planning";
-import { AUTH_LABEL, AUTH_STATE_CHIP, AUTH_STATE_LABEL, RefGroup, allFields, authRow, authState, check, groupsFor, mask } from "../lib/taxRefs";
+import { AUTH_LABEL, AUTH_STATE_CHIP, AUTH_STATE_LABEL, RefGroup, RefUses, allFields, authRow, authState, check, groupsFor, mask } from "../lib/taxRefs";
 import { CopyButton } from "./bits";
 import { AddEmpty } from "./AddEmpty";
 import { useData } from "./data";
 
 export function TaxRefsCard({ client }: { client: Client }) {
   const { data, update } = useData();
-  const groups = groupsFor(client);
-  const fields = allFields(client);
+  const uses = useRefUses(client);
+  const groups = groupsFor(client, uses);
+  const fields = allFields(client, uses);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [shown, setShown] = useState<Record<string, boolean>>({});
@@ -123,4 +124,14 @@ function AuthChip({ client, group, today, rows }: { client: Client; group: RefGr
       )}
     </span>
   );
+}
+
+/** Whether VAT and PAYE references apply to this client, from the work we do for them (see groupsFor). */
+export function useRefUses(client: Client): RefUses {
+  const { data } = useData();
+  const keys = new Set([
+    ...data.jobs.filter((j) => j.ClientKey === client.Key).map((j) => String(j.ServiceKey || "")),
+    ...data.clientServices.filter((s) => s.ClientKey === client.Key && s.Off !== true && s.Off !== "true").map((s) => String(s.ServiceKey || "")),
+  ]);
+  return { vat: keys.has("VAT"), paye: keys.has("PAYROLL") || keys.has("CIS") || String(client.CISStatus) === "registered" };
 }

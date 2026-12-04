@@ -8,18 +8,23 @@ export type RefGroup = { key: string; label: string; fields: RefField[]; auth?: 
 export const AUTH_LABEL: Record<string, string> = { vat: "VAT", ct: "Corporation Tax", paye: "PAYE", sa: "Self Assessment", cis: "CIS" };
 
 const company = (k: unknown) => k === "Ltd" || k === "LLP";
-export function groupsFor(c: Row): RefGroup[] {
+/** Which optional references apply to someone who isn't a company: VAT if they are registered or we do VAT for them,
+ *  PAYE if they employ someone or are in CIS. Left out, everything is shown. */
+export type RefUses = { vat: boolean; paye: boolean };
+
+export function groupsFor(c: Row, uses?: RefUses): RefGroup[] {
   const kind = c.Kind;
   const out: RefGroup[] = [];
+  const all = company(kind) || !uses;
   if (company(kind)) out.push({ key: "ch", label: "Companies House", fields: [{ key: "CompanyNumber", label: "Company number" }, { key: "CHAuthCode", label: "Authentication code", sensitive: true }] });
-  out.push({ key: "vat", label: "VAT", auth: "vat", fields: [{ key: "VATNumber", label: "VAT number" }, { key: "VATRegistered", label: "Registered from" }, { key: "MTDServices", label: "Making Tax Digital for" }] });
+  if (all || uses!.vat || c.VATNumber) out.push({ key: "vat", label: "VAT", auth: "vat", fields: [{ key: "VATNumber", label: "VAT number" }, { key: "VATRegistered", label: "Registered from" }, { key: "MTDServices", label: "Making Tax Digital for" }] });
   if (kind === "Ltd") out.push({ key: "ct", label: "Corporation Tax", auth: "ct", fields: [{ key: "CTUTR", label: "Company UTR", sensitive: true }] });
-  out.push({ key: "paye", label: "PAYE", auth: "paye", fields: [{ key: "PAYERef", label: "PAYE reference" }, { key: "AccountsOfficeRef", label: "Accounts Office reference" }], note: String(c.CISStatus) === "registered" ? "CIS contractor: uses these references." : undefined });
+  if (all || uses!.paye || c.PAYERef || c.AccountsOfficeRef) out.push({ key: "paye", label: "PAYE", auth: "paye", fields: [{ key: "PAYERef", label: "PAYE reference" }, { key: "AccountsOfficeRef", label: "Accounts Office reference" }], note: String(c.CISStatus) === "registered" ? "CIS contractor: uses these references." : undefined });
   if (!company(kind)) out.push({ key: "sa", label: "Self Assessment", auth: "sa", fields: [{ key: "UTR", label: "UTR", sensitive: true }, { key: "NINumber", label: "National Insurance number", sensitive: true }] });
   else out.push({ key: "sa", label: "Directors' Self Assessment", fields: [{ key: "UTR", label: "UTR (main contact)", sensitive: true }, { key: "NINumber", label: "National Insurance number", sensitive: true }] });
   return out;
 }
-export const allFields = (c: Row): [string, string][] => groupsFor(c).flatMap((g) => g.fields.map((f) => [f.key, f.label] as [string, string]));
+export const allFields = (c: Row, uses?: RefUses): [string, string][] => groupsFor(c, uses).flatMap((g) => g.fields.map((f) => [f.key, f.label] as [string, string]));
 
 /** A sensitive code shown as dots with the last two characters, so it can be recognised without being read aloud. */
 export function mask(v: string): string {

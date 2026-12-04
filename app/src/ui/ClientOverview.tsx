@@ -6,6 +6,7 @@ import { Client, Job, fmtDate, fmtMoney, isOpen, jobState, loeLabel, todayIso } 
 import { ClientStage, currentOnboarding, currentOpportunity } from "../lib/clientStage";
 import { ChFacts, ComingUp, Square, squaresFromJobs, squaresFromWhatWeKnow, shortDate } from "../lib/serviceSquares";
 import { authRow, authState, groupsFor } from "../lib/taxRefs";
+import { useRefUses } from "./TaxRefs";
 import { readFeeLine } from "../lib/fees";
 import { moveStage } from "../lib/sales";
 import { stageLines } from "../lib/onboarding";
@@ -200,6 +201,7 @@ function Squares({ now, coming, clientKey, known }: { now: Square[]; coming: Com
 
 function KeyDetails({ client: c }: { client: Client }) {
   const { data } = useData();
+  const uses = useRefUses(c);
   const today = todayIso();
   const auth = (svc?: string) => {
     if (!svc) return null;
@@ -207,7 +209,7 @@ function KeyDetails({ client: c }: { client: Client }) {
     const ok = st === "authorised" || st === "expiring";
     return <span className={`co-auth${ok ? " on" : ""}`} title={ok ? "Agent authority in place" : "No agent authority yet"} aria-label={ok ? "Agent authority in place" : "No agent authority yet"}>A</span>;
   };
-  const refs = groupsFor(c).flatMap((g) => g.fields.filter((f) => !/AuthCode|Registered|MTD|AccountsOffice/.test(f.key)).map((f) => ({ ...f, auth: g.auth })));
+  const refs = groupsFor(c, uses).flatMap((g) => g.fields.filter((f) => !/AuthCode|Registered|MTD|AccountsOffice/.test(f.key)).map((f) => ({ ...f, auth: g.auth })));
   const shown = refs.filter((f) => str(c[f.key]).trim());
   const missing = refs.filter((f) => !str(c[f.key]).trim());
   const row = (label: string, v: React.ReactNode) => <div className="kv"><span>{label}</span><span>{v}</span></div>;

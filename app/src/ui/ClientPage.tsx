@@ -33,6 +33,7 @@ import { JobChecklistChip } from "./JobChecklist";
 import { NewMeetingButtons } from "./Meetings";
 import { TaxPaymentsTab } from "./TaxPayments";
 import { ClientPortalUsers } from "./PortalAdmin";
+import { usePortal } from "./portalKit";
 import { ClientDocuments } from "./PortalDocuments";
 import { ClientRequests } from "./PortalRequests";
 import { ClientMessages } from "./PortalMessages";
@@ -51,7 +52,7 @@ import { DisengageTab } from "./Disengage";
 import { AmlCard, AmlTab } from "./AmlTab";
 import { TaxRefsCard } from "./TaxRefs";
 import { ClientForms } from "./Forms";
-import { ComplianceExtras, MemosCard } from "./ClientExtras";
+import { MemosCard } from "./ClientExtras";
 import { addDays as addDaysIso } from "../lib/planning";
 import { ServicesEditor } from "./ServicesEditor";
 import { officerName, pscName } from "../lib/cosecForms";
@@ -190,7 +191,7 @@ export function ClientPage({ clientKey, tab }: { clientKey: string; tab: ClientT
       {tab === "comms" && (
         <div className="stack">
           <div className="row-wrap" style={{ justifyContent: "space-between" }}>
-            <p className="muted" style={{ margin: 0, fontSize: 13 }}>Letters and emails to {c.Title}, newest first.</p>
+            <p className="muted" style={{ margin: 0, fontSize: 13 }}>Letters, emails written here, and documents for {c.Title}, newest first. Emails from Outlook are under Activity.</p>
             <NewButtons clientKey={c.Key} />
           </div>
           <CommsList clientKey={c.Key} />
@@ -201,16 +202,7 @@ export function ClientPage({ clientKey, tab }: { clientKey: string; tab: ClientT
           <DocumentHistory clientKey={c.Key} />
         </div>
       )}
-      {tab === "portal" && (
-        <div className="stack">
-          <ClientPortalUsers client={c} />
-          <ClientMessages client={c} />
-          <ClientRequests client={c} />
-          <ClientDocuments client={c} />
-          <section className="stack" aria-labelledby="sign-h"><h2 id="sign-h" className="sec-h" style={{ margin: 0 }}>Signatures and approvals</h2><SigningRequests client={c} /></section>
-          <section className="stack" aria-labelledby="forms-h"><h2 id="forms-h" className="sec-h" style={{ margin: 0 }}>Forms and questionnaires</h2><ClientForms client={c} /></section>
-        </div>
-      )}
+      {tab === "portal" && <PortalTab client={c} />}
       {tab === "fees" && (
         <div className="stack">
           <ClientCards client={c} jobs={jobs} ids={["services", "fees"]} />
@@ -288,10 +280,12 @@ function ClientCards({ client: c, jobs, ids }: { client: Client; jobs: Job[]; id
       ]}
       render={() => (
         <>
-          <div>
-            <div style={{ fontWeight: 600 }}>{contactName(c) || <AddEmpty client={c} fields={[["ContactFirst", "First name"], ["ContactLast", "Last name"]]} label="contact name" />}</div>
-            {c.ContactPreference && <div className="muted" style={{ fontSize: 13 }}>Prefers {String(c.ContactPreference).toLowerCase()}</div>}
-          </div>
+          {contactName(c) ? (
+            <div>
+              <div style={{ fontWeight: 600 }}>{contactName(c)}</div>
+              {c.ContactPreference && <div className="muted" style={{ fontSize: 13 }}>Prefers {String(c.ContactPreference).toLowerCase()}</div>}
+            </div>
+          ) : <div className="kv"><span>Name</span><span><AddEmpty client={c} fields={[["ContactFirst", "First name"], ["ContactLast", "Last name"]]} label="contact name" /></span></div>}
           <div className="kv"><span>Email</span><span>{c.Email ? <a href={`mailto:${c.Email}`}>{c.Email}</a> : <AddEmpty client={c} fields={[["Email", "Email"]]} label="email" kind="email" />}</span></div>
           <div className="kv"><span>Mobile</span><span className="mono">{(c.Mobile as string) || <AddEmpty client={c} fields={[["Mobile", "Mobile"]]} label="mobile" kind="tel" />}</span></div>
           {c.Phone && <div className="kv"><span>Phone</span><span className="mono">{c.Phone as string}</span></div>}
@@ -306,14 +300,6 @@ function ClientCards({ client: c, jobs, ids }: { client: Client; jobs: Job[]; id
       <h2 id="team-h">Team</h2>
       <div className="kv"><span>Partner</span><span>{(c.Partner as string) || <AddEmpty client={c} fields={[["Partner", "Partner"]]} label="partner" />}</span></div>
       <div className="kv"><span>Manager</span><span>{(c.Manager as string) || <AddEmpty client={c} fields={[["Manager", "Manager"]]} label="manager" />}</span></div>
-    </section>
-    ) },
-    { id: "compliance", label: "Compliance", node: (
-    <section className="card pad stack" aria-labelledby="comp-h">
-      <h2 id="comp-h">Where things stand</h2>
-      <ComplianceExtras client={c} />
-      <div className="kv"><span>Engagement letter</span><span style={loeLabel(c.LoEStatus).warn ? { color: "var(--amber-ink)", fontWeight: 600 } : undefined}>{loeLabel(c.LoEStatus).text}</span></div>
-      {c.RetentionYears ? <div className="kv"><span>Data kept after leaving</span><span>{c.RetentionYears} years</span></div> : null}
     </section>
     ) },
     { id: "sales", label: "Opportunities", node: (<><ClientOpportunities clientKey={c.Key} /><ClientOnboardingCard clientKey={c.Key} /></>) },
@@ -366,7 +352,12 @@ function ImportanceRow({ client: c }: { client: Client }) {
 
 /** The facts that identify the client: type, status, dates, nature of business, who it is registered as. */
 function ProfileCard({ client: c }: { client: Client }) {
+  const { data } = useData();
   const company = c.Kind === "Ltd" || c.Kind === "LLP";
+  // an individual only has a year end and a business if they trade (sole trader accounts, VAT, or one is already recorded)
+  const trading = c.Kind !== "Individual" || !!(c.YearEnd || c.BusinessActivity || c.SIC || c.TradingName || c.TradingAddress)
+    || data.jobs.some((j) => j.ClientKey === c.Key && /^(ACCS_|SE_ACCOUNTS|VAT$|BOOKKEEPING$)/.test(String(j.ServiceKey || "")))
+    || data.clientServices.some((s) => s.ClientKey === c.Key && s.Off !== true && s.Off !== "true" && /^(ACCS_|SE_ACCOUNTS|VAT$|BOOKKEEPING$)/.test(String(s.ServiceKey || "")));
   const row = (label: string, v: ReactNode) => <div className="kv" key={label}><span>{label}</span><span>{v || "—"}</span></div>;
   const status = String(c.Status || "active");
   return (
@@ -377,9 +368,9 @@ function ProfileCard({ client: c }: { client: Client }) {
       {c.TradingName ? row("Trading as", c.TradingName as string) : null}
       {company && row("Incorporated", c.Incorporated ? fmtDate(c.Incorporated as string) : <AddEmpty client={c} fields={[["Incorporated", "Incorporated"]]} label="date incorporated" kind="date" />)}
       {row("Client since", c.Engaged ? fmtDate(c.Engaged as string) : <AddEmpty client={c} fields={[["Engaged", "Client since"]]} label="client since date" kind="date" />)}
-      {row("Year end", c.YearEnd ? fmtDate(`2000-${c.YearEnd}`, { year: false }) : "")}
+      {trading && row("Year end", c.YearEnd ? fmtDate(`2000-${c.YearEnd}`, { year: false }) : "")}
       {company && row("Companies House", c.CompanyNumber ? <a href={companiesHouseUrl(String(c.CompanyNumber))} target="_blank" rel="noreferrer">{String(c.CompanyNumber)}</a> : "")}
-      {row("Nature of business", [c.SIC, c.BusinessActivity].filter(Boolean).join(" · ") || <AddEmpty client={c} fields={[["BusinessActivity", "Nature of business"]]} label="nature of business" />)}
+      {trading && row("Nature of business", [c.SIC, c.BusinessActivity].filter(Boolean).join(" · ") || <AddEmpty client={c} fields={[["BusinessActivity", "Nature of business"]]} label="nature of business" />)}
       {c.Website ? row("Website", <a href={String(c.Website).startsWith("http") ? String(c.Website) : `https://${c.Website}`} target="_blank" rel="noreferrer">{String(c.Website)}</a>) : null}
     </section>
   );
@@ -526,12 +517,36 @@ function WorkAndTasks({ client: c, jobs }: { client: Client; jobs: Job[] }) {
   );
 }
 
+/** Everything shared with the client through the portal: day-to-day items first, who has access at the end. When the portal
+ *  can't be reached, one notice instead of one per section, and the parts that work without it. */
+function PortalTab({ client: c }: { client: Client }) {
+  const portal = usePortal();
+  const down = !!portal.error && !portal.overview;
+  return (
+    <div className="stack">
+      {down && <p className="import-list warn" role="status" style={{ margin: 0 }}>{portal.error} Messages, information requests, shared documents and portal users appear here once it is.</p>}
+      {!down && <ClientMessages client={c} />}
+      {!down && <ClientRequests client={c} />}
+      {!down && <ClientDocuments client={c} />}
+      <section className="stack" aria-labelledby="sign-h"><h2 id="sign-h" className="sec-h" style={{ margin: 0 }}>Signatures and approvals</h2><SigningRequests client={c} /></section>
+      <section className="stack" aria-labelledby="forms-h"><h2 id="forms-h" className="sec-h" style={{ margin: 0 }}>Forms and questionnaires</h2><ClientForms client={c} /></section>
+      {!down && <ClientPortalUsers client={c} />}
+    </div>
+  );
+}
+
 /** The engagement from start to finish: letters on file, clearance from the previous accountant, and stopping acting. */
 function EngagementTab({ client: c, jobs }: { client: Client; jobs: Job[] }) {
   const ceased = String(c.Status) === "Archived";
   return (
     <div className="stack">
-      <ClientCards client={c} jobs={jobs} ids={["letters", "compliance"]} />
+      <ClientCards client={c} jobs={jobs} ids={["letters"]} />
+      {(c.LoEStatus === "Active" || c.LoEStatus === "Finalised" || !!c.RetentionYears) && (
+        <div className="card pad stack" style={{ gap: 6 }}>
+          {(c.LoEStatus === "Active" || c.LoEStatus === "Finalised") && <div className="kv"><span>Letter status (imported)</span><span style={loeLabel(c.LoEStatus).warn ? { color: "var(--amber-ink)", fontWeight: 600 } : undefined}>{loeLabel(c.LoEStatus).text}</span></div>}
+          {c.RetentionYears ? <div className="kv"><span>Data kept after leaving</span><span>{c.RetentionYears} years</span></div> : null}
+        </div>
+      )}
       <section className="stack" aria-labelledby="clr-h">
         <h2 id="clr-h" className="sec-h" style={{ margin: 0 }}>Professional clearance</h2>
         <ClearanceTab client={c} />
@@ -935,6 +950,8 @@ function ServicesCard({ client: c, jobs }: { client: Client; jobs: Job[] }) {
   const keys = [...new Set([...rows.map((r) => String(r.ServiceKey)), ...jobs.map((j) => j.ServiceKey || "").filter(Boolean)])]
     .sort((a, b) => (idx.serviceName.get(a) || a).localeCompare(idx.serviceName.get(b) || b));
   const name = (k: string) => idx.serviceName.get(k) || k;
+  // "In package" only means something when there is a package: a fee on another service or an annual fee for the client
+  const packaged = !!c.AnnualFees || rows.some((r) => Number(r.Fee) > 0);
 
   const setOff = async (serviceKey: string, off: boolean) => {
     setBusy(serviceKey);
@@ -983,7 +1000,7 @@ function ServicesCard({ client: c, jobs }: { client: Client; jobs: Job[] }) {
                       {off && <div className="cell-sub">Turned off{s?.OffSince ? ` ${fmtDate(String(s.OffSince))}` : ""}{openJob ? ": complete the open job yourself" : ""}</div>}
                     </td>
                     <td className="mono">
-                      {s?.Fee ? `${fmtMoney(s.Fee as number)} ${s.FeePeriod || ""}` : <span className="muted">In package</span>}
+                      {s?.Fee ? `${fmtMoney(s.Fee as number)} ${s.FeePeriod || ""}` : <span className="muted">{packaged ? "In package" : "No fee set"}</span>}
                     </td>
                     <td className="mono">{fmtDate((openJob?.Deadline as string) || (s?.NextDeadline as string)) || "—"}</td>
                     <td className="mono">{openJob?.InternalDeadline ? fmtDate(openJob.InternalDeadline as string) : "—"}</td>

@@ -49,6 +49,9 @@ function TasksWorkspace({ scope }: { scope?: { clientKey: string; label: string 
   const addKey = scope ? ck : ex.client;
   const rules = useMemo(() => readStartRules(readSetting(data.settings, START_KEY)), [data.settings]);
   const jobItems = useMemo(() => (showJobs && ["outstanding", "ours", "overdue"].includes(filter) ? (scope ? (x: WorkTask[]) => x : (x: WorkTask[]) => applyExtra(x, ex, today, clientTitle))(readyJobItems(data.jobs as Row[], scope ? ck : undefined, rules, today)).filter((j) => filter !== "overdue" || (!!j.dueDate && j.dueDate < today)) : []), [showJobs, filter, data.jobs, ck, rules, today, ex]);
+  // the filter counts include the jobs shown under them, so a count never says 0 above a list of jobs
+  const readyAll = useMemo(() => (showJobs ? (scope ? (x: WorkTask[]) => x : (x: WorkTask[]) => applyExtra(x, ex, today, clientTitle))(readyJobItems(data.jobs as Row[], scope ? ck : undefined, rules, today)) : []), [showJobs, data.jobs, ck, rules, today, ex]); // eslint-disable-line react-hooks/exhaustive-deps
+  const withJobs = (f: Filter) => counts[f] + (f === "outstanding" || f === "ours" ? readyAll.length : f === "overdue" ? readyAll.filter((j) => !!j.dueDate && j.dueDate < today).length : 0);
   const itemsRaw = useMemo(() => [...jobItems, ...nestUnderJobs(shown, jobItems)], [jobItems, shown]);
   // on the all-clients page every item says whose it is (the list grouped by client already says so in its headings)
   const items = useMemo(() => (scope ? itemsRaw : itemsRaw.map((t) => (t.clientKey && !(view === "list" && by === "client") && !(view === "mindmap" && mapBy === "client") ? { ...t, title: `${clientTitle(t.clientKey)} · ${t.title}` } : t))), [itemsRaw, view, by, mapBy, data.clients]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -78,7 +81,7 @@ function TasksWorkspace({ scope }: { scope?: { clientKey: string; label: string 
       </div>
       {addKey ? <QuickAdd key={addKey} context={{ clientKey: addKey }} placeholder={`Add a task for ${scope?.label || clientTitle(addKey)} and press Enter`} /> : <p className="muted" style={{ margin: 0, fontSize: 13 }}>To add a task, choose a client in the Client filter below.</p>}
       <div className="row-wrap" style={{ gap: 6 }} role="group" aria-label="Show">
-        {FILTERS.map(([f, label]) => <button key={f} type="button" className="btn small" aria-pressed={filter === f} onClick={() => setFilter(f)}>{label} <span className="chip">{counts[f]}</span></button>)}
+        {FILTERS.map(([f, label]) => <button key={f} type="button" className="btn small" aria-pressed={filter === f} onClick={() => setFilter(f)}>{label} <span className="chip">{withJobs(f)}</span></button>)}
         {grouped && <label className="row-wrap" style={{ gap: 6, marginLeft: "auto" }}><span className="muted">{view === "mindmap" ? "Branches" : "Group by"}</span><select className="input" value={groupValue} onChange={(e) => setGroup(e.target.value as GroupBy)}>{(scope ? GROUPS : GROUPS_ALL).map(([g, l]) => <option key={g} value={g}>{l}</option>)}</select></label>}
       </div>
       {!scope && (
@@ -104,7 +107,7 @@ function TasksWorkspace({ scope }: { scope?: { clientKey: string; label: string 
           <ul className="plain" style={{ margin: 0 }}>{g.tasks.map((t) => <span key={t.key} style={{ display: "contents" }}>{line(t)}{by === "none" && kids(t.key).map((c) => line(c, true))}</span>)}</ul>
         </section>
       ))}
-      <p className="muted" style={{ margin: 0, fontSize: 13 }}>Counts are tasks only. Jobs shown are ones that can be worked on now and aren't finished; change them on the job card. A task can appear under more than one filter.</p>
+      <p className="muted" style={{ margin: 0, fontSize: 13 }}>Counts include the jobs shown (ones that can be worked on now and aren't finished; change them on the job card). A task can appear under more than one filter.</p>
       {addKey && <BulkAdd context={{ clientKey: addKey }} />}
     </div>
   );
