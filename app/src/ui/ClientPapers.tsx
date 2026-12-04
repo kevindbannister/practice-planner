@@ -46,7 +46,7 @@ export function ClientPapers({ client: c, jobs }: { client: Client; jobs: Job[] 
       {!all.length ? (
         <div className="alert amber"><strong>No year end on this client</strong><span>Add it in the client settings (or Companies House will fill it in) and the years will appear here.</span></div>
       ) : (
-        <div className="table-wrap">
+        <div className="card table-wrap">
           <table className="grid">
             <thead>
               <tr>
