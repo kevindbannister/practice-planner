@@ -67,3 +67,16 @@ test("reminders: one per client and date, unpaid and due soon", () => {
   const ai = paymentsForAi(pays, "C1", "2027-01-05");
   assert.deepEqual(ai[0], { payment: "2025/26 balancing payment", amount: "£1,300.00", due: "2027-01-31", paid: "not paid yet" });
 });
+
+test("VAT and PAYE due dates", async () => {
+  const { vatDue, payeDue, taxMonthEnd, paymentLabel } = await import("../src/lib/taxPayments.ts");
+  assert.equal(vatDue("2026-03-31"), "2026-05-07");
+  assert.equal(vatDue("2026-04-30"), "2026-06-07");
+  assert.equal(vatDue("2026-10-18"), "2026-11-25");
+  assert.equal(taxMonthEnd("2026-11-20"), "2026-12-05");
+  assert.equal(taxMonthEnd("2026-12-05"), "2026-12-05");
+  assert.equal(taxMonthEnd("2026-12-31"), "2027-01-05");
+  assert.equal(payeDue("2026-12-05"), "2026-12-22");
+  assert.equal(payeDue("2026-11-30"), "2026-12-22");
+  assert.match(paymentLabel({ Key: "x", ClientKey: "c", Tax: "VAT", Kind: "vat", TaxYear: "2026-03-31" }), /^VAT for the period to/);
+});

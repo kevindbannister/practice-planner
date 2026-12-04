@@ -7,6 +7,7 @@ import { DEFAULT_LAYOUT, DocLayout } from "../lib/docModel";
 import {
   DECISION_LABEL, ENG_CHIP, ENG_LABEL, advanceEng, asEng, coverageGaps, decide, editDraft, generate, isInForce, isLive, letterFor, markSigned, readBody, readDecisions, readList, recall, regenerate, requestReview,
   reviewStatus, reviewYears, sealHash, intact, sendOut, uploadExternal, daysBetween,
+  servicesWithoutLetter,
 } from "../lib/engagements";
 import { ClientType, clientTypeFor } from "../lib/proposals";
 import { generateFromSchedule, letterGaps } from "../lib/letterGaps";
@@ -14,7 +15,7 @@ import { LettersForClients } from "./LetterGaps";
 import { newKey } from "../lib/planning";
 import { Row } from "../lib/schema";
 import { href } from "./bits";
-import { useData } from "./data";
+import { useData, useIndex } from "./data";
 import { EmailPanel } from "./DocsCreate";
 import { LETTERS_FOLDER, clientFolder, documentFileName, makePdf, snapshotOf, useDocs } from "./docsKit";
 import { say, usePortal } from "./portalKit";
@@ -461,6 +462,7 @@ function Block({ b }: { b: ReturnType<typeof readBody>["blocks"][number] }) {
 export function ClientEngagements({ clientKey }: { clientKey: string }) {
   const s = useSales();
   const { data } = useData();
+  const idx = useIndex();
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string>();
@@ -491,6 +493,14 @@ export function ClientEngagements({ clientKey }: { clientKey: string }) {
       {!mine.length && <p className="muted" style={{ margin: 0 }}>No engagement letters on file.</p>}
       <ul className="plain">{mine.map((e) => <li key={String(e.Key)}><a href={href("sales", "engagement", String(e.Key))}>{String(e.Ref)}</a> {chip(e)} {(() => { try { return (JSON.parse(String(e.ServiceNames || "[]")) as string[]).join(", "); } catch { return ""; } })()}{reviewLabel(e, today) ? <span className="muted"> · {reviewLabel(e, today)}</span> : null}</li>)}</ul>
       {gaps.length > 0 && <p role="status" style={{ margin: 0, color: "var(--amber-ink)" }}>Agreed but not in any letter: {gaps.map((g) => g.name).join(", ")}.</p>}
+      {(() => {
+        const u = servicesWithoutLetter(clientKey, s.engagements, data.clientServices, data.jobs);
+        const nm = (k: string) => idx.serviceName.get(k) || k;
+        return <>
+          {u.none.length > 0 && <p role="status" style={{ margin: 0, color: "var(--amber-ink)" }}>Work we do with no letter covering it: {u.none.map(nm).join(", ")}.</p>}
+          {u.pending.length > 0 && <p className="muted" style={{ margin: 0 }}>In a letter that isn't signed yet: {u.pending.map(nm).join(", ")}.</p>}
+        </>;
+      })()}
       {open && s.pcan("edit") && (
         <div className="row-wrap" style={{ gap: 8, alignItems: "center" }}>
           <button type="button" className="btn small primary" disabled={busy || open.state !== "ready"} onClick={draft}>{busy ? "Drafting…" : "Draft a letter from their services"}</button>

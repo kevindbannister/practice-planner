@@ -9,13 +9,15 @@
 // Class 4 National Insurance). None are due if that bill is under £1,000, or if more than 80%
 // of the year's tax was taken at source (PAYE).
 // Corporation tax (not a large company): due 9 months and 1 day after the period ends.
+// VAT (paid electronically): due 1 calendar month and 7 days after the VAT period ends.
+// PAYE (paid electronically, monthly): due on the 22nd of the month the tax month ends in (tax months end on the 5th).
 import { fmtMoney } from "./domain";
 import { addDays, addMonths } from "./planning";
 import { Row } from "./schema";
 
-export type PayKind = "balancing" | "poa1" | "poa2" | "ct" | "other";
+export type PayKind = "balancing" | "poa1" | "poa2" | "ct" | "vat" | "paye" | "other";
 export type TaxPayment = Row & {
-  Key: string; ClientKey: string; Tax: "SA" | "CT" | "OTHER"; Kind: PayKind; EntryYear?: string; TaxYear?: string;
+  Key: string; ClientKey: string; Tax: "SA" | "CT" | "VAT" | "PAYE" | "OTHER"; Kind: PayKind; EntryYear?: string; TaxYear?: string;
   Amount?: number; DueDate?: string; PaidOn?: string; RemindedOn?: string; Label?: string;
 };
 
@@ -89,6 +91,22 @@ export function ctDue(periodEnd: string): string {
   return addDays(addMonths(periodEnd, 9), 1);
 }
 
+/** VAT paid electronically: 1 calendar month and 7 days after the period ends (31 March to 7 May). */
+export function vatDue(periodEnd: string): string {
+  return addDays(addMonths(periodEnd, 1), 7);
+}
+
+/** The tax month a date falls in, as the 5th it ends on (6 Nov to 5 Dec ends 5 Dec). */
+export function taxMonthEnd(iso: string): string {
+  const day = Number(iso.slice(8, 10));
+  return day <= 5 ? `${iso.slice(0, 7)}-05` : `${addMonths(`${iso.slice(0, 7)}-01`, 1).slice(0, 7)}-05`;
+}
+
+/** PAYE paid electronically: the 22nd of the month the tax month ends in. */
+export function payeDue(taxMonthEnds: string): string {
+  return `${taxMonthEnd(taxMonthEnds).slice(0, 7)}-22`;
+}
+
 export function paymentLabel(p: TaxPayment): string {
   switch (p.Kind) {
     case "balancing":
@@ -99,6 +117,10 @@ export function paymentLabel(p: TaxPayment): string {
       return `${p.TaxYear} second payment on account`;
     case "ct":
       return `Corporation tax for the period to ${fmtLong(String(p.TaxYear || ""))}`;
+    case "vat":
+      return `VAT for the period to ${fmtLong(String(p.TaxYear || ""))}`;
+    case "paye":
+      return `PAYE and NIC for the tax month to ${fmtLong(String(p.TaxYear || ""))}`;
     default:
       return String(p.Label || "Tax payment");
   }
@@ -174,6 +196,12 @@ export function fillReminder(t: ReminderTemplate, g: ReminderGroup, c: { greetin
   }
   if (g.payments.some((p) => p.Tax === "CT")) {
     how.push("For corporation tax, use the company's 17-character payment reference, which starts with its corporation tax UTR.");
+  }
+  if (g.payments.some((p) => p.Tax === "VAT")) {
+    how.push("For VAT, use your 9-digit VAT registration number as the reference.");
+  }
+  if (g.payments.some((p) => p.Tax === "PAYE")) {
+    how.push("For PAYE, use your 13-character Accounts Office reference followed by the year and month, as shown on your payment booklet or HMRC online account.");
   }
   const fill = (s: string) =>
     s

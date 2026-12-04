@@ -317,3 +317,11 @@ test("each service's schedule is added once, with a fallback to the service's ow
   const fallback = JSON.stringify(engagementDocument(input()));
   assert.ok(fallback.includes("File at Companies House"), "uses the scope when there is no schedule");
 });
+
+test("services with no signed letter", async () => {
+  const { servicesWithoutLetter } = await import("../src/lib/engagements.ts");
+  const eng = [{ Key: "E1", ClientKey: "C1", Status: "signed", ServiceKeys: '["VAT"]' }, { Key: "E2", ClientKey: "C1", Status: "draft", ServiceKeys: '["PAYROLL"]' }];
+  const cs = [{ Key: "S1", ClientKey: "C1", ServiceKey: "VAT" }, { Key: "S2", ClientKey: "C1", ServiceKey: "BOOKKEEPING", Off: true }];
+  const jobs = [{ Key: "J1", ClientKey: "C1", ServiceKey: "PAYROLL" }, { Key: "J2", ClientKey: "C1", ServiceKey: "SA100" }];
+  assert.deepEqual(servicesWithoutLetter("C1", eng as never, cs as never, jobs as never), { none: ["SA100"], pending: ["PAYROLL"] });
+});

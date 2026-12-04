@@ -7,11 +7,12 @@ import { emailGreeting } from "../lib/comms";
 import { newKey } from "../lib/planning";
 import {
   DEFAULT_REMINDER, REMINDER_PLACEHOLDERS, ReminderGroup, ReminderTemplate, TaxPayment, calcSa, ctDue, fillReminder, isPaid, paymentLabel,
-  poasFor, reminderGroups, saDates, taxYearLabel, taxYearOf, fmtLong,
+  poasFor, reminderGroups, saDates, taxYearLabel, taxYearOf, fmtLong, vatDue, payeDue, taxMonthEnd,
 } from "../lib/taxPayments";
 import { Icon, href } from "./bits";
 import { readSetting, useData, useIndex } from "./data";
 import { CommsTabs, MAIL_SCOPE, mailAllowed, outlookDraft, useCommsPrefs } from "./commsKit";
+import { useRefUses } from "./TaxRefs";
 
 const isCompany = (c: Client) => c.Kind === "Ltd" || c.Kind === "LLP" || !!c.CompanyNumber;
 const num = (v: string) => (v.trim() === "" ? 0 : Number(v.replace(/[£,\s]/g, "")) || 0);
@@ -36,10 +37,15 @@ export function TaxPaymentsTab({ client: c }: { client: Client }) {
   const { data, update, remove } = useData();
   const today = todayIso();
   const mine = (data.taxPayments as TaxPayment[]).filter((p) => p.ClientKey === c.Key);
-  const [adding, setAdding] = useState<"" | "sa" | "ct" | "other">("");
+  const [adding, setAdding] = useState<"" | "sa" | "ct" | "vat" | "paye" | "other">("");
+  const uses = useRefUses(c);
+  const hasVat = uses.vat || !!c.VATNumber || mine.some((p) => p.Tax === "VAT");
+  const hasPaye = uses.paye || !!c.PAYERef || mine.some((p) => p.Tax === "PAYE");
   const [editYear, setEditYear] = useState<string>();
   const years = [...new Set(mine.filter((p) => p.Tax === "SA").map((p) => String(p.EntryYear)))].sort().reverse();
   const ct = mine.filter((p) => p.Tax === "CT").sort((a, b) => String(b.DueDate).localeCompare(String(a.DueDate)));
+  const vat = mine.filter((p) => p.Tax === "VAT").sort((a, b) => String(b.DueDate).localeCompare(String(a.DueDate)));
+  const paye = mine.filter((p) => p.Tax === "PAYE").sort((a, b) => String(b.DueDate).localeCompare(String(a.DueDate)));
   const other = mine.filter((p) => p.Tax === "OTHER").sort((a, b) => String(b.DueDate).localeCompare(String(a.DueDate)));
   const nextDue = mine.filter((p) => !isPaid(p) && Number(p.Amount) > 0 && String(p.DueDate) >= today).sort((a, b) => String(a.DueDate).localeCompare(String(b.DueDate)));
   const overdue = mine.filter((p) => !isPaid(p) && Number(p.Amount) > 0 && String(p.DueDate) < today);
@@ -88,6 +94,8 @@ export function TaxPaymentsTab({ client: c }: { client: Client }) {
       <div className="row-wrap">
         <button type="button" className="btn primary" onClick={() => setAdding("sa")}><Icon name="plus" />Self Assessment year</button>
         {company && <button type="button" className="btn" onClick={() => setAdding("ct")}><Icon name="plus" />Corporation tax</button>}
+        {hasVat && <button type="button" className="btn" onClick={() => setAdding("vat")}><Icon name="plus" />VAT</button>}
+        {hasPaye && <button type="button" className="btn" onClick={() => setAdding("paye")}><Icon name="plus" />PAYE</button>}
         <button type="button" className="btn" onClick={() => setAdding("other")}><Icon name="plus" />Other payment</button>
         <span className="muted" style={{ fontSize: 13, flex: "1 1 220px" }}>
           These feed the payment reminders (Comms › Payment reminders), and the AI knows them when writing letters and emails.
@@ -98,6 +106,7 @@ export function TaxPaymentsTab({ client: c }: { client: Client }) {
         <SaYearForm client={c} year={editYear} onDone={() => { setAdding(""); setEditYear(undefined); }} />
       )}
       {adding === "ct" && <CtForm client={c} company={company} onDone={() => setAdding("")} />}
+      {(adding === "vat" || adding === "paye") && <PeriodForm client={c} tax={adding} onDone={() => setAdding("")} />}
       {adding === "other" && <OtherForm client={c} onDone={() => setAdding("")} />}
 
       {years.map((y) => {
@@ -136,6 +145,18 @@ export function TaxPaymentsTab({ client: c }: { client: Client }) {
           <div className="table-wrap"><table className="grid pay-table"><tbody>{ct.map(row)}</tbody></table></div>
         </section>
       )}
+      {vat.length > 0 && (
+        <section className="card" aria-label="VAT">
+          <div className="card-head"><h2 className="sec-h">VAT</h2></div>
+          <div className="table-wrap"><table className="grid pay-table"><tbody>{vat.map(row)}</tbody></table></div>
+        </section>
+      )}
+      {paye.length > 0 && (
+        <section className="card" aria-label="PAYE">
+          <div className="card-head"><h2 className="sec-h">PAYE and National Insurance</h2></div>
+          <div className="table-wrap"><table className="grid pay-table"><tbody>{paye.map(row)}</tbody></table></div>
+        </section>
+      )}
       {other.length > 0 && (
         <section className="card" aria-label="Other payments">
           <div className="card-head"><h2 className="sec-h">Other payments</h2></div>
@@ -144,7 +165,7 @@ export function TaxPaymentsTab({ client: c }: { client: Client }) {
       )}
       {!mine.length && !adding && (
         <div className="card empty" style={{ padding: 24 }}>
-          No tax payments yet. Add a Self Assessment year {company ? "or corporation tax " : ""}once the return is done, and reminders follow.
+          No tax payments yet. Add a Self Assessment year{company ? ", corporation tax" : ""}{hasVat ? ", a VAT return" : ""}{hasPaye ? ", a PAYE month" : ""} once the amount is known, and reminders follow.
         </div>
       )}
     </div>
@@ -299,6 +320,41 @@ function CtForm({ client: c, company, onDone }: { client: Client; company: boole
         <label>Corporation tax<input className="input mono" inputMode="decimal" placeholder="0.00" value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
         <label>Due (9 months and 1 day after)<input className="input" type="date" value={dueDate} onChange={(e) => setDue(e.target.value)} /></label>
       </div>
+      <div className="form-actions">
+        <button type="button" className="btn" onClick={onDone}>Cancel</button>
+        <button type="button" className="btn primary" onClick={save} disabled={busy || !pe}>Save</button>
+      </div>
+    </section>
+  );
+}
+
+/** A VAT return or a PAYE month: the period it is for, the amount, and the due date worked out from the period. */
+function PeriodForm({ client: c, tax, onDone }: { client: Client; tax: "vat" | "paye"; onDone: () => void }) {
+  const { create } = useData();
+  const idx = useIndex();
+  const today = todayIso();
+  const job = (idx.jobsByClient.get(c.Key) || []).filter((j) => j.ServiceKey === (tax === "vat" ? "VAT" : "PAYROLL") && j.PeriodEnd).sort((a, b) => String(a.PeriodEnd).localeCompare(String(b.PeriodEnd)))[0];
+  const [pe, setPe] = useState(tax === "vat" ? String(job?.PeriodEnd || "") : taxMonthEnd(String(job?.PeriodEnd || today)));
+  const [amount, setAmount] = useState("");
+  const [due, setDue] = useState<string>();
+  const dueDate = due ?? (pe ? (tax === "vat" ? vatDue(pe) : payeDue(pe)) : "");
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    if (!pe || !dueDate) return;
+    setBusy(true);
+    const r: TaxPayment = { Key: newKey("TP"), ClientKey: c.Key, Tax: tax === "vat" ? "VAT" : "PAYE", Kind: tax, TaxYear: tax === "paye" ? taxMonthEnd(pe) : pe, Amount: num(amount), DueDate: dueDate };
+    try { await create("TaxPayments", { ...r, Title: `${c.Title}: ${paymentLabel(r)}` }); onDone(); } finally { setBusy(false); }
+  };
+  const vat = tax === "vat";
+  return (
+    <section className="card pad stack" aria-labelledby="pf-h">
+      <h2 id="pf-h" style={{ margin: 0 }}>{vat ? "Add a VAT payment" : "Add a PAYE payment"}</h2>
+      <div className="form" style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))" }}>
+        <label>{vat ? "VAT period end" : "Tax month ending"}<input className="input" type="date" value={pe} onChange={(e) => { setPe(e.target.value); setDue(undefined); }} /></label>
+        <label>{vat ? "VAT to pay" : "PAYE and NIC to pay"}<input className="input mono" inputMode="decimal" placeholder="0.00" value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
+        <label>{vat ? "Due (1 month and 7 days after)" : "Due (22nd, paid electronically)"}<input className="input" type="date" value={dueDate} onChange={(e) => setDue(e.target.value)} /></label>
+      </div>
+      {!vat && pe && <p className="muted" style={{ margin: 0, fontSize: 13 }}>For the tax month to {fmtDate(taxMonthEnd(pe))}.</p>}
       <div className="form-actions">
         <button type="button" className="btn" onClick={onDone}>Cancel</button>
         <button type="button" className="btn primary" onClick={save} disabled={busy || !pe}>Save</button>

@@ -506,3 +506,16 @@ export function engagementAlerts(engs: Row[], proposals: Row[], versions: Row[],
   }
   return out;
 }
+
+/** Services the client has switched on (or open work for) that no signed letter covers. "pending" are in a letter that is still
+ *  being drafted, approved or signed; "none" are in no letter at all. */
+export function servicesWithoutLetter(clientKey: string, engagements: Row[], clientServices: Row[], jobs: Row[]): { none: string[]; pending: string[] } {
+  const on = new Set<string>();
+  for (const s of clientServices) if (str(s.ClientKey) === clientKey && s.Off !== true && str(s.Off) !== "true" && !str(s.EndedOn) && str(s.ServiceKey)) on.add(str(s.ServiceKey));
+  for (const j of jobs) if (str(j.ClientKey) === clientKey && str(j.ServiceKey) && !["Complete", "Cancelled"].includes(str(j.Status))) on.add(str(j.ServiceKey));
+  const mine = engagements.filter((e) => str(e.ClientKey) === clientKey);
+  const signed = new Set(mine.filter(isInForce).flatMap((e) => readList(e.ServiceKeys)));
+  const live = new Set(mine.filter(isLive).flatMap((e) => readList(e.ServiceKeys)));
+  const keys = [...on].filter((k) => !signed.has(k)).sort();
+  return { none: keys.filter((k) => !live.has(k)), pending: keys.filter((k) => live.has(k)) };
+}

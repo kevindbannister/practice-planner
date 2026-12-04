@@ -20,6 +20,8 @@ import { clientFolder } from "../lib/comms";
 import { clientTypeFor } from "../lib/proposals";
 import { readOnboardingSettings } from "../lib/onboarding";
 import { Row } from "../lib/schema";
+import { officerName, pscName } from "../lib/cosecForms";
+import { ID_LABEL, IdStatus, idOf } from "../lib/cosecCs01";
 import { readSetting, useData } from "./data";
 import { useRoute } from "./bits";
 import { approveOnServer } from "../lib/serverCalls";
@@ -93,6 +95,7 @@ export function AmlTab({ client }: { client: Client }) {
         {pos.current && seals[String(pos.current.Key)] && <div className="kv"><span>Approval</span><span style={seals[String(pos.current.Key)] === "changed" ? { color: "var(--red-ink, #b42318)", fontWeight: 600 } : undefined}>{SEAL_LABEL[seals[String(pos.current.Key)]]}</span></div>}
         {(() => { const last = readShortReviews(pos.current).slice(-1)[0]; return last ? <div className="kv"><span>Last short review</span><span>{fmtDate(last.date)} · {last.by}{last.outcome === "escalated" ? " · full assessment opened" : ""}</span></div> : null; })()}
       </section>
+      {(client.Kind === "Ltd" || client.Kind === "LLP") && <PeopleIdCard client={client} />}
       {shortOn && !open && pos.current && <ShortReviewForm client={clientRow()} cur={pos.current} rows={data.amlAssessments} settings={settings} independent={s.cfg.independentReview} changes={seen.length > 0} seen={seen} today={today} s={s} onDone={() => setShortOn(false)} />}
 
       <section className="card pad stack" aria-label="Review triggers">
@@ -527,6 +530,66 @@ function KycCard({ client }: { client: Row }) {
           ) : <p className="muted" style={{ margin: 0, fontSize: 13 }}>Waiting for the client's answers.</p>}
         </>
       )}
+    </section>
+  );
+}
+
+/** A company's directors and people with significant control, each with whether their identity has been verified, so no one is
+ *  missed. The status is the one kept on the Co Sec registers (changing it here changes it there); a director who is also a PSC
+ *  is one line. Large shareholders with no role are listed to check in the assessment. */
+function PeopleIdCard({ client }: { client: Client }) {
+  const { data, update } = useData();
+  const today = todayIso();
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState("");
+  const norm = (x: string) => x.toLowerCase().replace(/[^a-z ]/g, "").replace(/\s+/g, " ").trim();
+  type Line = { name: string; roles: string[]; rows: { list: "CoSecOfficers" | "CoSecPscs"; row: Row }[]; id: IdStatus; on: string; personKey: string };
+  const lines = new Map<string, Line>();
+  const add = (list: "CoSecOfficers" | "CoSecPscs", r: Row, name: string, role: string) => {
+    const k = norm(name);
+    const l = lines.get(k) || { name, roles: [], rows: [], id: "" as IdStatus, on: "", personKey: "" };
+    l.roles.push(role); l.rows.push({ list, row: r });
+    const id = idOf(r); if (id && (!l.id || l.id === "pending")) { l.id = id; l.on = String(r.IdCheckedOn || "").slice(0, 10); }
+    if (r.PersonClientKey) l.personKey = String(r.PersonClientKey);
+    lines.set(k, l);
+  };
+  for (const o of data.cosecOfficers.filter((o) => o.ClientKey === client.Key && o.Status === "current" && o.Kind !== "corporate")) add("CoSecOfficers", o, officerName(o), o.Role === "secretary" ? "Secretary" : o.Role === "member" ? "LLP member" : "Director");
+  for (const p of data.cosecPscs.filter((p) => p.ClientKey === client.Key && p.Status === "current" && (!p.Kind || p.Kind === "individual"))) add("CoSecPscs", p, pscName(p), "Person with significant control");
+  const co = cosecOwnership(String(client.Key), data as never, today);
+  const holders = co.people.filter((p) => !p.corporate && (p.sharePercent ?? 0) > 25 && !lines.has(norm(p.name)));
+  const all = [...lines.values()];
+  const done = all.filter((l) => l.id === "verified" || l.id === "exempt").length;
+  const set = async (l: Line, id: string) => {
+    setBusy(l.name); setErr("");
+    try { for (const r of l.rows) await update(r.list, r.row, { IdStatus: id, IdCheckedOn: id ? today : "" }); } catch { setErr("Couldn't save that. Try again."); } finally { setBusy(""); }
+  };
+  return (
+    <section className="card pad stack" aria-labelledby="aml-ppl-h" style={{ gap: 8 }}>
+      <div className="card-title-row">
+        <h2 id="aml-ppl-h" className="sec-h">People to verify</h2>
+        {all.length > 0 && <span className={`chip ${done === all.length ? "green" : "amber"}`}>{done} of {all.length} verified</span>}
+      </div>
+      {!all.length && !holders.length ? (
+        <p className="muted" style={{ margin: 0 }}>No directors or people with significant control are recorded. <a href={href("cosec", "company", String(client.Key))}>Add them in Co Sec</a> to check each one's identity here.</p>
+      ) : (
+        <>
+          {all.map((l) => (
+            <div key={l.name} className="kv" style={{ alignItems: "center" }}>
+              <span>
+                {l.personKey ? <a href={href("clients", l.personKey, "aml")}>{l.name}</a> : l.name}
+                <span className="muted" style={{ fontSize: 13 }}> · {[...new Set(l.roles)].join(", ")}{l.on && l.id ? ` · checked ${fmtDate(l.on)}` : ""}</span>
+              </span>
+              <select className="input" style={{ width: "auto" }} aria-label={`Identity verification for ${l.name}`} value={l.id} disabled={busy === l.name} onChange={(e) => void set(l, e.target.value)}>
+                {(Object.keys(ID_LABEL) as IdStatus[]).map((v) => <option key={v} value={v}>{ID_LABEL[v]}</option>)}
+              </select>
+            </div>
+          ))}
+          {holders.map((h) => (
+            <div key={h.name} className="kv"><span>{h.name}<span className="muted" style={{ fontSize: 13 }}> · shareholder, {h.sharePercent}%</span></span><span className="muted" style={{ fontSize: 13 }}>Not a director or PSC: check them in the assessment</span></div>
+          ))}
+        </>
+      )}
+      {err && <p className="error-text" role="alert">{err}</p>}
     </section>
   );
 }
