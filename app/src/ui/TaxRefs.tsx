@@ -1,9 +1,10 @@
-// The client's tax references: grouped by tax, sensitive codes hidden until shown, copy buttons, a
-// format check while editing, and the HMRC agent authorisation for each tax. See lib/taxRefs.ts.
+// The client's tax references: grouped by tax, sensitive codes hidden until shown, copy buttons and a format check while
+// editing. A company's Companies House codes live in its profile and the main contact's UTR and NI on the contact card
+// (RefRow); the HMRC agent authorisation for each tax is on the Engagement page (HmrcAuthCard). See lib/taxRefs.ts.
 import { useState } from "react";
 import { Client, fmtDate, todayIso } from "../lib/domain";
 import { newKey } from "../lib/planning";
-import { AUTH_LABEL, AUTH_STATE_CHIP, AUTH_STATE_LABEL, RefGroup, RefUses, allFields, authRow, authState, check, groupsFor, mask } from "../lib/taxRefs";
+import { AUTH_LABEL, AUTH_STATE_CHIP, AUTH_STATE_LABEL, RefGroup, RefUses, authRow, authState, check, groupsFor, mask } from "../lib/taxRefs";
 import { CopyButton } from "./bits";
 import { AddEmpty } from "./AddEmpty";
 import { useData } from "./data";
@@ -11,8 +12,10 @@ import { useData } from "./data";
 export function TaxRefsCard({ client }: { client: Client }) {
   const { data, update } = useData();
   const uses = useRefUses(client);
-  const groups = groupsFor(client, uses);
-  const fields = allFields(client, uses);
+  const company = client.Kind === "Ltd" || client.Kind === "LLP";
+  // shown elsewhere for a company: Companies House codes in the profile, the main contact's UTR and NI on the contact card
+  const groups = groupsFor(client, uses).filter((g) => !(company && (g.key === "ch" || g.key === "sa")));
+  const fields: [string, string][] = groups.flatMap((g) => g.fields.map((f) => [f.key, f.label] as [string, string]));
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [shown, setShown] = useState<Record<string, boolean>>({});
@@ -62,7 +65,7 @@ export function TaxRefsCard({ client }: { client: Client }) {
         <div key={g.key} className="stack" style={{ gap: 4, borderTop: "1px solid var(--line)", paddingTop: 8 }}>
           <div className="row-wrap" style={{ justifyContent: "space-between" }}>
             <strong style={{ fontSize: 13 }}>{g.label}</strong>
-            {g.auth && <AuthChip client={client} group={g} today={today} rows={data.authorisations} />}
+            {g.auth && <AuthBadge client={client} group={g} today={today} rows={data.authorisations} />}
           </div>
           {g.fields.map((f) => {
             const v = String(client[f.key] ?? "").trim();
@@ -134,4 +137,52 @@ export function useRefUses(client: Client): RefUses {
     ...data.clientServices.filter((s) => s.ClientKey === client.Key && s.Off !== true && s.Off !== "true").map((s) => String(s.ServiceKey || "")),
   ]);
   return { vat: keys.has("VAT"), paye: keys.has("PAYROLL") || keys.has("CIS") || String(client.CISStatus) === "registered" };
+}
+
+/** One reference shown on its own (in the profile or on the contact card): the value, hidden until shown if it is sensitive,
+ *  a copy button and a format warning, or a dash and + when it is empty. */
+export function RefRow({ client, field, label, sensitive }: { client: Client; field: string; label: string; sensitive?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const v = String(client[field] ?? "").trim();
+  const bad = check(field, v);
+  return (
+    <div className="kv">
+      <span>{label}</span>
+      {!v ? <AddEmpty client={client} fields={[[field, label]]} label={label} check={(k, val) => check(k, val)} /> : (
+        <span className="copy-val">
+          <span className="mono">{!sensitive || open ? v : mask(v)}</span>
+          {sensitive && <button type="button" className="linkbtn" aria-pressed={open} aria-label={`${open ? "Hide" : "Show"} ${label}`} onClick={() => setOpen(!open)}>{open ? "Hide" : "Show"}</button>}
+          <CopyButton value={v} label={label.toLowerCase()} />
+          {bad && <span title={bad} aria-label={bad} style={{ color: "var(--amber-ink)", cursor: "help" }}>⚠</span>}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** A small read-only chip on the Details page linking to where the authorisation is kept. */
+function AuthBadge({ client, group, today, rows }: { client: Client; group: RefGroup; today: string; rows: ReturnType<typeof useData>["data"]["authorisations"] }) {
+  const st = authState(authRow(rows, client.Key, group.auth!), today);
+  return <a href={`#/clients/${encodeURIComponent(client.Key)}/engagement`} className={`chip ${AUTH_STATE_CHIP[st]}`} title={`HMRC agent authorisation for ${AUTH_LABEL[group.auth!]}: change it on the Engagement page`}>{AUTH_STATE_LABEL[st]}</a>;
+}
+
+/** The HMRC agent authorisations for each tax that applies to the client, with the date the link was sent and when it expires. */
+export function HmrcAuthCard({ client }: { client: Client }) {
+  const { data, store } = useData();
+  const uses = useRefUses(client);
+  const today = todayIso();
+  const groups = groupsFor(client, uses).filter((g) => g.auth);
+  if (!groups.length) return null;
+  return (
+    <section className="card pad stack" aria-labelledby="hmrcauth-h" style={{ gap: 8 }}>
+      <h2 id="hmrcauth-h" style={{ margin: 0 }}>HMRC agent authorisations</h2>
+      {!store.hasList("Authorisations") && <p className="muted" style={{ margin: 0 }}>The authorisations list isn't set up yet. It is added automatically when the planner starts.</p>}
+      {groups.map((g) => (
+        <div key={g.key} className="row-wrap" style={{ justifyContent: "space-between", borderTop: "1px solid var(--line)", paddingTop: 8 }}>
+          <strong style={{ fontSize: 13 }}>{AUTH_LABEL[g.auth!]}</strong>
+          <AuthChip client={client} group={g} today={today} rows={data.authorisations} />
+        </div>
+      ))}
+    </section>
+  );
 }

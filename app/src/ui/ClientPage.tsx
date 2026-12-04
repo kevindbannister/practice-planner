@@ -50,7 +50,7 @@ import { AddEmpty } from "./AddEmpty";
 import { useStaff } from "./staffKit";
 import { DisengageTab } from "./Disengage";
 import { AmlCard, AmlTab } from "./AmlTab";
-import { TaxRefsCard } from "./TaxRefs";
+import { HmrcAuthCard, RefRow, TaxRefsCard } from "./TaxRefs";
 import { ClientForms } from "./Forms";
 import { MemosCard } from "./ClientExtras";
 import { addDays as addDaysIso } from "../lib/planning";
@@ -289,6 +289,8 @@ function ClientCards({ client: c, jobs, ids }: { client: Client; jobs: Job[]; id
           <div className="kv"><span>Email</span><span>{c.Email ? <a href={`mailto:${c.Email}`}>{c.Email}</a> : <AddEmpty client={c} fields={[["Email", "Email"]]} label="email" kind="email" />}</span></div>
           <div className="kv"><span>Mobile</span><span className="mono">{(c.Mobile as string) || <AddEmpty client={c} fields={[["Mobile", "Mobile"]]} label="mobile" kind="tel" />}</span></div>
           {c.Phone && <div className="kv"><span>Phone</span><span className="mono">{c.Phone as string}</span></div>}
+          {company && <RefRow client={c} field="UTR" label="Their UTR" sensitive />}
+          {company && <RefRow client={c} field="NINumber" label="Their NI number" sensitive />}
         </>
       )}
     />
@@ -369,7 +371,9 @@ function ProfileCard({ client: c }: { client: Client }) {
       {company && row("Incorporated", c.Incorporated ? fmtDate(c.Incorporated as string) : <AddEmpty client={c} fields={[["Incorporated", "Incorporated"]]} label="date incorporated" kind="date" />)}
       {row("Client since", c.Engaged ? fmtDate(c.Engaged as string) : <AddEmpty client={c} fields={[["Engaged", "Client since"]]} label="client since date" kind="date" />)}
       {trading && row("Year end", c.YearEnd ? fmtDate(`2000-${c.YearEnd}`, { year: false }) : "")}
-      {company && row("Companies House", c.CompanyNumber ? <a href={companiesHouseUrl(String(c.CompanyNumber))} target="_blank" rel="noreferrer">{String(c.CompanyNumber)}</a> : "")}
+      {company && <RefRow client={c} field="CompanyNumber" label="Company number" />}
+      {company && c.CompanyNumber ? row("Companies House", <a href={companiesHouseUrl(String(c.CompanyNumber))} target="_blank" rel="noreferrer">Open the register ↗</a>) : null}
+      {company && <RefRow client={c} field="CHAuthCode" label="Authentication code" sensitive />}
       {trading && row("Nature of business", [c.SIC, c.BusinessActivity].filter(Boolean).join(" · ") || <AddEmpty client={c} fields={[["BusinessActivity", "Nature of business"]]} label="nature of business" />)}
       {c.Website ? row("Website", <a href={String(c.Website).startsWith("http") ? String(c.Website) : `https://${c.Website}`} target="_blank" rel="noreferrer">{String(c.Website)}</a>) : null}
     </section>
@@ -379,6 +383,7 @@ function ProfileCard({ client: c }: { client: Client }) {
 /** Current directors, secretaries and people with significant control, from the Co Sec registers. */
 function PeopleCard({ client: c }: { client: Client }) {
   const { data } = useData();
+  const idx = useIndex();
   const officers = data.cosecOfficers.filter((o) => o.ClientKey === c.Key && o.Status === "current");
   const pscs = data.cosecPscs.filter((p) => p.ClientKey === c.Key && p.Status === "current");
   return (
@@ -389,12 +394,23 @@ function PeopleCard({ client: c }: { client: Client }) {
       </div>
       {officers.length === 0 && pscs.length === 0 ? <div className="empty">None recorded. Import them in Co Sec.</div> : (
         <>
-          {officers.map((o) => (
-            <div className="kv" key={String(o.Key)}>
-              <span>{officerName(o)}</span>
-              <span>{String(o.Role || "Director")}{o.AppointedOn ? <span className="muted"> · since {fmtDate(String(o.AppointedOn))}</span> : null}</span>
-            </div>
-          ))}
+          {officers.map((o) => {
+            const person = o.PersonClientKey ? idx.clientByKey.get(String(o.PersonClientKey)) : undefined;
+            return (
+              <div key={String(o.Key)} className="stack" style={{ gap: 2 }}>
+                <div className="kv">
+                  <span>{person ? <a href={href("clients", person.Key)}>{officerName(o)}</a> : officerName(o)}</span>
+                  <span>{String(o.Role || "Director")}{o.AppointedOn ? <span className="muted"> · since {fmtDate(String(o.AppointedOn))}</span> : null}</span>
+                </div>
+                {person ? (
+                  <div style={{ paddingLeft: 12 }}>
+                    <RefRow client={person} field="UTR" label="UTR" sensitive />
+                    <RefRow client={person} field="NINumber" label="NI number" sensitive />
+                  </div>
+                ) : <div className="muted" style={{ fontSize: 13, paddingLeft: 12 }}>Not linked to their own client record, so their UTR and NI aren't shown. Link them in Co Sec.</div>}
+              </div>
+            );
+          })}
           {pscs.length > 0 && <div className="muted" style={{ fontSize: 13, marginTop: 4 }}>Significant control</div>}
           {pscs.map((p) => (
             <div className="kv" key={String(p.Key)}>
@@ -547,6 +563,7 @@ function EngagementTab({ client: c, jobs }: { client: Client; jobs: Job[] }) {
           {c.RetentionYears ? <div className="kv"><span>Data kept after leaving</span><span>{c.RetentionYears} years</span></div> : null}
         </div>
       )}
+      <HmrcAuthCard client={c} />
       <section className="stack" aria-labelledby="clr-h">
         <h2 id="clr-h" className="sec-h" style={{ margin: 0 }}>Professional clearance</h2>
         <ClearanceTab client={c} />
