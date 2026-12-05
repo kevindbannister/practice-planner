@@ -25,14 +25,20 @@ export function recentLabel(parts: string[], clientName?: (key: string) => strin
   return p[1] ? `${base} · ${clientName?.(p[p.length - 1]) || title(p[1])}` : base;
 }
 
-/** Adds a page to the front of the list (once), keeping the newest few. */
+/** Adds a page to the front of the list (once), keeping the newest few. Two routes to the same page
+ *  ("#/plan" and "#/plan/week") show the same name, so a name appears once too: the latest visit wins. */
 export function pushRecent(list: RecentTab[], tab: RecentTab, max = RECENT_MAX): RecentTab[] {
-  return [tab, ...list.filter((t) => t.path !== tab.path)].slice(0, max);
+  return [tab, ...list.filter((t) => t.path !== tab.path && t.label !== tab.label)].slice(0, max);
 }
 export function dropRecent(list: RecentTab[], path: string): RecentTab[] { return list.filter((t) => t.path !== path); }
 
 export function readRecent(): RecentTab[] {
-  try { const v = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]"); return Array.isArray(v) ? v.filter((t) => t && typeof t.path === "string" && typeof t.label === "string") : []; } catch { return []; }
+  try {
+    const v = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]");
+    if (!Array.isArray(v)) return [];
+    const seen = new Set<string>();
+    return v.filter((t) => t && typeof t.path === "string" && typeof t.label === "string" && !seen.has(t.label) && (seen.add(t.label), true));
+  } catch { return []; }
 }
 export function writeRecent(list: RecentTab[]): void {
   try { localStorage.setItem(RECENT_KEY, JSON.stringify(list)); } catch { /* fine */ }

@@ -49,6 +49,8 @@ export function ClientsPage() {
   const attentionCount = rows.filter((r) => r.attention).length;
   const customDefs = useCustomDefs();
   const shown = rows.filter((r) => matchRow(f, r, customDefs));
+  // until any client is linked to Xama, "Not linked to Xama" on every row is noise: show a dash instead
+  const xamaUsed = data.clients.some((c) => { const s = String(c.XamaStatus || "").toLowerCase(); return !!s && s !== "not linked"; });
   const serviceOptions = useMemo(() => data.services.filter((s) => s.Title).map((s) => ({ key: String(s.Key), title: String(s.Title) })).sort((a, b) => a.title.localeCompare(b.title)), [data.services]);
   const groupOptions = data.groups.map((g) => ({ key: String(g.Key), title: String(g.Title) }));
   const nFilters = activeFilters(f);
@@ -138,7 +140,7 @@ export function ClientsPage() {
             </thead>
             <tbody>
               {shown.map(({ client: c, next, groupRows, services, stage }) => {
-                const aml = amlLabel(c.XamaStatus);
+                const aml = xamaUsed ? amlLabel(c.XamaStatus) : { text: "—", warn: false };
                 return (
                   <tr key={c.Key} className={`clickable${c.Key === selectedKey ? " selected" : ""}`} onClick={() => select(c.Key)}>
                     <td onClick={(e) => e.stopPropagation()}><input type="checkbox" aria-label={`Tick ${c.Title}`} checked={picked.has(c.Key)} onChange={() => toggleOne(c.Key)} /></td>
@@ -159,7 +161,7 @@ export function ClientsPage() {
                       </div>
                     </td>
                     <td className="muted">{groupRows.map((g) => g.Title).join(", ") || "—"}</td>
-                    <td className="muted">{services.length ? <>{services.slice(0, 3).map((k) => idx.serviceName.get(k) || k).join(", ")}{services.length > 3 ? ` +${services.length - 3}` : ""}</> : "—"}</td>
+                    <td className="muted cl-services" title={services.map((k) => idx.serviceName.get(k) || k).join(", ")}>{services.length ? <>{idx.serviceName.get(services[0]) || services[0]}{services.length > 1 ? <span className="cl-more">+{services.length - 1}</span> : null}</> : "—"}</td>
                     <td className="num mono">{Number(c.AnnualFees) ? fmtMoney(Number(c.AnnualFees)) : <span className="muted">—</span>}</td>
                     <td>
                       {next ? (

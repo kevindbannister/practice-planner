@@ -160,7 +160,7 @@ export function HomePage() {
                 </div>
               </div>
             ) : (
-              <div className="hero-hours"><div className="hero-hours-tx"><span>Not a working day{todayBizCap ? ` · business ${fmtHours(todayBiz) || "0h"} of ${fmtHours(todayBizCap)}` : ""}</span></div></div>
+              <div className="hero-hours is-off"><div className="hero-hours-tx"><span>Not a working day{todayBizCap ? ` · business ${fmtHours(todayBiz) || "0h"} of ${fmtHours(todayBizCap)}` : ""}</span></div></div>
             )}
             <div className="row-wrap">
               <a className="btn" href="#/practice">Practice view</a>

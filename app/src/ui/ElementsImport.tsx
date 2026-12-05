@@ -59,7 +59,7 @@ export function ElementsImport() {
 
   return (
     <>
-      <button type="button" className="btn" onClick={() => setOpen(true)}><Icon name="download" />Elements links</button>
+      <button type="button" className="btn" onClick={() => setOpen(true)}><Icon name="download" />Import Elements links</button>
       {open && (
         <div className="search-wrap" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && close()}>
           <div className="search-dialog" role="dialog" aria-modal="true" aria-label="Import Elements links" style={{ maxWidth: 760, maxHeight: "86vh", overflow: "auto", padding: 18 }}>

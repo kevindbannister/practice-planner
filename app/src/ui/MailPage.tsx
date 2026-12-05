@@ -166,8 +166,8 @@ export function MailPage() {
       <CommsTabs current="mail" />
       <div className="page-head">
         <div>
-          <h1>Email</h1>
-          <p className="muted" style={{ margin: "4px 0 0", fontSize: 13 }}>
+          <h1 className="sr-only">Email</h1>
+          <p className="muted" style={{ margin: 0, fontSize: 13 }}>
             {folder ? `${folder.name}: ${folder.total} message${folder.total === 1 ? "" : "s"}${folder.unread ? `, ${folder.unread} unread` : ""}` : "Loading your folders…"}
             {items.length ? ` · ${clientCount} from clients${next ? " so far" : ""}` : ""}
           </p>

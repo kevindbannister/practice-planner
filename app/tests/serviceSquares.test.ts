@@ -5,11 +5,13 @@ import { clientStage } from "../src/lib/clientStage";
 
 const T = "2026-12-03";
 
-test("colour: green when done, grey, orange inside six weeks, red inside two weeks or late", () => {
+test("colour: green when done, grey, orange inside six weeks, red only once late", () => {
   assert.equal(stateFor(true, "2026-12-05", T).state, "done");
   assert.equal(stateFor(false, "2027-03-31", T).state, "todo");
   assert.equal(stateFor(false, "2027-01-14", T).state, "soon"); // 42 days
-  assert.equal(stateFor(false, "2026-12-17", T).state, "late"); // 14 days
+  assert.equal(stateFor(false, "2026-12-17", T).state, "soon"); // 14 days: not late yet
+  assert.equal(stateFor(false, "2026-12-03", T).state, "soon"); // due today
+  assert.equal(stateFor(false, "2026-12-02", T).state, "late"); // a day late
   assert.equal(stateFor(false, "2026-11-30", T).state, "late");
   assert.equal(stateFor(false, "", T).state, "todo");
 });
@@ -24,7 +26,7 @@ test("only the latest period that has ended shows; earlier ones are history and 
     { Key: "x", ServiceKey: "VAT", PeriodEnd: "2026-07-31", Deadline: "2026-09-07", Status: "Cancelled" },
   ];
   const { now, coming } = squaresFromJobs(["VAT", "ACCS_LTD"], jobs, T);
-  assert.deepEqual(now.map((s) => [s.service, s.periodEnd, s.state]), [["ACCS_LTD", "2026-03-31", "done"], ["VAT", "2026-10-31", "late"]]);
+  assert.deepEqual(now.map((s) => [s.service, s.periodEnd, s.state]), [["ACCS_LTD", "2026-03-31", "done"], ["VAT", "2026-10-31", "soon"]]);
   assert.equal(now[0].period, "Year end 31 Mar 2026");
   assert.equal(now[0].note, "Done 14 Nov 2026");
   assert.equal(now[1].note, "Due 7 Dec 2026 · 4 days");

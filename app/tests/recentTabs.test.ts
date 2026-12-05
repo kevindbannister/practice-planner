@@ -18,8 +18,15 @@ test("a page comes to the front once, and the list keeps the newest few", () => 
   l = pushRecent(l, { path: "sales", label: "Sales" });
   l = pushRecent(l, { path: "plan", label: "Plan" });
   assert.deepEqual(l.map((t) => t.path), ["plan", "sales"]);
-  for (let i = 0; i < 12; i++) l = pushRecent(l, { path: `p${i}`, label: "x" }, 8);
+  for (let i = 0; i < 12; i++) l = pushRecent(l, { path: `p${i}`, label: `Page ${i}` }, 8);
   assert.equal(l.length, 8);
   assert.equal(l[0].path, "p11");
   assert.deepEqual(dropRecent(l, "p11").map((t) => t.path)[0], "p10");
+});
+
+test("two routes to the same page show once, as the latest visit", () => {
+  let l = pushRecent([], { path: "plan", label: "Plan · Week" });
+  l = pushRecent(l, { path: "home", label: "Home" });
+  l = pushRecent(l, { path: "plan/week", label: "Plan · Week" });
+  assert.deepEqual(l.map((t) => t.path), ["plan/week", "home"]);
 });

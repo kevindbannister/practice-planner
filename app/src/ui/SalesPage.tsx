@@ -61,21 +61,33 @@ function Overview() {
   const open = s.opps.filter(isOpenOpp);
   const due = open.filter((o) => o.FollowUp).sort((a, b) => String(a.FollowUp).localeCompare(String(b.FollowUp))).slice(0, 8);
   const untouched = open.filter((o) => o.Stage === s.stages[0].key && !o.LastContact);
+  if (!s.opps.length && !s.leads.length) {
+    return <div className="card empty"><p>No leads or opportunities yet. <a href="#/sales/leads">Add your first lead</a>.</p></div>;
+  }
+  const tiles: [string, string, boolean, string][] = [
+    ["Open opportunities", String(t.open), false, "#/sales/pipeline"],
+    ["Pipeline value", money(t.value) || "£0", false, "#/sales/pipeline"],
+    ["Follow-ups overdue", String(t.overdue), t.overdue > 0, "#/sales/pipeline"],
+    ["Won", String(t.won), false, "#/sales/pipeline"],
+    ["Lost", String(t.lost), false, "#/sales/pipeline"],
+    ["Deferred", String(t.deferred), false, "#/sales/pipeline"],
+  ];
+  const stages = s.stages.filter((st) => t.byStage[st.key]?.count);
   return (
     <>
-      <div className="grid-stats" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 12, marginBottom: 16 }}>
-        {[["Open opportunities", String(t.open)], ["Pipeline value", money(t.value) || "£0"], ["Follow-ups overdue", String(t.overdue)], ["Won", String(t.won)], ["Lost", String(t.lost)], ["Deferred", String(t.deferred)]].map(([k, v]) => (
-          <div className="card" key={k} style={{ padding: 14 }}><div className="muted" style={{ fontSize: 13 }}>{k}</div><div style={{ fontSize: 26, fontWeight: 700 }}>{v}</div></div>
-        ))}
+      <div className="tl-summary" role="list" aria-label="Sales summary" style={{ marginBottom: 16 }}>
+        {tiles.map(([k, v, warn, to]) => <a key={k} role="listitem" className="tl-sum" href={to}><span className="tl-sum-label">{k}</span><strong className={warn ? "warn" : ""}>{v}</strong></a>)}
       </div>
-      <div className="card" style={{ padding: 14, marginBottom: 16 }}>
-        <h2 style={{ marginTop: 0 }}>By stage</h2>
-        <table className="grid"><tbody>
-          {s.stages.map((st) => (
-            <tr key={st.key}><td>{st.label}</td><td>{t.byStage[st.key]?.count || 0}</td><td>{money(t.byStage[st.key]?.value)}</td></tr>
-          ))}
-        </tbody></table>
-      </div>
+      {stages.length > 0 && (
+        <div className="card" style={{ padding: 14, marginBottom: 16 }}>
+          <h2 style={{ marginTop: 0 }}>By stage</h2>
+          <table className="grid"><tbody>
+            {stages.map((st) => (
+              <tr key={st.key}><td>{st.label}</td><td>{t.byStage[st.key]?.count || 0}</td><td>{money(t.byStage[st.key]?.value)}</td></tr>
+            ))}
+          </tbody></table>
+        </div>
+      )}
       <div className="card" style={{ padding: 14, marginBottom: 16 }}>
         <h2 style={{ marginTop: 0 }}>Follow-ups</h2>
         {due.length ? <ul className="plain">{due.map((o) => (
@@ -88,9 +100,6 @@ function Overview() {
           <h2 style={{ marginTop: 0 }}>New and not yet contacted</h2>
           <ul className="plain">{untouched.map((o) => <li key={o.Key}><a href={href("sales", "opp", o.Key)}>{o.Title}</a> <span className="muted">· {s.nameOf(o)}</span></li>)}</ul>
         </div>
-      )}
-      {!s.opps.length && !s.leads.length && (
-        <div className="card empty"><p>No leads yet. <a href="#/sales/leads">Add your first lead</a>.</p></div>
       )}
     </>
   );

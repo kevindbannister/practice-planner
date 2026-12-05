@@ -294,9 +294,9 @@ export function UnplannedTray({ tray, today, narrow, dropOver, card, wide }: { t
           )}
         </div>
       )}
-      <label className="row-wrap" style={{ gap: 6, fontSize: 13 }} title="Show jobs we already have the records for, even when their deadline is later than the limit above">
+      <label className="tray-check" title="Show jobs we already have the records for, even when their deadline is later than the limit above">
         <input type="checkbox" checked={tray.withRecords} onChange={(e) => tray.setWithRecords(e.target.checked)} />
-        Also show jobs we have records for, whatever the deadline
+        <span>Also show jobs we have records for, whatever the deadline</span>
       </label>
       <label className="search" style={{ maxWidth: "none", flex: "0 0 auto", minHeight: 40 }}>
         <Icon name="search" />

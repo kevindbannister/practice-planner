@@ -60,7 +60,6 @@ export function QuickAddProvider({ children, ready }: { children: ReactNode; rea
   return (
     <Ctx.Provider value={value}>
       {children}
-      {ready && <button type="button" className="fab only-phone" aria-label="Add a task" onClick={() => open()}><Icon name="plus" size={26} /></button>}
       {dlg && createPortal(<QuickAddDialog defaults={dlg} onClose={() => setDlg(undefined)} onQueue={(row) => set(enqueue(readQueue(), row, new Date().toISOString()))} />, document.body)}
     </Ctx.Provider>
   );

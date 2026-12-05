@@ -338,7 +338,7 @@ function Line({ name, serviceKey, slot, total, c, ahead: aheadLabel, onOpen, ban
       </th>
       {bands.map((b) => (
         <td key={b} className="num" data-label={BAND_LABEL[b]}>
-          <Count n={c[b]} href={link?.(b)} className={`hw-cell ${b}${c[b] ? " on" : ""}`} label={`${name}, ${BAND_LABEL[b].toLowerCase()}`}>{c[b]}</Count>
+          {c[b] ? <Count n={c[b]} href={link?.(b)} className={`hw-cell ${b} on`} label={`${name}, ${BAND_LABEL[b].toLowerCase()}`}>{c[b]}</Count> : <span className="hw-cell-none" aria-label={`${name}, ${BAND_LABEL[b].toLowerCase()}: none`} />}
         </td>
       ))}
       <td className="ahead">

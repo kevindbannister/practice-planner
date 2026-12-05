@@ -39,7 +39,7 @@ export function CompliancePage() {
   return (
     <div className="page">
       <ItemTabs item="compliance" />
-      <div className="page-head"><div><h1>Compliance</h1><p className="muted tip" style={{ margin: "4px 0 0" }}>The practice's own regulatory risk. The planner records dates and decisions; it never deletes anything or contacts anyone.</p></div></div>
+      <div className="page-head"><div><h1 className="sr-only">Compliance</h1><p className="muted tip" style={{ margin: 0 }}>The practice's own regulatory risk. The planner records dates and decisions; it never deletes anything or contacts anyone.</p></div></div>
       {!logsLoaded && <div className="note" role="status">Still loading the compliance and audit logs. Figures on this page will fill in shortly.</div>}
       {tab === "overview" && <Overview years={years} today={today} />}
       {tab === "obligations" && <Obligations today={today} />}

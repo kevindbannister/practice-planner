@@ -65,12 +65,11 @@ function TasksWorkspace({ scope }: { scope?: { clientKey: string; label: string 
   const grouped = view === "list" || view === "mindmap";
   const groupValue = view === "mindmap" ? mapBy : by, setGroup = (g: GroupBy) => (view === "mindmap" ? setMapBy(g) : setBy(g));
   const line = (t: ReturnType<typeof readTask>, nested = false) => isJobItem(t) ? (
-    <li key={t.key} className="row-wrap tv-jobrow" style={{ gap: 8, alignItems: "center", padding: "6px 0", borderBottom: "1px solid var(--line, #e3e7ee)" }}>
+    <li key={t.key} className="row-wrap tv-jobrow clickable" style={{ gap: 8, alignItems: "center", padding: "6px 0", borderBottom: "1px solid var(--line, #e3e7ee)", cursor: "pointer" }} onClick={() => open({ kind: "job", key: jobKeyOf(t) })}>
       <span className="chip tv-jobtag">Job</span>
-      <button type="button" className="linkbtn" style={{ flex: "1 1 180px", textAlign: "left", minHeight: 36, fontWeight: 600 }} onClick={() => open({ kind: "job", key: jobKeyOf(t) })}>{t.title}</button>
+      <button type="button" className="linkbtn" style={{ flex: "1 1 180px", textAlign: "left", minHeight: 36, fontWeight: 600 }} onClick={(e) => { e.stopPropagation(); open({ kind: "job", key: jobKeyOf(t) }); }}>{t.title}</button>
       {t.owner && <span className="muted">{t.owner}</span>}
       {t.dueDate && <span className={`chip${t.dueDate < today ? " red" : ""}`}>{t.dueDate < today ? "Was due" : "Due"} {fmtDate(t.dueDate, { year: false })}</span>}
-      <button type="button" className="btn small" onClick={() => open({ kind: "job", key: jobKeyOf(t) })}>Open job</button>
     </li>
   ) : <TaskLine key={t.key} t={nested ? t : { ...t, parentKey: by === "none" ? "" : t.parentKey }} onToggle={() => void k.toggle(t)} onPriority={(p) => void k.one(t.key, { priority: p }, "Priority set")} onDue={(d) => void k.one(t.key, { due: d || null }, "Due date set")} subline={jobLine(t)} childCount={childProgress(k.rows, t.key)} />;
   return (

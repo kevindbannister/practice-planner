@@ -1,6 +1,6 @@
 // The squares across the top of a client's overview: one per service, showing the period that is live now (the latest one that
 // has ended), coloured by where it stands. Green: done (the job was ticked off). Grey: still to do. Orange: within six weeks of
-// the deadline. Red: the last two weeks, or late. Periods that haven't ended yet are "coming up", and earlier ones are history.
+// the deadline. Red: only once late (the deadline has passed). Periods that haven't ended yet are "coming up", and earlier ones are history.
 //
 // For a client we don't yet do the work for (a prospect, or one being onboarded) there may be no jobs: then the period comes from
 // the year end or the tax year, and it only counts as done if something we trust says so (Companies House, for accounts and the
@@ -19,7 +19,7 @@ export type ComingUp = { service: string; label: string; icon: string; period: s
 export type ChFacts = { accountsMadeUpTo?: string; accountsNextPeriodEnd?: string; accountsNextDue?: string; csMadeUpTo?: string; csNextMadeUpTo?: string; csNextDue?: string };
 
 export const SOON_DAYS = 42; // six weeks
-export const LATE_DAYS = 14; // the last two weeks
+export const LATE_DAYS = 14; // the last two weeks: the note counts the days down
 
 const ORDER = ["ACCS_LTD", "ACCS_LLP", "SE_ACCOUNTS", "CHARITY_ACCOUNTS", "CT600", "VAT", "PAYROLL", "CIS", "CS01", "SA100", "SA800", "MGMT_ACCOUNTS", "BOOKKEEPING"];
 const LABELS: Record<string, string> = {
@@ -56,12 +56,12 @@ export function periodText(service: string, periodEnd: string): string {
   return `Year end ${shortDate(periodEnd)}`;
 }
 
-/** Green when done; otherwise grey, orange in the last six weeks, red in the last two weeks or once late. */
+/** Green when done; otherwise grey, orange in the last six weeks before the deadline, red only once it is late. */
 export function stateFor(done: boolean, deadline: string, today: string): { state: SquareState; daysLeft: number | null } {
   if (done) return { state: "done", daysLeft: null };
   if (!deadline) return { state: "todo", daysLeft: null };
   const left = days(today, deadline);
-  return { state: left <= LATE_DAYS ? "late" : left <= SOON_DAYS ? "soon" : "todo", daysLeft: left };
+  return { state: left < 0 ? "late" : left <= SOON_DAYS ? "soon" : "todo", daysLeft: left };
 }
 
 function note(s: { state: SquareState; daysLeft: number | null; deadline: string; doneOn: string; source: Square["source"] }): string {

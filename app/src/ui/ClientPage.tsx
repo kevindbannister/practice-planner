@@ -73,8 +73,8 @@ export function ClientPage({ clientKey, tab }: { clientKey: string; tab: ClientT
   const owingCount = allData.taxPayments.filter((p) => p.ClientKey === clientKey && !p.PaidOn && Number(p.Amount) > 0).length;
   const [settingsOpen, setSettingsOpen] = useState(false);
   // on a phone the tags beside the name, and the buttons beside them, show one and open to show the rest. "Needs attention" can be hidden, and comes back when the page is reloaded or another client is opened.
-  const [chipsOpen, setChipsOpen] = useState(false), [actionsOpen, setActionsOpen] = useState(false), [alertsHidden, setAlertsHidden] = useState(false);
-  useEffect(() => { setChipsOpen(false); setActionsOpen(false); setAlertsHidden(false); }, [clientKey]);
+  const [chipsOpen, setChipsOpen] = useState(false), [actionsOpen, setActionsOpen] = useState(false);
+  useEffect(() => { setChipsOpen(false); setActionsOpen(false); }, [clientKey]);
   const place = useClientMenuPlace();
   const xero = useXeroLinks();
   const sales = useSales();
@@ -101,7 +101,6 @@ export function ClientPage({ clientKey, tab }: { clientKey: string; tab: ClientT
   const show = { papers: company || !!c.CompanyNumber || accountsWork, numbers: !!xero.tenantFor(c.Key), cis: hasCis, sales: sales.can("view") };
   const sections = clientMenu(c, { jobs: jobs.length, tasks: openTaskCount, letters: commsCount, meetings: meetingsCount, owing: owingCount }, extra, show);
   const ch = company ? companiesHouseUrl(c.CompanyNumber) : undefined;
-  const urgent = jobs.filter((j) => !isOnHold(j) && (j.Priority === "urgent" || jobState(j, today).state === "overdue"));
 
   return (
     <div className={`page client-page cp-${place}`}>
@@ -138,27 +137,6 @@ export function ClientPage({ clientKey, tab }: { clientKey: string; tab: ClientT
 
       {String(c.Status) === "Archived" && (
         <section className="alerts" aria-label="Ceased client"><div className="alert amber"><strong>Ceased{c.CeasedOn ? ` on ${fmtDate(String(c.CeasedOn))}` : ""}{c.CeasedReason ? `: ${String(c.CeasedReason)}` : ""}</strong><a href={href("clients", c.Key, "engagement")}>Ceasing to act</a> <a href={href("compliance", "retention")}>Retention</a></div></section>
-      )}
-
-      {tab === "overview" && urgent.length > 0 && alertsHidden && (
-        <div className="alerts-hidden"><button type="button" className="linkbtn" onClick={() => setAlertsHidden(false)}>Show needs attention</button></div>
-      )}
-      {tab === "overview" && urgent.length > 0 && !alertsHidden && (
-        <section className="alerts" aria-label="Needs attention">
-          {urgent.slice(0, 3).map((j) => {
-            const st = jobState(j, today);
-            return (
-              <div key={j.Key} className={`alert ${st.state === "overdue" ? "red" : "amber"}`}>
-                <strong>{j.Title}{st.state === "overdue" ? " is late" : ` due in ${st.days} days`}</strong>
-                <span>
-                  {j.PeriodEnd ? `Period to ${fmtDate(j.PeriodEnd)} · ` : ""}due {fmtDate(j.Deadline)} ·{" "}
-                  {j.PlannedDate ? `planned ${fmtDate(j.PlannedDate, { year: false })}` : "not planned"}
-                </span>
-              </div>
-            );
-          })}
-          <div className="alerts-hide"><button type="button" className="linkbtn" onClick={() => setAlertsHidden(true)} title="Hidden until you reload the page">Hide</button></div>
-        </section>
       )}
 
       {place === "phone" && <ClientPhoneMenu sections={sections} tab={tab} />}

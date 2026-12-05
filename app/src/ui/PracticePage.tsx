@@ -14,7 +14,7 @@ const gbp2 = (n: number) => "£" + n.toLocaleString("en-GB", { minimumFractionDi
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 function Tile({ label, value, sub, to, tone }: { label: string; value: string; sub?: string; to: string; tone?: "red" | "amber" }) {
-  return <a role="listitem" className="tl-sum" href={to}><span className="tl-sum-label">{label}</span><strong className={tone ? "warn" : ""}>{value}</strong><span className="muted tl-sum-sub">{sub || ""}</span></a>;
+  return <a role="listitem" className="tl-sum" href={to}><span className="tl-sum-label">{label}</span><strong className={tone === "red" ? "bad" : tone ? "warn" : ""}>{value}</strong><span className="muted tl-sum-sub">{sub || ""}</span></a>;
 }
 function Card({ title, to, link, children }: { title: string; to?: string; link?: string; children: ReactNode }) {
   return (
@@ -75,7 +75,7 @@ function PracticeOverview() {
           )}
           <div className="stack" style={{ gap: 4 }}>
             <strong style={{ fontSize: 13 }}>Deadlines, next six months</strong>
-            {v.work.deadlines.map((m) => <div key={m.key} className="row-wrap" style={{ gap: 8, flexWrap: "nowrap" }}><span style={{ width: 70 }}>{monthLabel(m.key)}</span><div style={{ flex: 1 }}><Bar pct={(m.total / maxMonth) * 100} label={`${m.total} deadlines`} /></div><span className="muted" style={{ width: 170, textAlign: "right", whiteSpace: "nowrap" }}>{m.total}{m.statutory ? ` (${m.statutory} statutory)` : ""}</span></div>)}
+            {v.work.deadlines.map((m) => <div key={m.key} className="row-wrap" style={{ gap: 8, flexWrap: "nowrap" }}><span style={{ width: 70 }}>{monthLabel(m.key)}</span><div style={{ flex: 1 }}><Bar pct={(m.total / maxMonth) * 100} label={`${m.total} deadlines`} /></div><span className="muted" style={{ width: 170, textAlign: "right", whiteSpace: "nowrap" }}>{m.total ? `${m.total}${m.statutory ? ` (${m.statutory} statutory)` : ""}` : ""}</span></div>)}
           </div>
         </Card>
 

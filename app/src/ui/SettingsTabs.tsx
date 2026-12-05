@@ -45,7 +45,7 @@ export function SettingsOverview() {
     <div className="page settings-page set-over">
       <SettingsSideMenu current="" groups={settingsGroups(waiting)} />
       <div className="set-over-head">
-        <h1>Settings</h1>
+        <h1 className="sr-only">Settings</h1>
         <label className="set-search"><Icon name="search" size={16} /><span className="sr-only">Search settings</span><input className="input" placeholder="Search settings" value={q} onChange={(e) => setQ(e.target.value)} autoFocus /></label>
       </div>
       <div className="set-grid">

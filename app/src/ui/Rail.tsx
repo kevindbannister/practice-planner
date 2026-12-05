@@ -1,4 +1,5 @@
 // The left rail: workspace switch at the top, the workspace's pages as icon-over-label items, pages with several views open a panel beside them.
+import { VERSION } from "../version";
 import { favouritesIn, menuHref, sectionOf, useMenuPrefs } from "../lib/menuPrefs";
 import { Icon, IconName, useRoute } from "./bits";
 import { goToMode } from "./navPrefs";
@@ -144,6 +145,7 @@ export function PhoneSideMenu({ section, mode, kind, chase }: { section: string;
                 )}
               </div>
             ))}
+            <div className="pside-ver">Prototype version {VERSION}</div>
           </nav>
         </div>,
         document.body,

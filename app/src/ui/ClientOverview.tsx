@@ -257,11 +257,11 @@ function Fees({ client: c }: { client: Client }) {
   const total = lines.reduce((n, l) => n + l.annual, 0) || Number(c.AnnualFees) || 0;
   return (
     <a className="card pad co-card co-fees" href={href("clients", c.Key, "fees")} aria-labelledby="co-fee-h">
-      <div className="co-card-h"><h2 id="co-fee-h">Services &amp; fees</h2><span className="co-open">Open <Icon name="right" size={12} /></span></div>
+      <div className="co-card-h"><h2 id="co-fee-h">Services &amp; fees</h2><span className="co-open">Open</span></div>
       {lines.slice(0, 6).map((l) => <div className="kv" key={l.key}><span>{idx.serviceName.get(l.serviceKey) || l.serviceKey}</span><span className="mono">{l.annual ? fmtMoney(l.annual) : "Included"}</span></div>)}
       {lines.length > 6 && <div className="muted" style={{ fontSize: 13 }}>and {lines.length - 6} more</div>}
-      {!lines.length && <p className="muted" style={{ margin: 0 }}>No fees agreed yet.</p>}
-      <div className="co-total"><span>A year</span><strong>{total ? fmtMoney(total) : "—"}</strong></div>
+      {!lines.length && !total && <p className="muted" style={{ margin: 0 }}>No fees agreed yet.</p>}
+      {total > 0 && <div className="co-total"><span>A year</span><strong>{fmtMoney(total)}</strong></div>}
     </a>
   );
 }
