@@ -6818,3 +6818,28 @@ html[data-sheet] :is(.page:not(.home):not(.paper-page), .split-main) .card.table
 @media (max-width: 900px) {
   .rail-slot .rail { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); padding-right: 24px; }
 }
+/* Files (Email › Files, and a client's Files tab) */
+.fl-folders { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+.fl-folder { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; margin: 0 !important; color: var(--ink); text-decoration: none; }
+.fl-folder:hover { border-color: var(--blue-line); background: var(--blue-soft); color: var(--ink); }
+.fl-folder.is-empty { opacity: 0.7; }
+.fl-folder-tx { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 13px; }
+.fl-folder-tx strong { font-size: 14.5px; }
+.fl-folder-n { font-size: 12px; margin-top: 4px; }
+.fl-icon { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 8px; background: var(--line-2); color: var(--muted); }
+.fl-icon.is-folder { background: var(--blue-soft); color: var(--blue); }
+.fl-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.fl-crumbs { font-size: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
+.fl-list { list-style: none; margin: 0; padding: 0; }
+.fl-row { display: grid; grid-template-columns: 32px minmax(0, 1fr) 140px 110px auto; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line-2); }
+.fl-row:first-child { border-top: 0; }
+.fl-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); text-decoration: none; }
+a.fl-name:hover { color: var(--blue-ink); text-decoration: underline; }
+.fl-meta, .fl-when { font-size: 12.5px; white-space: nowrap; }
+.fl-acts { display: flex; gap: 6px; justify-content: flex-end; }
+@media (max-width: 720px) {
+  .fl-row { grid-template-columns: 32px minmax(0, 1fr) auto; row-gap: 2px; }
+  .fl-meta { grid-column: 2; grid-row: 2; }
+  .fl-when { display: none; }
+  .fl-acts { grid-column: 3; grid-row: 1 / span 2; }
+}

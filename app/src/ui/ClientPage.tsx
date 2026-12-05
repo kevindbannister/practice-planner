@@ -1,4 +1,5 @@
 // The full client page: overview and work tabs, with editable contact and references.
+import { ClientFiles } from "./FilesPage";
 import { startJobRow } from "../lib/onboarding";
 import { ClientTasks } from "./ClientTasks";
 import { CustomDetailsCard } from "./CustomFields";
@@ -185,6 +186,7 @@ export function ClientPage({ clientKey, tab }: { clientKey: string; tab: ClientT
           <DocumentHistory clientKey={c.Key} />
         </div>
       )}
+      {tab === "files" && <ClientFiles client={c} />}
       {tab === "portal" && <PortalTab client={c} />}
       {tab === "fees" && (
         <div className="stack">

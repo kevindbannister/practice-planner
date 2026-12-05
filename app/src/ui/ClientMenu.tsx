@@ -9,7 +9,7 @@ import { Icon, IconName, href } from "./bits";
 import { usePracticeLayout, useStripSlot } from "./StripSlot";
 import { SideFavourites } from "./SideMenuExtras";
 
-export type ClientTab = "overview" | "details" | "work" | "papers" | "activity" | "comms" | "portal" | "fees" | "tax" | "numbers" | "cis" | "aml" | "engagement" | "sales";
+export type ClientTab = "overview" | "details" | "work" | "papers" | "activity" | "comms" | "files" | "portal" | "fees" | "tax" | "numbers" | "cis" | "aml" | "engagement" | "sales";
 export type MenuEntry = { key: ClientTab | "stage"; label: string; icon: IconName; to: string; count?: number; tone?: "amber" | "blue" };
 export type MenuSection = { label: string; items: MenuEntry[] };
 
@@ -18,7 +18,7 @@ export const TAB_ALIAS: Record<string, ClientTab> = {
   people: "details", tasks: "work", timeline: "activity", memos: "activity", meetings: "activity",
   signing: "portal", forms: "portal", invoices: "fees", clearance: "engagement", disengage: "engagement",
 };
-const TABS: ClientTab[] = ["overview", "details", "work", "papers", "activity", "comms", "portal", "fees", "tax", "numbers", "cis", "aml", "engagement", "sales"];
+const TABS: ClientTab[] = ["overview", "details", "work", "papers", "activity", "comms", "files", "portal", "fees", "tax", "numbers", "cis", "aml", "engagement", "sales"];
 /** The client page a URL's third part asks for (an old, merged page goes to the one it is now part of). */
 export function clientTabOf(part?: string): ClientTab {
   if (!part) return "overview";
@@ -37,7 +37,7 @@ export function clientMenu(c: Client, counts: { jobs: number; tasks: number; let
   out.push(
     { label: "Info", items: [e("overview", "Overview", "home"), e("details", "Details", "list")] },
     { label: "Work", items: [e("work", "Jobs & tasks", "briefcase", counts.jobs + counts.tasks), ...(show.papers ? [e("papers", "Working papers", "book")] : [])] },
-    { label: "Communication", items: [e("activity", "Activity", "refresh"), e("comms", "Letters & documents", "mail", counts.letters)] },
+    { label: "Communication", items: [e("activity", "Activity", "refresh"), e("comms", "Letters & documents", "mail", counts.letters), e("files", "Files", "folder")] },
     { label: "Client portal", items: [e("portal", "Portal", "user")] },
     { label: "Finance", items: [e("fees", "Fees & invoices", "coins"), e("tax", "Tax payments", "bank", counts.owing), ...(show.numbers ? [e("numbers", "Numbers", "calc")] : []), ...(show.cis ? [e("cis", "CIS", "building")] : [])] },
     ...(show.sales ? [{ label: "Sales", items: [e("sales", "Opportunities & proposals", "chart")] }] : []),

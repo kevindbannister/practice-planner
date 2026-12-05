@@ -319,6 +319,25 @@ export class FakeGraph implements Graph {
       if (done !== undefined) return done;
       return this.mail(method, path, body);
     }
+    // a folder's contents: the files directly in it, and a folder for each deeper level
+    if (method === "GET" && (path === "/me/drive/root/children" || (m = path.match(/^\/me\/drive\/root:\/(.+):\/children$/)))) {
+      const folder = path === "/me/drive/root/children" ? "" : m![1];
+      const pre = folder ? folder + "/" : "";
+      const under = (this.state.files || []).filter((f) => f.path.startsWith(pre));
+      if (folder && !under.length) throw new GraphError(404, "Item not found");
+      const web = (p: string) => `https://example-my.sharepoint.com/personal/demo/Documents/${encodeURI(p)}`;
+      const subs = new Map<string, { at: string; n: number }>();
+      const value: any[] = [];
+      for (const f of under) {
+        const rest = f.path.slice(pre.length);
+        const i = rest.indexOf("/");
+        if (i < 0) { value.push({ id: f.id, name: f.name, size: f.size, lastModifiedDateTime: f.at, webUrl: web(f.path), file: { mimeType: "application/octet-stream" } }); continue; }
+        const sub = rest.slice(0, i), was = subs.get(sub);
+        subs.set(sub, { at: was && was.at > f.at ? was.at : f.at, n: (was?.n || 0) + 1 });
+      }
+      for (const [name, v] of subs) value.push({ id: `folder-${pre}${name}`, name, size: 0, lastModifiedDateTime: v.at, webUrl: web(pre + name), folder: { childCount: v.n } });
+      return { value };
+    }
     if (method === "GET" && (m = path.match(/^\/me\/drive\/root:\/(.+)$/))) {
       const folder = m[1];
       const file = (this.state.files || []).find((f) => f.path === folder);

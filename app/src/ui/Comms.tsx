@@ -1,6 +1,7 @@
 // Letters and emails to clients. Write with AI (from a short brief), change with AI or by
 // hand, then make a Word letter in your letterhead (saved to OneDrive) or put an email in
 // your Outlook drafts. Every letter and email is kept on the client's record.
+import { FilesPage } from "./FilesPage";
 import { ReactNode, forwardRef, useEffect, useRef, useState } from "react";
 import { addScope } from "../lib/auth";
 import { AiError, AiStatus } from "../lib/ai";
@@ -44,6 +45,7 @@ export function CommsPage() {
   if (parts[1] === "payments") return <PaymentReminders />;
   if (parts[1] === "mail" || !parts[1]) return <MailPage />;
   if (parts[1] === "documents") return <DocumentsPage />;
+  if (parts[1] === "files") return <FilesPage />;
   if (parts[1] === "meetings" && parts[2] === "new") {
     return <MeetingPage key={`new-${query.toString()}`} initial={{ clientKey: query.get("client") || "", kind: query.get("kind") || "meeting", jobKey: query.get("job") || "" }} />;
   }

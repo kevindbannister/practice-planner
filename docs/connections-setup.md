@@ -43,6 +43,8 @@ The full list of Azure settings and GitHub secrets is at the end.
 
 Already done: the SharePoint site, the app registration and the Azure Static Web App. The steps are in `setup-microsoft.md` if you ever need to redo them. The site address below is `https://kind-smoke-0153bb410.5.azurestaticapps.net`; if you add your own domain later, use that instead wherever this guide says "your site".
 
+**OneDrive** comes with this: signing in with Microsoft already gives the planner access to your OneDrive, so there is nothing to connect. Letters, documents, AML files, tax return copies and backups are saved in folders named "Practice Planner …" at the top of your OneDrive. To see them in the planner, go to **Email › Files**, or open a client and choose **Files**. If a file won't open there, sign out and back in so Microsoft can ask for OneDrive permission again.
+
 ---
 
 ## 2. The server app and the practice mailbox
