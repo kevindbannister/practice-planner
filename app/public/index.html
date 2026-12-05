@@ -5,18 +5,25 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <script>
     // Phones wider than the mobile layout (big phones, foldables, held sideways) get the mobile layout: lay the page out at 720px. A browser on "Request desktop site" isn't announced as a phone, so it is left alone. Same rule as src/lib/phoneLayout.ts.
+    // A set width also gets the zoom that makes it exactly fill the screen: without it an installed app on an unfolded phone didn't zoom out, and scrolled sideways and down.
     (function () {
       var ua = navigator.userAgent, mode = null;
       try { mode = localStorage.getItem("pp.viewmode"); } catch (e) {}
       if (mode !== "mobile" && mode !== "desktop") mode = null;
       if (!mode && !(/iPhone|iPod|Windows Phone|Android[^)]*Mobile|Mobile[^)]*Firefox|\bMobile\b.*Safari/i.test(ua)) || /iPad|Tablet/i.test(ua)) return;
       var m = document.querySelector('meta[name="viewport"]');
-      function set() { var l = matchMedia("(orientation: landscape)").matches, a = screen.width, b = screen.height, w = l ? Math.max(a, b) : Math.min(a, b); m.setAttribute("content", (mode === "desktop" ? "width=1100" : w > 720 ? "width=720" : "width=device-width, initial-scale=1") + ", viewport-fit=cover"); }
+      function fixed(px, w) { var s = Math.floor((w / px) * 10000) / 10000; return "width=" + px + ", initial-scale=" + s + ", minimum-scale=" + s; }
+      function set() { var l = matchMedia("(orientation: landscape)").matches, a = screen.width, b = screen.height, w = l ? Math.max(a, b) : Math.min(a, b); m.setAttribute("content", (mode === "desktop" ? (w >= 1100 ? "width=device-width, initial-scale=1" : fixed(1100, w)) : w > 720 ? fixed(720, w) : "width=device-width, initial-scale=1") + ", viewport-fit=cover"); }
       set();
       try { matchMedia("(orientation: landscape)").addEventListener("change", set); } catch (e) {}
+      var last = screen.width + "x" + screen.height;
+      addEventListener("resize", function () { var now = screen.width + "x" + screen.height; if (now !== last) { last = now; set(); } });
     })();
   </script>
   <meta name="color-scheme" content="light dark">
+  <!-- the phone's status bar: brand teal in light mode, navy in dark (theme.js and src/ui/theme.ts follow the in-app choice) -->
+  <meta name="theme-color" content="#0b4f6c" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1f2a40" media="(prefers-color-scheme: dark)">
   <script src="/theme.js"></script>
   <script src="/boot.js"></script>
   <title>Xproflow</title>
@@ -26,10 +33,10 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/styles.css">
+  <link rel="icon" type="image/svg+xml" href="/icon.svg">
   <link rel="icon" type="image/png" href="/icon.png">
-  <link rel="apple-touch-icon" href="/icon-192.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="manifest" href="/manifest.webmanifest">
-  <meta name="theme-color" content="#0b4f6c">
 </head>
 <body>
   <div id="root"></div>

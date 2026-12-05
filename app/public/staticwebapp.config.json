@@ -12,6 +12,12 @@
       "/manifest.webmanifest",
       "/icon-192.png",
       "/icon-512.png",
+      "/icon.png",
+      "/icon.svg",
+      "/icon-maskable-192.png",
+      "/icon-maskable-512.png",
+      "/icon-monochrome-512.png",
+      "/apple-touch-icon.png",
       "/api/*",
       "/accept.js",
       "/accept.css"

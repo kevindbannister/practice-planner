@@ -37,3 +37,13 @@ test("the second menu bar choice is read from storage and survives a blocked one
   assert.equal(readBandHidden({ getItem: () => null }), false);
   assert.equal(readBandHidden({ getItem: () => { throw new Error("blocked"); } }), false);
 });
+
+test("a set width also sets the zoom that fills the screen, so an installed app on an unfolded phone doesn't scroll sideways", async () => {
+  const { fixedWidth } = await import("../src/lib/phoneLayout");
+  assert.equal(viewportContent(true, 904, "desktop"), "width=1100, initial-scale=0.8218, minimum-scale=0.8218, viewport-fit=cover");
+  assert.equal(viewportContent(true, 904), "width=720, initial-scale=1.2555, minimum-scale=1.2555, viewport-fit=cover");
+  assert.match(viewportContent(false, 1280, "desktop"), /^width=device-width, initial-scale=1,/);
+  assert.equal(fixedWidth(720, 720), "width=device-width, initial-scale=1, viewport-fit=cover");
+  // never wider than the screen: 1100 × scale ≤ the screen
+  for (const w of [690, 768, 841, 904, 1000]) { const s = Number(/initial-scale=([\d.]+)/.exec(viewportContent(true, w, "desktop"))![1]); assert.ok(1100 * s <= w, String(w)); }
+});

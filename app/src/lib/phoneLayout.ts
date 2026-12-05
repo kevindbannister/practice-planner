@@ -5,14 +5,23 @@ const FIT = "viewport-fit=cover";
 
 export const isPhoneUA = (ua: string): boolean => /iPhone|iPod|Windows Phone|Android[^)]*Mobile|Mobile[^)]*Firefox|\bMobile\b.*Safari/i.test(ua) && !/iPad|Tablet/i.test(ua);
 
-/** The viewport tag content: on a phone wider than the mobile breakpoint, lay the page out at the breakpoint width (no initial scale, so the browser zooms to fit; with one it would never go narrower than the screen). */
+/** The viewport tag content. To lay the page out at a set width (the mobile breakpoint on a wide phone, or the desktop
+ *  width on a phone set to Desktop), it also says how far to zoom so that width exactly fills the screen. Left to
+ *  "zoom to fit", an installed app on an unfolded phone didn't zoom out, and the page ran off the side and the bottom.
+ *  A screen already as wide as the set width just uses its own width. */
 export type ViewMode = "mobile" | "desktop";
 export const DESKTOP_WIDTH = 1100;
 export const MODE_KEY = "pp.viewmode";
+const DEVICE = `width=device-width, initial-scale=1, ${FIT}`;
+export const fixedWidth = (width: number, deviceWidth: number): string => {
+  if (!(deviceWidth > 0) || deviceWidth === width) return deviceWidth === width ? DEVICE : `width=${width}, ${FIT}`;
+  const scale = Math.floor((deviceWidth / width) * 10000) / 10000; // rounded down, so the page never ends up a pixel too wide
+  return `width=${width}, initial-scale=${scale}, minimum-scale=${scale}, ${FIT}`;
+};
 export const viewportContent = (phone: boolean, deviceWidth: number, mode?: ViewMode | null): string => {
-  if (mode === "desktop") return `width=${DESKTOP_WIDTH}, ${FIT}`;
-  if (mode === "mobile" || phone) return deviceWidth > MOBILE_MAX ? `width=${MOBILE_MAX}, ${FIT}` : `width=device-width, initial-scale=1, ${FIT}`;
-  return `width=device-width, initial-scale=1, ${FIT}`;
+  if (mode === "desktop") return deviceWidth >= DESKTOP_WIDTH ? DEVICE : fixedWidth(DESKTOP_WIDTH, deviceWidth);
+  if (mode === "mobile" || phone) return deviceWidth > MOBILE_MAX ? fixedWidth(MOBILE_MAX, deviceWidth) : DEVICE;
+  return DEVICE;
 };
 
 /** The person's own choice from the profile menu (kept on this device); none means "follow the device". */
@@ -32,4 +41,7 @@ export function applyPhoneLayout(win: Window = window): void {
   };
   set();
   win.matchMedia("(orientation: landscape)").addEventListener?.("change", set);
+  // folding or unfolding the phone changes the screen width without turning it
+  let last = `${win.screen.width}x${win.screen.height}`;
+  win.addEventListener("resize", () => { const now = `${win.screen.width}x${win.screen.height}`; if (now !== last) { last = now; set(); } });
 }

@@ -19,10 +19,16 @@ export function storedTheme(): ThemeChoice {
   }
 }
 
+/** The status bar colour for each look; "system" leaves each tag to its own light or dark setting. */
+const BAR = { light: "#0b4f6c", dark: "#1f2a40" } as const;
 function apply(choice: ThemeChoice) {
   const root = document.documentElement;
   if (choice === "system") root.removeAttribute("data-theme");
   else root.setAttribute("data-theme", choice);
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
+    const own = /dark/.test(m.getAttribute("media") || "") ? BAR.dark : BAR.light;
+    m.setAttribute("content", choice === "system" ? own : choice === "dark" ? BAR.dark : BAR.light);
+  });
 }
 
 const listeners = new Set<() => void>();
