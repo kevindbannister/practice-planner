@@ -16,7 +16,9 @@ const DEFAULTS = {
   roots: {},
   ollama: { host: 'http://127.0.0.1:11434', model: null },
   pollSeconds: 15,
-  stableSeconds: 5
+  stableSeconds: 5,
+  // 'block' stops this Mac sending letters' text to OpenAI even if Xproflow chooses it
+  cloudClassifier: 'allow'
 };
 
 function load() {

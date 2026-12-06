@@ -79,6 +79,9 @@ function validateAliasInput(body) {
   return { value: { folder_name: folder, aliases, enabled: !(body && body.enabled === false) }, errors };
 }
 
+// What reads the letters' text: Ollama on the Mac (text stays there), or OpenAI through Xproflow's server, chosen in Settings.
+const CLASSIFIERS = ['ollama', 'openai'];
+
 function validateSettingsInput(body) {
   const errors = [];
   const out = {};
@@ -93,6 +96,15 @@ function validateSettingsInput(body) {
     const m = String(body.ollama_model || '').trim();
     if (m && !/^[A-Za-z0-9._:/-]{1,80}$/.test(m)) errors.push('ollama_model');
     else out.ollama_model = m || null;
+  }
+  if (body && body.classifier !== undefined) {
+    if (!CLASSIFIERS.includes(body.classifier)) errors.push('classifier');
+    else out.classifier = body.classifier;
+  }
+  if (body && body.openai_model !== undefined) {
+    const m = String(body.openai_model || '').trim();
+    if (m && !/^[A-Za-z0-9._:-]{1,80}$/.test(m)) errors.push('openai_model');
+    else out.openai_model = m || null;
   }
   return { value: out, errors };
 }
@@ -150,6 +162,7 @@ function sanitizeRoots(roots) {
 }
 
 module.exports = {
+  CLASSIFIERS,
   PAIRING_TTL_MS,
   ROOT_KEYS,
   ITEM_STATUSES,

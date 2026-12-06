@@ -12,7 +12,7 @@ const v = require("./validation.js");
 
 const C = { config: "filingConfig", devices: "filingDevices", jobs: "filingJobs", items: "filingItems", audit: "filingAudit" };
 const CONFIG_ID = "config";
-const DEFAULT_SETTINGS = { low_confidence_threshold: 0.75, practice_label: "Practice", private_label: "Personal", ollama_model: null };
+const DEFAULT_SETTINGS = { low_confidence_threshold: 0.75, practice_label: "Practice", private_label: "Personal", ollama_model: null, classifier: "ollama", openai_model: null };
 const OPEN = ["needs_review", "approved", "failed"];
 const DATE_KEYS = ["issue_date", "period_start", "period_end", "received_date", "due_date", "payment_date"];
 const MOVE_OUTCOMES = ["moved", "name_conflict", "destination_missing", "source_missing", "source_changed", "path_rejected", "stream_mismatch", "root_not_allowed", "root_not_configured", "root_unreachable", "move_failed"];
@@ -31,9 +31,9 @@ const seedTypes = () => SEED_TYPES.map((t, i) => ({ ...t, filename_template: DEF
 const publicDevice = (d, now) => ({
   id: d.id, name: d.name, status: d.status, online: v.isOnline(d, now), agent_version: d.agent_version || null, last_seen_at: d.last_seen_at || null,
   paired_by: d.paired_by || "", created_at: d.created_at, pairing_expires_at: d.status === "pending" ? d.pairing_expires_at : null,
-  ollama_status: d.ollama_status || {}, roots: d.roots || [], client_folders: d.client_folders || [],
+  ollama_status: d.ollama_status || {}, cloud_allowed: d.cloud_allowed !== false, roots: d.roots || [], client_folders: d.client_folders || [],
 });
-const publicItem = (i) => { const { extraction, approval_id, content_sha256, practiceId, rev, ...rest } = i; return rest; };
+const publicItem = (i) => { const { extraction, approval_id, content_sha256, practiceId, rev, ...rest } = i; return { ...rest, read_by: (extraction && extraction.engine) || null }; };
 
 function sanitizeExtraction(raw) {
   const ex = raw && typeof raw === "object" ? raw : {};
@@ -46,7 +46,7 @@ function sanitizeExtraction(raw) {
     dates,
     reference: sanitizeSegment(ex.reference, 60),
     confidence: Number.isFinite(confidence) ? Math.max(0, Math.min(1, confidence)) : 0,
-    engine: sanitizeSegment(ex.engine, 40),
+    engine: /^(openai|ollama|heuristic|none)(:[A-Za-z0-9._:/-]{0,60})?$/.test(String(ex.engine || "")) ? String(ex.engine) : null,
     ocr: ["text_layer", "ocr", "unavailable"].includes(ex.ocr) ? ex.ocr : "unavailable",
   };
 }
@@ -164,6 +164,7 @@ function createFiling(store, { now = () => Date.now(), plannerClients } = {}) {
       const cfg = await config();
       await saveConfig({ settings: { ...cfg.settings, ...value } }, cfg.rev);
       await audit({ action: "settings_changed", actor, outcome: "ok" });
+      if (value.classifier && value.classifier !== cfg.settings.classifier) await audit({ action: "classifier_changed", actor, outcome: value.classifier });
       return (await config()).settings;
     },
 
@@ -364,6 +365,28 @@ function createFiling(store, { now = () => Date.now(), plannerClients } = {}) {
       await audit({ action: "device_credential_rotated", device_id: dev.id, outcome: "ok" });
       return { token };
     },
+    /**
+     * The instructions for reading one letter with OpenAI, built here from the filing rules, so the agent can only send
+     * the letter's text and never its own prompt. Refused unless OpenAI was chosen in Settings.
+     */
+    async cloudPrompt(dev, stream) {
+      if (!STREAMS.includes(stream)) fail(400, "bad_request", "Unknown intake.");
+      const cfg = await config();
+      if (cfg.settings.classifier !== "openai") fail(403, "cloud_not_chosen", "OpenAI isn't chosen for reading letters. Letters are read on the Mac.");
+      const types = cfg.types.filter((t) => t.enabled !== false && (t.allowed_streams || []).includes(stream));
+      const aliases = (await matchAliases(cfg, dev.client_folders)).filter((a) => a.enabled !== false);
+      const clients = [...(dev.client_folders || []), ...aliases.flatMap((a) => a.aliases || [])].slice(0, 400);
+      const system = [
+        "You classify a scanned UK accountancy document from its OCR text. Reply with a JSON object only.",
+        `Intake stream: ${stream}. Choose type_code only from this list:`,
+        ...types.map((t) => `${t.code}: ${t.label}${t.aliases && t.aliases.length ? ` (also: ${t.aliases.join(", ")})` : ""}`),
+        stream === "private" ? "" : `Known client names: ${clients.join("; ")}`,
+        "Keys: type_code, client_name (addressee or business the letter is about), issue_date, period_start, period_end,",
+        "received_date, due_date, payment_date (all YYYY-MM-DD or null), reference (short period or reference text), confidence (0-1).",
+        "issue_date is the date the document was issued, not a due or payment date. Use only what the text says.",
+      ].filter(Boolean).join("\n");
+      return { system, model: cfg.settings.openai_model || null };
+    },
     async heartbeat(dev, body) {
       const b = body || {};
       const o = b.ollama || {};
@@ -372,12 +395,14 @@ function createFiling(store, { now = () => Date.now(), plannerClients } = {}) {
         ollama_status: { reachable: o.reachable === true, model: sanitizeSegment(o.model, 80) || null, model_available: o.model_available === true, models: v.cleanList(o.models, 30, 80) },
         roots: v.sanitizeRoots(b.roots),
       };
+      if (typeof b.cloud_allowed === "boolean") patch.cloud_allowed = b.cloud_allowed;
       if (Array.isArray(b.client_folders)) patch.client_folders = v.cleanList(b.client_folders, 5000, 100);
       await store.update(C.devices, dev.id, patch);
       const cfg = await config();
       return {
         config: {
           ollama_model: cfg.settings.ollama_model,
+          classifier: cfg.settings.classifier,
           types: cfg.types.filter((t) => t.enabled !== false).map((t) => ({ code: t.code, label: t.label, category: t.category, aliases: t.aliases, allowed_streams: t.allowed_streams })),
           client_aliases: (await matchAliases(cfg, patch.client_folders || dev.client_folders)).filter((a) => a.enabled !== false).map((a) => ({ folder_name: a.folder_name, aliases: a.aliases })),
         },

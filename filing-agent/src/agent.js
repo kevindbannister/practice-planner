@@ -33,7 +33,8 @@ async function heartbeat(ctx) {
     agent_version: VERSION,
     ollama: await ollamaStatus(cfg.ollama.host, model),
     roots: await rootStatus(cfg.roots),
-    client_folders: ctx.clientFolders
+    client_folders: ctx.clientFolders,
+    cloud_allowed: cfg.cloudClassifier !== 'block'
   };
   const res = await call('/api/docfiling/agent/heartbeat', body);
   ctx.remote = res.config || {};
@@ -41,17 +42,22 @@ async function heartbeat(ctx) {
   return body;
 }
 
+// OpenAI only when it is chosen in Xproflow and this Mac hasn't blocked it.
+const useOpenAI = (ctx) => Boolean(ctx.remote && ctx.remote.classifier === 'openai' && ctx.cfg.cloudClassifier !== 'block');
+
 async function runCheck(ctx, job) {
   const { cfg, call } = ctx;
   const { results, skipped } = await scanIntakes(cfg.roots, { stableMs: cfg.stableSeconds * 1000 });
   const config = { types: ctx.remote.types || [], client_aliases: ctx.remote.client_aliases || [], clientFolders: ctx.clientFolders || [] };
+  const useCloud = useOpenAI(ctx);
   const items = [];
   for (const r of results) {
-    const extraction = await extractMetadata(r.file, r.stream, config, { host: cfg.ollama.host, model: ctx.ollamaModel });
+    const cloud = useCloud ? (text) => call('/api/docfiling/agent/classify', { stream: r.stream, text }) : null;
+    const extraction = await extractMetadata(r.file, r.stream, config, { host: cfg.ollama.host, model: ctx.ollamaModel }, cloud);
     items.push({ stream: r.stream, source_name: r.name, size: r.size, scan_date: r.scanDate, sha256: await sha256File(r.file), extraction });
   }
   const res = await call('/api/docfiling/agent/results', { job_id: job.id, items });
-  log('check complete', { found: items.length, created: res.created, skipped_roots: skipped.map((s) => `${s.stream}:${s.code}`) });
+  log('check complete', { found: items.length, reader: useCloud ? 'openai' : 'local', created: res.created, skipped_roots: skipped.map((s) => `${s.stream}:${s.code}`) });
 }
 
 async function runOpenSource(ctx, job) {
@@ -93,4 +99,4 @@ async function tick(ctx) {
   if (moves && moves.length) await runMoves(ctx, moves);
 }
 
-module.exports = { VERSION, ROOT_LABELS, rootStatus, heartbeat, runCheck, runMoves, tick };
+module.exports = { VERSION, ROOT_LABELS, rootStatus, heartbeat, runCheck, runMoves, tick, useOpenAI };

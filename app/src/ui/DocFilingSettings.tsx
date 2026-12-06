@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import {
   AUDIT_LABEL, AuditEvent, ClientAlias, DATE_RULE_LABEL, DateRule, DocFilingApi, FLAG_LABEL, FilingOverview, FilingType, Preview, STREAM_LABEL, Stream,
-  TEMPLATE_TOKENS, newType, when,
+  TEMPLATE_TOKENS, Classifier, newType, when,
 } from "../lib/docFiling";
 import { sayError } from "./DocFiling";
 
@@ -164,7 +164,7 @@ export function AgentPanel({ api, ov, onChanged }: { api: DocFilingApi; ov: Fili
   const models = [...new Set(active.flatMap((d) => d.ollama_status.models || []))];
   return (
     <section className="card pad stack" aria-label="Agent and settings">
-      <p className="muted" style={{ margin: 0 }}>The Mac agent reads the scan folders, reads each letter with OCR and Ollama on the Mac, and moves files once approved. Folder paths are set on the Mac; this page only shows whether each one is set and reachable.</p>
+      <p className="muted" style={{ margin: 0 }}>The Mac agent reads the scan folders, reads each letter with OCR on the Mac, and moves files once approved. The letter's text is read by Ollama on the Mac or, if you choose it below, by OpenAI. Folder paths are set on the Mac; this page only shows whether each one is set and reachable.</p>
       {err && <p className="error-text" role="alert" style={{ margin: 0 }}>{err}</p>}
       {!active.length && <p className="warn-text" style={{ margin: 0 }}>No Mac is paired, so nothing is connected yet.</p>}
       {active.map((d) => (
@@ -180,6 +180,7 @@ export function AgentPanel({ api, ov, onChanged }: { api: DocFilingApi; ov: Fili
           <div className="row-wrap" style={{ gap: 6 }}>
             <span className={`chip ${d.ollama_status.reachable ? "green" : "red"}`}>Ollama {d.ollama_status.reachable ? "running on the Mac" : "not reachable on the Mac"}</span>
             <span className={`chip ${d.ollama_status.model_available ? "green" : "amber"}`}>Model {d.ollama_status.model || "not chosen"}: {d.ollama_status.model_available ? "installed" : "not installed"}</span>
+            {ov.settings.classifier === "openai" && !d.cloud_allowed && <span className="chip amber">OpenAI blocked on this Mac, so it reads letters locally</span>}
           </div>
           <div className="df-roots">
             {d.roots.map((r) => <div key={r.key} className="kv"><span>{r.label}</span><span className={`chip ${r.configured ? (r.reachable ? "green" : "red") : "amber"}`}>{r.configured ? (r.reachable ? "Set" : "Can't reach") : "Not set"}</span></div>)}
@@ -201,6 +202,7 @@ export function AgentPanel({ api, ov, onChanged }: { api: DocFilingApi; ov: Fili
           </div>
         )}
       </div>
+      <ReaderPanel api={api} ov={ov} onChanged={onChanged} />
       <div className="df-panel stack">
         <strong>Review and naming</strong>
         <div className="df-form">
@@ -212,6 +214,48 @@ export function AgentPanel({ api, ov, onChanged }: { api: DocFilingApi; ov: Fili
         <div className="row-wrap"><button type="button" className="btn small primary" onClick={() => void run(async () => { await api.saveSettings(s); setSaved(true); })}>Save</button>{saved && <span className="muted" role="status">Saved.</span>}</div>
       </div>
     </section>
+  );
+}
+
+/** Which AI reads the letters' text: Ollama on the Mac (the default; the text stays there) or OpenAI through Xproflow. */
+function ReaderPanel({ api, ov, onChanged }: { api: DocFilingApi; ov: FilingOverview; onChanged: () => Promise<void> }) {
+  const [choice, setChoice] = useState<Classifier>(ov.settings.classifier || "ollama");
+  const [model, setModel] = useState(ov.settings.openai_model || "");
+  const [agreed, setAgreed] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const { err, run } = useRun(onChanged);
+  const switchingToCloud = choice === "openai" && ov.settings.classifier !== "openai";
+  const options: { value: Classifier; title: string; detail: string }[] = [
+    { value: "ollama", title: "Ollama on the Mac", detail: "The letter's text never leaves the Mac. Needs Ollama running there with a model installed." },
+    { value: "openai", title: "OpenAI (the same connection as the assistant)", detail: "Up to 6,000 characters of each letter's text go from the Mac to Xproflow's server and on to OpenAI. Xproflow keeps no copy; OpenAI keeps API data according to your organisation's OpenAI settings. Scans and folder paths still stay on the Mac." },
+  ];
+  return (
+    <fieldset className="df-panel stack" style={{ margin: 0 }}>
+      <legend className="sr-only">Who reads the letters</legend>
+      <strong>Who reads the letters</strong>
+      {err && <p className="error-text" role="alert" style={{ margin: 0 }}>{err}</p>}
+      <div className="stack" style={{ gap: 8 }}>
+        {options.map((o) => (
+          <label key={o.value} className="df-choice">
+            <input type="radio" name="df-reader" value={o.value} checked={choice === o.value} onChange={() => { setChoice(o.value); setSaved(false); setAgreed(false); }} />
+            <span><strong>{o.title}</strong><br /><span className="muted">{o.detail}</span></span>
+          </label>
+        ))}
+      </div>
+      {choice === "openai" && (
+        <div className="stack" style={{ gap: 6 }}>
+          {!ov.openai_configured && <p className="warn-text" style={{ margin: 0 }}>OpenAI isn't set up on the server yet (Azure setting OPENAI_API_KEY). Until it is, the Mac reads letters itself.</p>}
+          <label className="field" style={{ maxWidth: 320 }}><span>OpenAI model (optional)</span><input className="input" placeholder="the server's default" value={model} onChange={(e) => setModel(e.target.value)} /></label>
+          {switchingToCloud && <label className="row"><input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} /> I agree to send the text of scanned letters, including client details, to OpenAI.</label>}
+        </div>
+      )}
+      <p className="muted" style={{ margin: 0, fontSize: 12 }}>If the chosen reader isn't available, the Mac falls back to Ollama, then a keyword match, and the confidence shows it. It never switches to OpenAI by itself. Run <code>xpf-filing-agent cloud block</code> on a Mac to stop it ever using OpenAI.</p>
+      <div className="row-wrap">
+        <button type="button" className="btn small primary" disabled={switchingToCloud && !agreed}
+          onClick={() => void run(async () => { await api.saveSettings({ classifier: choice, openai_model: choice === "openai" ? model.trim() || null : ov.settings.openai_model }); setSaved(true); })}>Save</button>
+        {saved && <span className="muted" role="status">Saved. The Mac picks it up within a minute.</span>}
+      </div>
+    </fieldset>
   );
 }
 

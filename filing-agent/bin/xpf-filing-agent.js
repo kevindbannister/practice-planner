@@ -72,6 +72,14 @@ const commands = {
     const s = await ollamaStatus(cfg.ollama.host, cfg.ollama.model);
     out(`Ollama ${s.reachable ? 'reachable' : 'not reachable'} at ${cfg.ollama.host}; model ${cfg.ollama.model || '(use Xproflow setting)'} ${s.model_available ? 'available' : 'not available'}`);
   },
+  async cloud() {
+    const cfg = config.load();
+    if (args[0] === 'allow' || args[0] === 'block') cfg.cloudClassifier = args[0];
+    config.save(cfg);
+    out(cfg.cloudClassifier === 'block'
+      ? 'OpenAI blocked on this Mac: letters are read here (Ollama, then keywords) whatever Xproflow chooses.'
+      : 'OpenAI allowed: if Xproflow chooses OpenAI, each letter\'s text goes to Xproflow\'s server to be read by OpenAI.');
+  },
   async status() {
     const cfg = config.load();
     out(`Agent ${VERSION}; server ${cfg.server || 'not set'}; paired ${cfg.deviceId ? 'yes' : 'no'}; config ${config.configFile()}`);
@@ -100,7 +108,7 @@ const commands = {
   }
 };
 
-(commands[cmd] || (async () => out('Commands: pair, roots [list|set|clear], model [set|clear], status, once, run, rotate, unpair')))()
+(commands[cmd] || (async () => out('Commands: pair, roots [list|set|clear], model [set|clear], cloud [allow|block], status, once, run, rotate, unpair')))()
   .catch((e) => {
     console.error(`[xpf-agent] ${e.message}`);
     process.exit(1);

@@ -1,5 +1,7 @@
 // Local extraction: text layer / local OCR, then local Ollama. Text stays in
-// memory on this Mac and is never sent to Xproflow or logged.
+// memory on this Mac and is never logged. The one opt-in exception: when OpenAI is
+// chosen in Xproflow (and not blocked on this Mac), the text goes to Xproflow's
+// server, which reads it with OpenAI and keeps none of it.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -136,17 +138,31 @@ function heuristicClassify(text, stream, config) {
   return { typeCode: type ? type.code : null, clientCandidates: client ? [client] : [], dates: date ? { issue_date: date } : {}, reference: '', confidence: 0.4 };
 }
 
-async function extractMetadata(file, stream, config, ollama) {
+// cloud: optional async (text) => { result, model } that reads the text with OpenAI through Xproflow.
+async function extractMetadata(file, stream, config, ollama, cloud) {
   const { text, ocr } = await extractText(file);
   if (!text.trim()) return { typeCode: null, clientCandidates: [], dates: {}, reference: '', confidence: 0, engine: 'none', ocr };
-  if (ollama && ollama.model) {
-    try {
-      return { ...(await classifyWithOllama(text, stream, config, ollama)), engine: `ollama:${ollama.model}`.slice(0, 40), ocr };
-    } catch {
-      // fall through to the local heuristic; never to a cloud model
-    }
-  }
-  return { ...heuristicClassify(text, stream, config), engine: 'heuristic', ocr };
+  return { ...(await classifyText(text, stream, config, ollama, cloud)), ocr };
 }
 
-module.exports = { extractText, assertLocalOllama, ollamaStatus, buildPrompt, normaliseModelOutput, heuristicClassify, firstDate, extractMetadata };
+async function classifyText(text, stream, config, ollama, cloud) {
+  const allowed = (config.types || []).filter((t) => (t.allowed_streams || []).includes(stream)).map((t) => t.code);
+  if (cloud) {
+    try {
+      const { result, model } = await cloud(text);
+      return { ...normaliseModelOutput(result, allowed), engine: `openai:${model || ''}`.slice(0, 40) };
+    } catch {
+      // fall back to Ollama on this Mac, then the keyword match
+    }
+  }
+  if (ollama && ollama.model) {
+    try {
+      return { ...(await classifyWithOllama(text, stream, config, ollama)), engine: `ollama:${ollama.model}`.slice(0, 40) };
+    } catch {
+      // fall through to the local heuristic; never to a cloud model unless one was chosen
+    }
+  }
+  return { ...heuristicClassify(text, stream, config), engine: 'heuristic' };
+}
+
+module.exports = { extractText, assertLocalOllama, ollamaStatus, buildPrompt, normaliseModelOutput, heuristicClassify, firstDate, extractMetadata, classifyText };

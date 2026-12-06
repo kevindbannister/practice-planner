@@ -10,23 +10,25 @@ export type FilingType = {
   filename_template: string; destination_area: string; aliases: string[]; enabled: boolean; sort_order?: number;
 };
 export type ClientAlias = { folder_name: string; aliases: string[]; enabled: boolean };
-export type FilingSettings = { low_confidence_threshold: number; practice_label: string; private_label: string; ollama_model: string | null };
+export type Classifier = "ollama" | "openai";
+export type FilingSettings = { low_confidence_threshold: number; practice_label: string; private_label: string; ollama_model: string | null; classifier: Classifier; openai_model: string | null };
 export type RootStatus = { key: string; label: string; configured: boolean; reachable: boolean };
 export type FilingDevice = {
   id: string; name: string; status: "pending" | "active" | "revoked"; online: boolean; agent_version: string | null; last_seen_at: string | null;
   paired_by: string; created_at: string; pairing_expires_at: string | null;
   ollama_status: { reachable?: boolean; model?: string | null; model_available?: boolean; models?: string[] };
+  cloud_allowed: boolean;
   roots: RootStatus[]; client_folders: string[];
 };
 export type FilingItem = {
   id: string; stream: Stream; source_name: string; source_size: number | null; scan_date: string | null; document_type_code: string | null;
   client_folder: string | null; linked_client: string | null; doc_date: string | null; doc_date_end: string | null; date_source: string | null;
   reference: string | null; destination_key: string | null; destination_area: string | null; proposed_filename: string | null; final_filename: string | null;
-  confidence: number; flags: string[]; status: "needs_review" | "approved" | "moved" | "synced" | "skipped" | "failed";
+  confidence: number; read_by: string | null; flags: string[]; status: "needs_review" | "approved" | "moved" | "synced" | "skipped" | "failed";
   outcome_code: string | null; approved_by?: string; approved_at?: string; moved_at: string | null; sync_confirmed_at: string | null; created_at: string;
 };
 export type FilingOverview = {
-  settings: FilingSettings; types: FilingType[]; aliases: ClientAlias[]; devices: FilingDevice[]; counts: Record<string, number>;
+  settings: FilingSettings; types: FilingType[]; aliases: ClientAlias[]; devices: FilingDevice[]; counts: Record<string, number>; openai_configured: boolean;
   lastJob: { id: string; status: string; error_code: string | null; found_count: number | null; created_at: string; completed_at: string | null } | null;
 };
 export type Preview = { proposedFilename: string; destinationKey: string | null; dateSource: string; flags: string[] };
@@ -105,7 +107,16 @@ export const OUTCOME_LABEL: Record<string, string> = {
 export const AUDIT_LABEL: Record<string, string> = {
   approved: "Approved", move: "Moved", skipped: "Skipped", retry: "Sent back to review", item_edited: "Suggestion changed", settings_changed: "Settings changed",
   type_added: "Document type added", type_changed: "Document type changed", type_deleted: "Document type deleted", alias_saved: "Client aliases changed",
-  pairing_code_created: "Pairing code created", device_paired: "Mac paired", device_revoked: "Mac revoked", device_credential_rotated: "Agent credential renewed",
+  classifier_changed: "Reader for letters changed", pairing_code_created: "Pairing code created", device_paired: "Mac paired", device_revoked: "Mac revoked", device_credential_rotated: "Agent credential renewed",
+};
+/** Who read the letter, from the agent's engine label ("openai:gpt-4.1-mini", "ollama:llama3.1:8b", "heuristic"). */
+export const readBy = (engine: string | null | undefined) => {
+  const e = String(engine || "");
+  if (e.startsWith("openai")) return `OpenAI${e.slice(7) ? ` (${e.slice(7)})` : ""}, via Xproflow`;
+  if (e.startsWith("ollama")) return `Ollama on the Mac${e.slice(7) ? ` (${e.slice(7)})` : ""}`;
+  if (e === "heuristic") return "Keyword match on the Mac";
+  if (e === "none") return "No text found";
+  return "Not recorded";
 };
 export const TEMPLATE_TOKENS = ["{date}", "{party}", "{type}", "{ref}"];
 export const newType = (): FilingType => ({

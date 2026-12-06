@@ -117,3 +117,25 @@ test('server URL must be HTTPS except localhost', () => {
   assert.equal(validateServer('http://localhost:3001'), 'http://localhost:3001');
   assert.throws(() => validateServer('http://app.xproflow.com'), /https/);
 });
+
+test('OpenAI is used only when chosen and not blocked here; failures fall back locally', async () => {
+  const { useOpenAI } = require('../src/agent');
+  const cfg = (c) => ({ cloudClassifier: c });
+  assert.equal(useOpenAI({ cfg: cfg('allow'), remote: { classifier: 'ollama' } }), false);
+  assert.equal(useOpenAI({ cfg: cfg('allow'), remote: {} }), false);
+  assert.equal(useOpenAI({ cfg: cfg('block'), remote: { classifier: 'openai' } }), false);
+  assert.equal(useOpenAI({ cfg: cfg('allow'), remote: { classifier: 'openai' } }), true);
+
+  const config = { types: [{ code: 'vat_statement', label: 'VAT statement', allowed_streams: ['client'] }], clientFolders: ['Acme Ltd'] };
+  const text = 'VAT statement for Acme Ltd dated 14/03/2026';
+  const viaCloud = await ex.classifyText(text, 'client', config, null, async () => ({ result: { type_code: 'vat_statement', client_name: 'Acme Ltd', issue_date: '2026-03-14', confidence: 0.9 }, model: 'gpt-4.1-mini' }));
+  assert.equal(viaCloud.engine, 'openai:gpt-4.1-mini');
+  assert.equal(viaCloud.typeCode, 'vat_statement');
+  const bad = await ex.classifyText(text, 'client', config, null, async () => ({ result: { type_code: 'not_a_type' }, model: 'm' }));
+  assert.equal(bad.typeCode, null);
+  const fellBack = await ex.classifyText(text, 'client', config, null, async () => { throw new Error('api_503_openai_not_set_up'); });
+  assert.equal(fellBack.engine, 'heuristic');
+  assert.equal(fellBack.typeCode, 'vat_statement');
+  const local = await ex.classifyText(text, 'client', config, null, null);
+  assert.equal(local.engine, 'heuristic');
+});

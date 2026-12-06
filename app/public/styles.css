@@ -7037,3 +7037,5 @@ button.cf-row { width: 100%; border: 0; background: none; font: inherit; color: 
 .df-code { font-family: var(--mono); font-size: 22px; letter-spacing: 0.12em; color: var(--ink); }
 .df-pre { margin: 0; padding: 10px 12px; border-radius: var(--radius-sm, 10px); background: var(--line-2); color: var(--ink); font-size: 12px; overflow-x: auto; white-space: pre; }
 @media (max-width: 640px) { .df-grid, .df-roots, .df-form { grid-template-columns: 1fr; } }
+.df-choice { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; line-height: 1.45; cursor: pointer; }
+.df-choice input { margin-top: 3px; }

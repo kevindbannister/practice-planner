@@ -46,6 +46,16 @@ agent never creates folders.
 Optional: `xpf-filing-agent model set llama3.1:8b` (otherwise the model chosen
 in Xproflow settings is used).
 
+## OpenAI (opt-in, chosen in Xproflow)
+
+By default letters are read on this Mac. If **Who reads the letters** is set to OpenAI in Xproflow, the agent sends each
+letter's OCR text (up to 6,000 characters) to Xproflow's server, which reads it with OpenAI and keeps none of it. If that
+fails, the agent reads the letter here instead. To refuse OpenAI on this Mac whatever Xproflow says:
+
+```bash
+xpf-filing-agent cloud block     # or: cloud allow
+```
+
 ## Pair
 
 In Xproflow go to **Files > Scan filing > Agent & settings > Create pairing code**
@@ -77,7 +87,8 @@ File name, intake stream, size, scan (modified) date, SHA-256 digest, the
 suggested document type, client name, dates, short reference and a confidence
 score; plus agent version, Ollama reachability/model names, root status and the
 names of folders directly inside the Clients root. Never: file contents, OCR
-text or absolute paths. Logs contain counts and status codes only.
+text or absolute paths. The only exception is the letters' text when OpenAI is chosen in Xproflow and allowed on this Mac
+(see above). Logs contain counts and status codes only.
 
 ## Tests
 

@@ -35,12 +35,31 @@ The cloud receives:
 
 It **never** receives:
 
-- scans or OCR text;
+- scans, or OCR text (unless you choose OpenAI to read the letters; see below);
 - absolute paths;
 - credentials.
 
 The audit trail records who did what, plus the before and after filenames and the destination. It holds no document contents.
 Server logs hold error codes only.
+
+## Who reads the letters: Ollama or OpenAI
+
+Under **Agent & settings > Who reads the letters** you choose what reads each letter's OCR text:
+
+- **Ollama on the Mac** (the default). The text never leaves the Mac.
+- **OpenAI**, using the same `OPENAI_API_KEY` as the assistant and letter drafting.
+  - The agent sends up to 6,000 characters of each letter's text to `/api/docfiling/agent/classify`. The server passes it to OpenAI and stores and logs none of it.
+  - The prompt is built on the server from your document types and client names. The agent can't supply its own.
+  - Switching to OpenAI needs an explicit "I agree" tick, and the change is recorded in History.
+  - The model is the one set on this page, else `OPENAI_MODEL`, else `gpt-4.1-mini`.
+
+Fallbacks:
+
+- If OpenAI isn't set up or fails, the Mac reads the letter itself (Ollama, then a keyword match).
+- The Mac never switches to OpenAI on its own.
+- `xpf-filing-agent cloud block` on a Mac stops it ever sending text to OpenAI, whatever the app says. `cloud allow` undoes it.
+
+Each item shows **Read by** (OpenAI, Ollama, or the keyword match).
 
 ## Rules the code enforces
 
@@ -66,7 +85,7 @@ Server logs hold error codes only.
 
 ## Setup
 
-**No new Azure settings.** Filing reuses the client portal's server sign-in:
+**No new Azure settings.** Filing reuses the client portal's server sign-in, and, only if you choose OpenAI as the reader, the existing `OPENAI_API_KEY` (and optional `OPENAI_MODEL`):
 
 | Setting | Notes |
 |---|---|

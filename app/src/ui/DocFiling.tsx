@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getAccessToken } from "../lib/auth";
 import {
-  DATE_SOURCE_LABEL, DocFilingApi, FLAG_LABEL, FilingError, FilingItem, FilingOverview, FilingType, OUTCOME_LABEL, STATUS_LABEL, STREAM_LABEL, when,
+  DATE_SOURCE_LABEL, DocFilingApi, FLAG_LABEL, FilingError, FilingItem, FilingOverview, FilingType, OUTCOME_LABEL, STATUS_LABEL, STREAM_LABEL, readBy, when,
 } from "../lib/docFiling";
 import { ItemTabs } from "./bits";
 import { isDemo } from "./commsKit";
@@ -129,6 +129,7 @@ function ReviewItem({ api, item, types, folders, onChange }: { api: DocFilingApi
     ["Client", item.stream === "client" ? item.client_folder || "Not matched" : item.linked_client ? `${item.linked_client} (noted only; stays ${item.stream})` : "None"],
     ["Type", typeLabel],
     ["Date", `${date} (${DATE_SOURCE_LABEL[item.date_source || "none"] || item.date_source})`],
+    ["Read by", readBy(item.read_by)],
     ["Folder", item.destination_key ? item.destination_key.split("/").join(" › ") : "Not worked out yet"],
     ...(item.outcome_code ? [["Result", OUTCOME_LABEL[item.outcome_code] || item.outcome_code] as [string, string]] : []),
   ];
