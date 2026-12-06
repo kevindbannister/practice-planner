@@ -7004,3 +7004,9 @@ button.cf-row { width: 100%; border: 0; background: none; font: inherit; color: 
   .fh-back { display: inline-flex; }
 }
 .fh-list .fx-search, .fh-list .fx-views { order: 0; }
+.cf-suggest { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--blue-line); border-radius: 10px; background: color-mix(in srgb, var(--blue-soft) 60%, transparent); }
+.cf-suggest .cf-nm strong { font-size: 14.5px; }
+.cf-hints-plain { padding: 0; border: 0; }
+.fh-root { font-size: 12px; line-height: 1.4; }
+.fh-root .linkbtn { font-size: 12px; }
+.fh-sug { color: var(--blue-ink); font-style: normal; }

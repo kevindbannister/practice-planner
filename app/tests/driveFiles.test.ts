@@ -100,3 +100,18 @@ test("folders are matched to clients by name, ignoring case, punctuation, Ltd an
   );
   assert.deepEqual(m.map((x) => [x.clientKey, x.folder.name]), [["C1", "ACME (C001)"], ["C2", "Brown & Co"]]);
 });
+
+test("suggesting a client's folder: names in another order, partial names, and the clients folder", async () => {
+  const { nameScore, rankFolders, guessClientsRoot, readClientsRoot } = await import("../src/lib/driveFiles");
+  const f = (name: string, childCount = 1) => ({ id: name, name, isFolder: true, size: 0, modified: "", path: name, childCount });
+  assert.equal(nameScore("Acme Ltd", "ACME LIMITED"), 100);
+  assert.equal(nameScore("Mr John Smith", "Smith, John"), 95);
+  assert.equal(nameScore("Acme Trading Ltd", "Acme Trading Ltd - 2026"), 80);
+  assert.equal(nameScore("Acme Ltd", "Zeta"), 0);
+  assert.deepEqual(rankFolders("John Smith", [f("Smith John"), f("Jones"), f("John Smith Holdings")]).map((x) => x.folder.name), ["Smith John", "John Smith Holdings"]);
+  assert.equal(guessClientsRoot([f("Documents"), f("Clients"), f("Client archive")]), "Clients");
+  assert.equal(guessClientsRoot([f("Documents"), f("Client Files", 40), f("Practice Planner Clients")]), "Client Files");
+  assert.equal(guessClientsRoot([f("Documents")]), "");
+  assert.equal(readClientsRoot([{ Key: "files", Value: JSON.stringify({ clientsRoot: "/Work/Clients/" }) }]), "Work/Clients");
+  assert.equal(readClientsRoot([]), "");
+});

@@ -172,16 +172,49 @@ export function nameKey(name: string): string {
     .replace(/[^a-z0-9]+/g, " ").replace(/\b(limited|ltd|llp|plc|the)\b/g, " ").replace(/\s+/g, " ").trim();
 }
 
-/** Which folders look like which clients, by name. Each folder goes to at most one client, and a name two clients share matches neither. */
+/** How well a folder's name fits a client's name, 0 to 100: the same name 100; the same words in another order
+ *  ("Smith, John" for "Mr John Smith") 95; one name inside the other ("Acme" for "Acme Trading") 80; otherwise by the
+ *  share of words in common. */
+export function nameScore(clientName: string, folderName: string): number {
+  const a = nameKey(clientName), b = nameKey(folderName);
+  if (!a || !b) return 0;
+  if (a === b) return 100;
+  const TITLES = /^(mr|mrs|ms|miss|dr|and)$/;
+  const wa = a.split(" ").filter((w) => !TITLES.test(w)), wb = b.split(" ").filter((w) => !TITLES.test(w));
+  if (!wa.length || !wb.length) return 0;
+  const sa = new Set(wa), sb = new Set(wb);
+  const common = [...sa].filter((w) => sb.has(w)).length;
+  if (common === sa.size && common === sb.size) return 95;
+  if (common === Math.min(sa.size, sb.size) && common >= 1 && wa.join("").length >= 3 && wb.join("").length >= 3) return 80;
+  const share = common / new Set([...sa, ...sb]).size;
+  return share >= 0.5 ? Math.round(70 * share) : 0;
+}
+
+/** The folders that might be a client's, best first (only ones scoring at least `min`). */
+export function rankFolders(clientName: string, folders: DriveEntry[], min = 40): { folder: DriveEntry; score: number }[] {
+  return folders.filter((f) => f.isFolder).map((folder) => ({ folder, score: nameScore(clientName, folder.name) })).filter((x) => x.score >= min)
+    .sort((x, y) => y.score - x.score || x.folder.name.localeCompare(y.folder.name));
+}
+
+/** Where the practice keeps a folder per client, saved in Settings ("" until chosen). */
+export const FILES_SETTING = "files";
+export function readClientsRoot(settings: { Key?: unknown; Value?: unknown }[]): string {
+  const row = settings.find((s) => s.Key === FILES_SETTING);
+  try { return linkedFolder({ OneDriveFolder: (JSON.parse(String(row?.Value || "{}")) as { clientsRoot?: string }).clientsRoot || "" }); } catch { return ""; }
+}
+/** A guess at the clients folder from the top of OneDrive: "Clients", or failing that a folder with "client" in its name. */
+export function guessClientsRoot(top: DriveEntry[]): string {
+  const folders = top.filter((f) => f.isFolder);
+  const exact = folders.find((f) => /^clients?$/i.test(f.name.trim()));
+  if (exact) return exact.path;
+  const near = folders.filter((f) => /client/i.test(f.name) && !/^practice planner/i.test(f.name)).sort((x, y) => (y.childCount || 0) - (x.childCount || 0));
+  return near[0]?.path || "";
+}
+
+/** Which folders are which clients: each client's best folder (scoring 80 or more), as long as no other client claims it too. */
 export function matchFolders(clients: { Key: string; Title?: unknown }[], folders: DriveEntry[]): { clientKey: string; folder: DriveEntry }[] {
-  const byName = new Map<string, DriveEntry[]>();
-  for (const f of folders.filter((x) => x.isFolder)) { const k = nameKey(f.name); if (k) byName.set(k, [...(byName.get(k) || []), f]); }
-  const clientsByName = new Map<string, string[]>();
-  for (const c of clients) { const k = nameKey(String(c.Title || "")); if (k) clientsByName.set(k, [...(clientsByName.get(k) || []), c.Key]); }
-  const out: { clientKey: string; folder: DriveEntry }[] = [];
-  for (const [k, keys] of clientsByName) {
-    const fs = byName.get(k);
-    if (keys.length === 1 && fs?.length === 1) out.push({ clientKey: keys[0], folder: fs[0] });
-  }
-  return out;
+  const best = clients.map((c) => ({ clientKey: c.Key, top: rankFolders(String(c.Title || ""), folders, 80) })).filter((x) => x.top.length && (x.top.length === 1 || x.top[0].score > x.top[1].score));
+  const claims = new Map<string, number>();
+  for (const b of best) claims.set(b.top[0].folder.path, (claims.get(b.top[0].folder.path) || 0) + 1);
+  return best.filter((b) => claims.get(b.top[0].folder.path) === 1).map((b) => ({ clientKey: b.clientKey, folder: b.top[0].folder }));
 }

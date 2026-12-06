@@ -1,10 +1,10 @@
 // Files, in the main menu: every client's OneDrive folder in one place (Client folders), and the whole of OneDrive
 // as a file browser (OneDrive). A client's folder is the one linked on their record; folders can be linked one at a
 // time or many at once by matching the subfolders of a folder such as "Clients" to client names.
-import { useMemo, useState } from "react";
-import { DriveEntry, linkedFolder, listFolder, matchFolders } from "../lib/driveFiles";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { DriveEntry, FILES_SETTING, linkedFolder, listFolder, matchFolders, rankFolders } from "../lib/driveFiles";
 import { Client } from "../lib/domain";
-import { FileIcon, FilesPage, FolderPicker, LinkedFolder } from "./FilesPage";
+import { FileIcon, FilesPage, FolderPicker, LinkedFolder, useClientsRoot, useListing } from "./FilesPage";
 import { Icon, ItemTabs, href, useRoute } from "./bits";
 import { useData } from "./data";
 
@@ -31,6 +31,14 @@ function ClientFolders() {
   const words = text.trim().toLowerCase();
   const shown = all.filter((c) => (show === "all" || (show === "linked") === !!linkedFolder(c)) && (!words || String(c.Title || "").toLowerCase().includes(words) || linkedFolder(c).toLowerCase().includes(words)));
   const client = sel ? data.clients.find((c) => c.Key === sel) : undefined;
+  const { root, saved } = useClientsRoot();
+  const rootList = useListing(root).load;
+  // a clear best folder only: when two folders fit equally well, the client's own page shows both to choose from
+  const suggested = (c: Client) => {
+    if (rootList.state !== "ready") return undefined;
+    const r = rankFolders(String(c.Title || ""), rootList.items, 80);
+    return r[0] && !(r[1] && r[1].score === r[0].score) ? r[0].folder : undefined;
+  };
   return (
     <div className="page files-hub">
       <ItemTabs />
@@ -52,17 +60,18 @@ function ClientFolders() {
                 <li key={c.Key}>
                   <a className={`fh-client${c.Key === sel ? " is-on" : ""}${f ? "" : " is-unlinked"}`} href={pageHref(c.Key)} aria-current={c.Key === sel ? "page" : undefined}>
                     <FileIcon e={{ name: "", isFolder: true }} size={16} />
-                    <span className="fh-client-tx"><span className="fh-client-nm">{c.Title}</span><span className="fh-client-f">{f ? lastTwo(f) : "Not linked"}</span></span>
+                    <span className="fh-client-tx"><span className="fh-client-nm">{c.Title}</span><span className="fh-client-f">{f ? lastTwo(f) : suggested(c) ? <>Not linked · <span className="fh-sug">suggested {suggested(c)!.name}</span></> : "Not linked"}</span></span>
                   </a>
                 </li>
               );
             })}
             {!shown.length && <li className="muted fh-none">{words ? "No client matches." : show === "linked" ? "No clients linked yet." : "Every client is linked."}</li>}
           </ul>
+          <div className="fh-root muted">{root ? <>Client folders are in <strong title={root}>{root.split("/").join(" › ")}</strong>{saved ? "" : " (found)"}</> : "No clients folder chosen yet"} · <button type="button" className="linkbtn" onClick={() => setMatching(true)}>{root ? "Change" : "Choose"}</button></div>
           <label className="tray-check fh-arch"><input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} /><span>Include archived clients</span></label>
         </aside>
         <section className="fh-main" aria-label={client ? `${client.Title}'s folder` : "Client folders"}>
-          {matching ? <MatchFolders clients={all} onDone={() => setMatching(false)} /> : client ? (
+          {matching ? <MatchFolders clients={all} root={root} onDone={() => setMatching(false)} /> : client ? (
             <>
               <div className="fh-sel-head">
                 <a className="fh-back" href={pageHref()}><Icon name="left" size={14} /> All client folders</a>
@@ -87,8 +96,8 @@ function ClientFolders() {
 }
 
 /** Links many clients at once: choose the folder that holds a folder per client, then tick the matches to keep. */
-function MatchFolders({ clients, onDone }: { clients: Client[]; onDone: () => void }) {
-  const { store, updateMany } = useData();
+function MatchFolders({ clients, root, onDone }: { clients: Client[]; root: string; onDone: () => void }) {
+  const { store, updateMany, saveSetting, data } = useData();
   const [parent, setParent] = useState("");
   const [found, setFound] = useState<{ clientKey: string; folder: DriveEntry }[] | null>(null);
   const [left, setLeft] = useState<DriveEntry[]>([]);
@@ -101,12 +110,19 @@ function MatchFolders({ clients, onDone }: { clients: Client[]; onDone: () => vo
     setBusy(true); setErr(""); setParent(path);
     try {
       const subs = (await listFolder(store.graph, path)).filter((e) => e.isFolder);
+      // remember where the client folders are, so linking a client can suggest its folder
+      const row = data.settings.find((x) => x.Key === FILES_SETTING);
+      let prev: Record<string, unknown> = {};
+      try { prev = JSON.parse(String(row?.Value || "{}")); } catch { /* start afresh */ }
+      if (prev.clientsRoot !== path) await saveSetting(FILES_SETTING, { ...prev, clientsRoot: path });
       const m = matchFolders(clients, subs);
       setFound(m); setKeep(new Set(m.map((x) => x.clientKey)));
       const used = new Set(m.map((x) => x.folder.path));
       setLeft(subs.filter((s) => !used.has(s.path)));
     } catch { setErr("Couldn't read that folder from OneDrive."); } finally { setBusy(false); }
   };
+  const started = useRef(false);
+  useEffect(() => { if (!started.current && root) { started.current = true; void look(root); } }, [root]); // eslint-disable-line react-hooks/exhaustive-deps
   const byKey = new Map(clients.map((c) => [c.Key, c]));
   const rows = (found || []).filter((m) => relink || !linkedFolder(byKey.get(m.clientKey)!) || linkedFolder(byKey.get(m.clientKey)!) === m.folder.path);
   const todo = rows.filter((m) => keep.has(m.clientKey) && linkedFolder(byKey.get(m.clientKey)!) !== m.folder.path);
@@ -122,8 +138,8 @@ function MatchFolders({ clients, onDone }: { clients: Client[]; onDone: () => vo
   if (!found) {
     return (
       <div className="stack">
-        <p className="muted" style={{ margin: 0 }}>Open the folder that holds a folder for each client (for example “Clients”), then choose it. Folders are matched to clients by name.</p>
-        <FolderPicker start={parent} busy={busy} verb="Match inside" onPick={(p) => void look(p)} onCancel={onDone} />
+        <p className="muted" style={{ margin: 0 }}>Open the folder that holds a folder for each client (for example “Clients”), then choose it. Folders are matched to clients by name, and the planner remembers this folder so it can suggest each client's folder when you link one.</p>
+        {busy && !parent ? <p className="muted">Reading OneDrive…</p> : <FolderPicker start={parent || root} busy={busy} verb="Use" onPick={(p) => void look(p)} onCancel={onDone} />}
         {err && <p className="import-list warn" role="alert">{err}</p>}
       </div>
     );
@@ -133,7 +149,7 @@ function MatchFolders({ clients, onDone }: { clients: Client[]; onDone: () => vo
     <section className="card stack cf-linked" aria-label="Matches">
       <div className="fx-bar">
         <strong className="fx-crumbs">Matches in {parent.split("/").join(" › ")}</strong>
-        <button type="button" className="btn small" onClick={() => setFound(null)}>Choose another folder</button>
+        <button type="button" className="btn small" onClick={() => setFound(null)}>Use another folder</button>
         <button type="button" className="btn small" onClick={onDone}>Cancel</button>
       </div>
       {!rows.length && <p className="muted fx-note">No new matches. {already ? `${already} client${already === 1 ? " is" : "s are"} already linked elsewhere.` : "No folder names here match a client's name."}</p>}

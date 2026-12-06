@@ -1,8 +1,8 @@
 // Files: OneDrive, seen from inside the app. Files › OneDrive is a file browser over the whole of OneDrive, with the
 // planner's own folders (letters, AML files, tax return copies, backups…) a click away; a client's Files tab shows just
 // that client's folders. Files open in OneDrive (Word, Excel and PDFs open in the browser) or download. Read-only.
-import { ReactNode, useCallback, useEffect, useState } from "react";
-import { APP_FOLDERS, DriveEntry, ROOT_LABEL, SortKey, clientFolders, crumbs, familyOf, fmtSize, hiddenByDefault, isWorkingFile, itemPath, kindOf, linkedFolder, listFolder, parentPath, searchDrive, sortBy } from "../lib/driveFiles";
+import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { APP_FOLDERS, DriveEntry, ROOT_LABEL, SortKey, clientFolders, crumbs, familyOf, fmtSize, guessClientsRoot, hiddenByDefault, isWorkingFile, itemPath, kindOf, linkedFolder, listFolder, parentPath, rankFolders, readClientsRoot, searchDrive, sortBy } from "../lib/driveFiles";
 import { Client } from "../lib/domain";
 import { MAX_MB } from "../portal/files";
 import { say, usePortal } from "./portalKit";
@@ -300,7 +300,25 @@ function TreeNode({ entry, current, depth }: { entry: DriveEntry; current: strin
 
 /** A client's Files tab: the OneDrive folder linked to this client (browse it, send a file to sign or share it in the
  *  portal), then what the planner itself has saved for them. */
-export { filesHref, FileIcon };
+export { filesHref, FileIcon, useListing };
+
+/** The folder that holds a folder per client: the one saved in Settings, or else a guess from the top of OneDrive ("Clients"). */
+export function useClientsRoot(): { root: string; saved: boolean; ready: boolean } {
+  const { data } = useData();
+  const saved = readClientsRoot(data.settings);
+  const { load } = useListing("");
+  if (saved) return { root: saved, saved: true, ready: true };
+  return { root: load.state === "ready" ? guessClientsRoot(load.items) : "", saved: false, ready: load.state !== "loading" };
+}
+
+/** Folders in the clients folder that look like this client, best first. */
+export function useSuggestions(client?: Client): { root: string; ready: boolean; list: { folder: DriveEntry; score: number }[] } {
+  const { root, ready } = useClientsRoot();
+  const { load } = useListing(root);
+  const list = client && load.state === "ready" ? rankFolders(String(client.Title || ""), load.items).slice(0, 5) : [];
+  return { root, ready: ready && load.state !== "loading", list };
+}
+const pretty = (p: string) => p.split("/").join(" › ");
 
 export function ClientFiles({ client }: { client: Client }) {
   const folders = clientFolders(client);
@@ -326,21 +344,7 @@ export function LinkedFolder({ client }: { client: Client }) {
     try { await update("Clients", client, { OneDriveFolder: path }); setPicking(false); } catch { setErr("Couldn't save the link. Try again."); } finally { setBusy(false); }
   };
   if (picking) return <FolderPicker client={client} start={linked ? parentPath(linked) : ""} busy={busy} onPick={(p) => void save(p)} onCancel={() => setPicking(false)} />;
-  if (!linked) {
-    return (
-      <section className="card pad stack cf-link" aria-label="Client's OneDrive folder">
-        <div className="cf-link-row">
-          <FileIcon e={{ name: "", isFolder: true }} size={22} />
-          <div className="stack" style={{ gap: 2 }}>
-            <strong>Link {client.Title}'s OneDrive folder</strong>
-            <span className="muted" style={{ fontSize: 13 }}>Choose the folder where you keep this client's documents and correspondence. It will show here, and you can send its PDFs to be signed in the client portal.</span>
-          </div>
-          <button type="button" className="btn small primary" onClick={() => setPicking(true)}>Choose a folder</button>
-        </div>
-        {err && <p className="import-list warn" role="alert" style={{ margin: 0 }}>{err}</p>}
-      </section>
-    );
-  }
+  if (!linked) return <Unlinked client={client} busy={busy} err={err} onLink={(p) => void save(p)} onChoose={() => setPicking(true)} />;
   const here = sub ? `${linked}/${sub}` : linked;
   const top = linked.split("/").pop() || linked;
   const parts = sub.split("/").filter(Boolean);
@@ -360,6 +364,41 @@ export function LinkedFolder({ client }: { client: Client }) {
       <div className="cf-where muted">OneDrive › {linked.split("/").join(" › ")}</div>
       {err && <p className="import-list warn fx-note" role="alert">{err}</p>}
       <LinkedListing client={client} path={here} onFolder={(e) => setSub(e.path.slice(linked.length + 1))} />
+    </section>
+  );
+}
+
+function Unlinked({ client, busy, err, onLink, onChoose }: { client: Client; busy: boolean; err: string; onLink: (path: string) => void; onChoose: () => void }) {
+  const { root, ready, list } = useSuggestions(client);
+  const best = list[0] && list[0].score >= 80 && !(list[1] && list[1].score === list[0].score) ? list[0] : undefined;
+  const others = list.filter((x) => x !== best);
+  return (
+    <section className="card pad stack cf-link" aria-label="Client's OneDrive folder">
+      <div className="cf-link-row">
+        <FileIcon e={{ name: "", isFolder: true }} size={22} />
+        <div className="stack" style={{ gap: 2 }}>
+          <strong>Link {client.Title}'s OneDrive folder</strong>
+          <span className="muted" style={{ fontSize: 13 }}>The folder where you keep this client's documents and correspondence. It will show here, and you can send its PDFs to be signed in the client portal.</span>
+        </div>
+        <button type="button" className={`btn small${best ? "" : " primary"}`} onClick={onChoose}>{best ? "Choose another" : "Choose a folder"}</button>
+      </div>
+      {!ready && <p className="muted" style={{ margin: 0, fontSize: 13 }}>Looking for {client.Title} in OneDrive…</p>}
+      {ready && best && (
+        <div className="cf-suggest">
+          <FileIcon e={best.folder} size={18} />
+          <span className="cf-nm"><span className="cf-lbl">Suggested{root ? ` from ${pretty(root)}` : ""}</span><strong>{best.folder.name}</strong><span className="muted cf-meta">{pretty(best.folder.path)}{best.folder.childCount !== undefined ? ` · ${best.folder.childCount} item${best.folder.childCount === 1 ? "" : "s"}` : ""}</span></span>
+          {best.folder.webUrl && <a className="btn small" href={best.folder.webUrl} target="_blank" rel="noopener noreferrer">Look inside</a>}
+          <button type="button" className="btn small primary" disabled={busy} onClick={() => onLink(best.folder.path)}>Link this folder</button>
+        </div>
+      )}
+      {ready && others.length > 0 && (
+        <div className="cf-hints cf-hints-plain">
+          <span className="cf-lbl">{best ? "Or" : "Could be"}</span>
+          {others.map((o) => <button key={o.folder.id} type="button" className="fx-chip" disabled={busy} onClick={() => onLink(o.folder.path)} title={`Link ${o.folder.path}`}><Icon name="folder" size={14} />{o.folder.name}</button>)}
+        </div>
+      )}
+      {ready && !list.length && <p className="muted" style={{ margin: 0, fontSize: 13 }}>{root ? `Nothing in ${pretty(root)} looks like ${client.Title}. Choose the folder yourself.` : "No clients folder found at the top of OneDrive. Choose the folder yourself."}</p>}
+      {err && <p className="import-list warn" role="alert" style={{ margin: 0 }}>{err}</p>}
     </section>
   );
 }
@@ -469,24 +508,29 @@ function SendPanel({ client, entry, mode, onClose, onDone }: { client: Client; e
 /** Choosing a client's OneDrive folder: folders that look like the client's name first, then browse. */
 export function FolderPicker({ client, start, busy, onPick, onCancel, verb = "Link" }: { client?: Client; start: string; busy: boolean; onPick: (path: string) => void; onCancel: () => void; verb?: string }) {
   const { store } = useData();
+  const sug = useSuggestions(client);
   const [path, setPath] = useState(start);
+  const moved = useRef(false);
+  useEffect(() => { if (!moved.current && !start && sug.root) setPath(sug.root); }, [sug.root, start]);
+  const go = (p: string) => { moved.current = true; setPath(p); };
   const { load } = useListing(path);
-  const [hints, setHints] = useState<DriveEntry[]>([]);
+  const [found, setFound] = useState<DriveEntry[]>([]);
   useEffect(() => {
     let live = true;
     const name = String(client?.Title || "").replace(/\b(ltd|limited|llp|plc)\b\.?/gi, "").trim();
-    if (name.length > 1) searchDrive(store.graph, name).then((r) => live && setHints(r.filter((e) => e.isFolder).slice(0, 6)), () => undefined);
+    if (client && sug.ready && !sug.list.length && name.length > 1) searchDrive(store.graph, name).then((r) => live && setFound(r.filter((e) => e.isFolder).slice(0, 6)), () => undefined);
     return () => { live = false; };
-  }, [store, client?.Title]);
+  }, [store, client, sug.ready, sug.list.length]);
+  const hints = sug.list.length ? sug.list.map((x) => x.folder) : found;
   const folders = load.state === "ready" ? sortBy(load.items.filter((e) => e.isFolder), "name", false) : [];
   const trail = path.split("/").filter(Boolean);
   return (
     <section className="card stack cf-pick" aria-label="Choose a OneDrive folder">
       <div className="fx-bar">
-        <button type="button" className="btn small fx-up" disabled={!path} onClick={() => setPath(parentPath(path))} aria-label="Up one folder" title="Up one folder"><Icon name="up" size={15} /></button>
+        <button type="button" className="btn small fx-up" disabled={!path} onClick={() => go(parentPath(path))} aria-label="Up one folder" title="Up one folder"><Icon name="up" size={15} /></button>
         <nav className="fx-crumbs" aria-label="Folder path">
-          {trail.length ? <button type="button" className="linkbtn cf-crumb" onClick={() => setPath("")}>{ROOT_LABEL}</button> : <strong>{ROOT_LABEL}</strong>}
-          {trail.map((p, i) => <span key={i} className="fx-crumb"><Icon name="right" size={12} />{i === trail.length - 1 ? <strong>{p}</strong> : <button type="button" className="linkbtn cf-crumb" onClick={() => setPath(trail.slice(0, i + 1).join("/"))}>{p}</button>}</span>)}
+          {trail.length ? <button type="button" className="linkbtn cf-crumb" onClick={() => go("")}>{ROOT_LABEL}</button> : <strong>{ROOT_LABEL}</strong>}
+          {trail.map((p, i) => <span key={i} className="fx-crumb"><Icon name="right" size={12} />{i === trail.length - 1 ? <strong>{p}</strong> : <button type="button" className="linkbtn cf-crumb" onClick={() => go(trail.slice(0, i + 1).join("/"))}>{p}</button>}</span>)}
         </nav>
         <button type="button" className="btn small primary" disabled={!path || busy} onClick={() => onPick(path)}>{path ? `${verb} “${trail[trail.length - 1]}”` : `Open a folder to ${verb.toLowerCase()} it`}</button>
         <button type="button" className="btn small" onClick={onCancel} disabled={busy}>Cancel</button>
@@ -494,7 +538,7 @@ export function FolderPicker({ client, start, busy, onPick, onCancel, verb = "Li
       {hints.length > 0 && (
         <div className="cf-hints">
           <span className="cf-lbl">Looks like {client?.Title}</span>
-          {hints.map((h) => <button key={h.id} type="button" className="fx-chip" onClick={() => setPath(h.path)} title={h.path}><Icon name="folder" size={14} />{h.path.split("/").slice(-2).join(" › ")}</button>)}
+          {hints.map((h) => <button key={h.id} type="button" className="fx-chip" onClick={() => go(h.path)} title={h.path}><Icon name="folder" size={14} />{h.path.split("/").slice(-2).join(" › ")}</button>)}
         </div>
       )}
       {load.state === "loading" && <p className="muted fx-note">Reading OneDrive…</p>}
@@ -503,7 +547,7 @@ export function FolderPicker({ client, start, busy, onPick, onCancel, verb = "Li
       {folders.length > 0 && (
         <ul className="cf-list">
           {folders.map((e) => (
-            <li key={e.id} className="cf-item"><button type="button" className="cf-row cf-pickrow" onClick={() => setPath(e.path)}><FileIcon e={e} /><span className="cf-nm"><span>{e.name}</span><span className="muted cf-meta">{e.childCount !== undefined ? `${e.childCount} item${e.childCount === 1 ? "" : "s"}` : "Folder"}</span></span><Icon name="right" size={14} /></button></li>
+            <li key={e.id} className="cf-item"><button type="button" className="cf-row cf-pickrow" onClick={() => go(e.path)}><FileIcon e={e} /><span className="cf-nm"><span>{e.name}</span><span className="muted cf-meta">{e.childCount !== undefined ? `${e.childCount} item${e.childCount === 1 ? "" : "s"}` : "Folder"}</span></span><Icon name="right" size={14} /></button></li>
           ))}
         </ul>
       )}
