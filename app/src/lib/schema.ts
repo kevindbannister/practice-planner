@@ -19,7 +19,8 @@ export type ListKey =
   | "ChecklistTemplates" | "ChecklistVersions" | "Checklists" | "ChecklistItems" | "ChecklistNotes" | "ChecklistLog"
   | "Leads" | "Opportunities" | "SalesLog" | "Proposals" | "ProposalVersions" | "Engagements" | "Onboardings" | "FeeHistory" | "FeeCharges" | "ClientCosts" | "Actions"
   | "TimeEvents" | "Dependencies" | "DependencyEvents" | "TaskEvents" | "DependencyTemplates" | "TemplateDecisions" | "CoSecEvents" | "CoSecTransactions" | "CoSecOfficers" | "CoSecPscs" | "CoSecShares" | "CoSecShareClasses" | "Clearances" | "AmlAssessments" | "AmlRecords" | "FormTemplates" | "FormRequests" | "CoSecProfiles" | "CoSecLedger" | "CoSecImports" | "CoSecCertificates" | "CoSecDividends" | "CoSecAccounts" | "AdvisoryPlans" | "JobTime" | "PlanSessions" | "PlanEvents" | "CustomValues" | "BillingLinks" | "BillingChases" | "ComplianceLog" | "Obligations" | "TaxPlans" | "PayrollSchemes" | "PayrollPeople" | "PayYears" | "PayRuns" | "RtiSubmissions" | "HmrcFilings" | "HmrcFilingLog"
-  | "PortalUsers" | "PortalAccess" | "PortalAudit" | "PortalInvites" | "PortalDocuments" | "PortalSigning" | "PortalIdentity" | "PortalRequests" | "PortalMessages" | "PortalChanges" | "PortalNotices" | "PortalReminders" | "PortalSettings" | "PortalProposals";
+  | "PortalUsers" | "PortalAccess" | "PortalAudit" | "PortalInvites" | "PortalDocuments" | "PortalSigning" | "PortalIdentity" | "PortalRequests" | "PortalMessages" | "PortalChanges" | "PortalNotices" | "PortalReminders" | "PortalSettings" | "PortalProposals"
+  | "FilingConfig" | "FilingDevices" | "FilingJobs" | "FilingItems" | "FilingAudit";
 
 export const LISTS: ListDef[] = [
   {
@@ -555,6 +556,7 @@ export const LISTS: ListDef[] = [
     columns: [t("Key", true), t("PracticeId", true), t("SchemeKey", true), t("ClientKey"), t("Kind"), n("TaxYear"), n("Period"), t("SendOn", true), t("Status", true), t("OfficeNo"), t("PayeRef"), note("Body"), note("Summary"), t("IRmark"), t("CorrelationID"), t("PollUrl"), note("Response"), note("Errors"), n("Attempts"), t("SubmittedAt"), t("AnsweredAt"), t("Live"), t("RunKey"), t("Created"), t("CreatedBy")],
   },
   ...portalLists(),
+  ...filingLists(),
 ];
 
 /**
@@ -574,6 +576,23 @@ function portalLists(): ListDef[] {
   ];
   return defs.map(([key, displayName, what]) => ({
     key, displayName, description: `Practice Planner client portal: ${what}. Written only by the portal server.`,
+    columns: [t("Key", true), t("PracticeId", true), t("Ref1"), t("Ref2"), t("Rev"), note("Json")],
+  }));
+}
+
+/**
+ * Document Filing's lists (scanned post filed from the practice Mac). Only the filing server (api/docfiling) reads and
+ * writes these, in the same one-record-per-row shape as the portal's. Metadata only: no scans, no OCR text, no Mac paths.
+ * The list names must match api/portal/lib/graphStore.js.
+ */
+function filingLists(): ListDef[] {
+  const defs: [ListKey, string, string][] = [
+    ["FilingConfig", "PP Filing Config", "document types, client aliases and settings"], ["FilingDevices", "PP Filing Devices", "paired Mac agents (hashed credentials only)"],
+    ["FilingJobs", "PP Filing Jobs", "folder checks asked for"], ["FilingItems", "PP Filing Items", "scanned documents waiting, approved and filed"],
+    ["FilingAudit", "PP Filing Audit", "who approved, moved or changed what"],
+  ];
+  return defs.map(([key, displayName, what]) => ({
+    key, displayName, description: `Practice Planner document filing: ${what}. Written only by the filing server.`,
     columns: [t("Key", true), t("PracticeId", true), t("Ref1"), t("Ref2"), t("Rev"), note("Json")],
   }));
 }

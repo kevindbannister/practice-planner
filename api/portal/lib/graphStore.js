@@ -24,10 +24,16 @@ const LISTS = {
   reminders: "PP Portal Reminders",
   settings: "PP Portal Settings",
   proposals: "PP Portal Proposals",
+  // Document Filing (api/docfiling): the same one-record-per-row shape
+  filingConfig: "PP Filing Config",
+  filingDevices: "PP Filing Devices",
+  filingJobs: "PP Filing Jobs",
+  filingItems: "PP Filing Items",
+  filingAudit: "PP Filing Audit",
 };
 
 const GRAPH = "https://graph.microsoft.com/v1.0";
-const REF = { users: ["email", "status"], access: ["userId", "clientKey"], audit: ["type", "clientKey"], documents: ["clientKey", "category"], signing: ["clientKey", "status"], identity: ["userId", "status"], requests: ["clientKey", "status"], messages: ["clientKey", "threadId"], changes: ["clientKey", "status"], notices: ["userId", "clientKey"], reminders: ["clientKey", "kind"], settings: ["kind", "status"], invites: ["email", "status"], proposals: ["proposalKey", "status"] };
+const REF = { users: ["email", "status"], access: ["userId", "clientKey"], audit: ["type", "clientKey"], documents: ["clientKey", "category"], signing: ["clientKey", "status"], identity: ["userId", "status"], requests: ["clientKey", "status"], messages: ["clientKey", "threadId"], changes: ["clientKey", "status"], notices: ["userId", "clientKey"], reminders: ["clientKey", "kind"], settings: ["kind", "status"], invites: ["email", "status"], proposals: ["proposalKey", "status"], filingConfig: ["id", "rev"], filingDevices: ["name", "status"], filingJobs: ["kind", "status"], filingItems: ["stream", "status"], filingAudit: ["action", "outcome"] };
 
 function createGraphStore({ tenantId, clientId, clientSecret, siteHost, sitePath, fetch = globalThis.fetch, now = () => Date.now() }) {
   let token = null; // { value, until }

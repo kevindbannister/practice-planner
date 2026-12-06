@@ -7010,3 +7010,30 @@ button.cf-row { width: 100%; border: 0; background: none; font: inherit; color: 
 .fh-root { font-size: 12px; line-height: 1.4; }
 .fh-root .linkbtn { font-size: 12px; }
 .fh-sug { color: var(--blue-ink); font-style: normal; }
+
+/* Files > Scan filing (DocFiling.tsx, DocFilingSettings.tsx) */
+.df-tabs .chip-btn.on { background: var(--blue-soft); border-color: var(--blue-line); color: var(--blue-ink); font-weight: 600; }
+.df-item, .df-panel { border: 1px solid var(--line); border-radius: var(--radius, 14px); background: var(--surface-2, var(--surface)); padding: 14px; }
+.df-item { gap: 10px; }
+.df-name { font-family: var(--mono); font-size: 14px; color: var(--ink); word-break: break-word; }
+.df-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 4px 28px; }
+.df-grid .kv { justify-content: flex-start; }
+.df-grid .kv > :first-child { flex: 0 0 64px; }
+.df-grid .kv > :last-child { text-align: left; word-break: break-word; }
+.df-roots .kv > :last-child { word-break: break-word; }
+.df-item label.row { font-size: 13px; }
+.df-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px 16px; align-items: start; }
+.df-form .field { display: flex; flex-direction: column; gap: 4px; }
+.df-form .field > span { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.df-wide { grid-column: 1 / -1; }
+.df-streams { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 16px; }
+.df-streams legend { font-size: 13px; font-weight: 600; color: var(--ink-2); padding: 0; margin-bottom: 6px; }
+.df-preview { border: 1px dashed var(--line-strong); border-radius: var(--radius-sm, 10px); padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
+.df-list { list-style: none; margin: 0; padding: 0; }
+.df-list > li { padding: 12px 0; border-top: 1px solid var(--line-2); }
+.df-list > li:first-child { border-top: 0; }
+.df-roots { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 4px 28px; }
+.df-roots .kv { align-items: center; }
+.df-code { font-family: var(--mono); font-size: 22px; letter-spacing: 0.12em; color: var(--ink); }
+.df-pre { margin: 0; padding: 10px 12px; border-radius: var(--radius-sm, 10px); background: var(--line-2); color: var(--ink); font-size: 12px; overflow-x: auto; white-space: pre; }
+@media (max-width: 640px) { .df-grid, .df-roots, .df-form { grid-template-columns: 1fr; } }

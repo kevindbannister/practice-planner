@@ -1,9 +1,11 @@
 // Files, in the main menu: every client's OneDrive folder in one place (Client folders), and the whole of OneDrive
 // as a file browser (OneDrive). A client's folder is the one linked on their record; folders can be linked one at a
-// time or many at once by matching the subfolders of a folder such as "Clients" to client names.
+// time or many at once by matching the subfolders of a folder such as "Clients" to client names. Scan filing files scanned
+// post from the practice Mac into those folders, after approval (DocFiling.tsx).
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DriveEntry, FILES_SETTING, linkedFolder, listFolder, matchFolders, rankFolders } from "../lib/driveFiles";
 import { Client } from "../lib/domain";
+import { DocFilingPage } from "./DocFiling";
 import { FileIcon, FilesPage, FolderPicker, LinkedFolder, useClientsRoot, useListing } from "./FilesPage";
 import { Icon, ItemTabs, href, useRoute } from "./bits";
 import { useData } from "./data";
@@ -11,6 +13,7 @@ import { useData } from "./data";
 export function FilesHub() {
   const { parts } = useRoute();
   if (parts[1] === "drive") return <FilesPage />;
+  if (parts[1] === "filing") return <DocFilingPage />;
   return <ClientFolders />;
 }
 

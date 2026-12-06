@@ -37,7 +37,7 @@ export const PRACTICE_ITEMS: NavItem[] = [
     one("meetings", "Meetings", "#/comms/meetings"), one("payments", "Payment reminders", "#/comms/payments"),
   ] },
   { key: "files", label: "Files", to: "#/files", views: [
-    one("clients", "Client folders", "#/files"), one("drive", "OneDrive", "#/files/drive"),
+    one("clients", "Client folders", "#/files"), one("drive", "OneDrive", "#/files/drive"), one("filing", "Scan filing", "#/files/filing"),
   ] },
   { key: "compliance", label: "Compliance", to: "#/compliance", views: [
     V("Compliance", COMPLIANCE_TABS.map(([k, l]) => I(`c-${k}`, l, k === "overview" ? "#/compliance" : `#/compliance/${k}`))),

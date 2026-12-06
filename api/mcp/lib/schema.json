@@ -7058,6 +7058,161 @@
      "type": "note"
     }
    ]
+  },
+  {
+   "key": "FilingConfig",
+   "displayName": "PP Filing Config",
+   "description": "Practice Planner document filing: document types, client aliases and settings. Written only by the filing server.",
+   "columns": [
+    {
+     "name": "Key",
+     "type": "text"
+    },
+    {
+     "name": "PracticeId",
+     "type": "text"
+    },
+    {
+     "name": "Ref1",
+     "type": "text"
+    },
+    {
+     "name": "Ref2",
+     "type": "text"
+    },
+    {
+     "name": "Rev",
+     "type": "text"
+    },
+    {
+     "name": "Json",
+     "type": "note"
+    }
+   ]
+  },
+  {
+   "key": "FilingDevices",
+   "displayName": "PP Filing Devices",
+   "description": "Practice Planner document filing: paired Mac agents (hashed credentials only). Written only by the filing server.",
+   "columns": [
+    {
+     "name": "Key",
+     "type": "text"
+    },
+    {
+     "name": "PracticeId",
+     "type": "text"
+    },
+    {
+     "name": "Ref1",
+     "type": "text"
+    },
+    {
+     "name": "Ref2",
+     "type": "text"
+    },
+    {
+     "name": "Rev",
+     "type": "text"
+    },
+    {
+     "name": "Json",
+     "type": "note"
+    }
+   ]
+  },
+  {
+   "key": "FilingJobs",
+   "displayName": "PP Filing Jobs",
+   "description": "Practice Planner document filing: folder checks asked for. Written only by the filing server.",
+   "columns": [
+    {
+     "name": "Key",
+     "type": "text"
+    },
+    {
+     "name": "PracticeId",
+     "type": "text"
+    },
+    {
+     "name": "Ref1",
+     "type": "text"
+    },
+    {
+     "name": "Ref2",
+     "type": "text"
+    },
+    {
+     "name": "Rev",
+     "type": "text"
+    },
+    {
+     "name": "Json",
+     "type": "note"
+    }
+   ]
+  },
+  {
+   "key": "FilingItems",
+   "displayName": "PP Filing Items",
+   "description": "Practice Planner document filing: scanned documents waiting, approved and filed. Written only by the filing server.",
+   "columns": [
+    {
+     "name": "Key",
+     "type": "text"
+    },
+    {
+     "name": "PracticeId",
+     "type": "text"
+    },
+    {
+     "name": "Ref1",
+     "type": "text"
+    },
+    {
+     "name": "Ref2",
+     "type": "text"
+    },
+    {
+     "name": "Rev",
+     "type": "text"
+    },
+    {
+     "name": "Json",
+     "type": "note"
+    }
+   ]
+  },
+  {
+   "key": "FilingAudit",
+   "displayName": "PP Filing Audit",
+   "description": "Practice Planner document filing: who approved, moved or changed what. Written only by the filing server.",
+   "columns": [
+    {
+     "name": "Key",
+     "type": "text"
+    },
+    {
+     "name": "PracticeId",
+     "type": "text"
+    },
+    {
+     "name": "Ref1",
+     "type": "text"
+    },
+    {
+     "name": "Ref2",
+     "type": "text"
+    },
+    {
+     "name": "Rev",
+     "type": "text"
+    },
+    {
+     "name": "Json",
+     "type": "note"
+    }
+   ]
   }
  ]
 }
