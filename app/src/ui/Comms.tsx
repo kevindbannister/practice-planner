@@ -1,10 +1,12 @@
-// Letters and emails to clients. Write with AI (from a short brief), change with AI or by
+// Letters and emails to clients. Write with AI (from a short brief or by voice), change with AI or by
 // hand, then make a Word letter in your letterhead (saved to OneDrive) or put an email in
 // your Outlook drafts. Every letter and email is kept on the client's record.
 import { FilesPage } from "./FilesPage";
 import { ReactNode, forwardRef, useEffect, useRef, useState } from "react";
 import { addScope } from "../lib/auth";
-import { AiError, AiStatus } from "../lib/ai";
+import { AiError, AiStatus, VoiceAnswer, VoiceMode } from "../lib/ai";
+import { VoiceJob, checkAnswer, dictationRange, spaced, staleReason } from "../lib/voice";
+import { VoiceButtons, VoiceStatus, useVoice } from "./VoiceTools";
 import { CommsTabs, MAIL_SCOPE, downloadFile, isDemo, mailAllowed, useAi, useCommsPrefs } from "./commsKit";
 import { MeetingPage, MeetingsList } from "./Meetings";
 import { ReceiptRequestPage } from "./ReceiptRequest";
@@ -210,6 +212,11 @@ function Composer({ commKey, initial }: { commKey?: string; initial?: { clientKe
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   const latest = useRef(draft);
   latest.current = draft;
+  // voice: a draft waiting to be applied, and notes to check
+  const voiceSeq = useRef(0);
+  type Proposal = { job: VoiceJob; subject: string; body: string; review: string[]; mismatch?: string };
+  const [proposal, setProposal] = useState<Proposal | null>(null);
+  const [voiceNote, setVoiceNote] = useState<{ review: string[]; mismatch?: string; info?: string } | null>(null);
 
   useEffect(() => {
     ai.status(prefs.model || undefined).then(setAiStatus).catch(() => setAiStatus({ configured: false }));
@@ -261,6 +268,90 @@ function Composer({ commKey, initial }: { commKey?: string; initial?: { clientKe
           payments: paymentsForAi(data.taxPayments as TaxPayment[], client.Key, today),
         })
       : {};
+
+  // ---- voice: only what a draft needs is sent (no tax payments or company numbers); the server re-reads the client itself
+  const voiceContext = () => {
+    const c = context() as Record<string, unknown>;
+    const keep = ["today", "clientType", "salutation", "yearEnd", "about", "openWork", "sender", "practice"];
+    const out: Record<string, unknown> = Object.fromEntries(keep.filter((k) => c[k] !== undefined).map((k) => [k, c[k]]));
+    if (latest.current.Kind === "email" && latest.current.ToEmail.trim()) out.recipient = latest.current.ToEmail.trim();
+    return out;
+  };
+
+  const voice = useVoice(ai, {
+    request: (j) => j.mode === "draft"
+      ? { clientKey: j.clientKey, context: voiceContext(), style: prefs.style || undefined, model: prefs.model || undefined }
+      : { model: prefs.model || undefined },
+    onAnswer: (j, a) => takeVoiceAnswer(j, a),
+  });
+
+  const startVoice = (mode: VoiceMode) => {
+    const d = latest.current;
+    if (mode === "draft" && !client) return setError("Choose the client first.");
+    // the text box keeps its cursor and selection after the button takes the focus (at the end if it was never clicked)
+    const len = d.Body.length;
+    const el = bodyRef.current;
+    const r = el && el.value === d.Body ? { start: el.selectionStart, end: el.selectionEnd } : { start: len, end: len };
+    setError(undefined);
+    setProposal(null);
+    setVoiceNote(null);
+    void voice.start({ id: ++voiceSeq.current, mode, kind: d.Kind, draftKey: d.Key, clientKey: d.ClientKey, bodyAtStart: d.Body, start: r.start, end: r.end });
+  };
+
+  /** Puts text into the body through the text box itself, so the browser's own Undo (Ctrl/Cmd+Z) can take it back. */
+  const putInBody = (start: number, end: number, text: string) => {
+    const body = latest.current.Body;
+    const t = spaced(body, start, end, text);
+    if (!t) return;
+    const el = bodyRef.current;
+    const caret = start + t.length;
+    if (el) {
+      el.focus();
+      el.setSelectionRange(start, end);
+      let done = false;
+      try { done = document.execCommand("insertText", false, t) && el.value !== body; } catch { done = false; }
+      if (done) {
+        el.setSelectionRange(caret, caret);
+        return;
+      }
+    }
+    set({ Body: body.slice(0, start) + t + body.slice(end) });
+    requestAnimationFrame(() => { const e2 = bodyRef.current; if (e2) { e2.focus(); e2.setSelectionRange(caret, caret); } });
+  };
+
+  const takeVoiceAnswer = (j: VoiceJob, a: VoiceAnswer) => {
+    const d = latest.current;
+    const stale = staleReason(j, { draftKey: d.Key, clientKey: d.ClientKey, kind: d.Kind });
+    if (stale) return setVoiceNote({ review: [], info: stale });
+    const c = checkAnswer(j.mode, j.kind, a);
+    if (!c.ok) return setError("The AI's answer couldn't be used, so nothing was changed. Try again.");
+    if ("text" in c) {
+      const r = dictationRange(j, d.Body);
+      putInBody(r.start, r.end, c.text);
+      if (r.moved) setVoiceNote({ review: [], info: "You changed the text while it was being processed, so the dictation went at the end." });
+      return;
+    }
+    const blank = !d.Body.trim() && (j.kind === "letter" || !d.Subject.trim());
+    const p = { job: j, subject: c.subject, body: c.body, review: c.review, mismatch: c.mismatch };
+    if (blank) applyProposal(p, "replace");
+    else setProposal(p);
+  };
+
+  const applyProposal = (p: Proposal, how: "replace" | "insert") => {
+    const d = latest.current;
+    const stale = staleReason(p.job, { draftKey: d.Key, clientKey: d.ClientKey, kind: d.Kind });
+    setProposal(null);
+    if (stale) return setVoiceNote({ review: [], info: stale });
+    setHistory((h) => [...h, { subject: d.Subject, body: d.Body, why: "draft from voice" }]);
+    if (how === "replace") putInBody(0, d.Body.length, p.body);
+    else {
+      const r = dictationRange(p.job, d.Body);
+      putInBody(r.start, r.end, p.body);
+    }
+    // the subject: an email's is replaced along with the body; otherwise it's only filled in when blank
+    if (p.subject && (!d.Subject.trim() || (how === "replace" && p.job.kind === "email"))) set({ Subject: p.subject });
+    setVoiceNote(p.review.length || p.mismatch ? { review: p.review, mismatch: p.mismatch } : null);
+  };
 
   const aiError = (e: unknown) => setError(e instanceof AiError ? e.message : "The AI couldn't write that. Try again.");
 
@@ -453,6 +544,7 @@ function Composer({ commKey, initial }: { commKey?: string; initial?: { clientKe
   }
 
   const aiReady = !!aiStatus?.configured;
+  const voiceBlocked = !aiReady ? "Voice needs the AI set up (Settings › Letters and email)" : busy !== "" ? "Wait for the current step to finish" : undefined;
   const starters = isLetter ? LETTER_STARTERS : EMAIL_STARTERS;
 
   return (
@@ -611,11 +703,40 @@ function Composer({ commKey, initial }: { commKey?: string; initial?: { clientKe
               <div className="doc-toolbar">
                 <span id="body-label">{isLetter ? "Letter" : "Message"}</span>
                 <span className="row-wrap" style={{ gap: 4 }}>
+                  <VoiceButtons voice={voice} onStart={startVoice} blocked={voiceBlocked} draftBlocked={!client ? "Choose the client first" : undefined} />
                   <button type="button" className="iconbtn small" title="Bold (select words first)" aria-label="Bold" onClick={wrapBold}><strong>B</strong></button>
                   <button type="button" className="iconbtn small" title="Bullet points" aria-label="Bullet points" onClick={makeList}><Icon name="list" size={14} /></button>
                   <button type="button" className="iconbtn small" title="Add a table (or paste one from Excel)" aria-label="Add a table" onClick={insertTable}><TableIcon /></button>
                 </span>
               </div>
+              <VoiceStatus voice={voice} />
+              {proposal && (
+                <div className="voice-proposal stack" role="region" aria-label="Proposed draft from your voice">
+                  <strong>Proposed {isLetter ? "letter" : "email"} from what you said</strong>
+                  {proposal.mismatch && <p className="warn-text" role="alert" style={{ margin: 0 }}>{proposal.mismatch}</p>}
+                  {proposal.subject && <div><span className="muted">{isLetter ? "Subject line" : "Subject"}: </span>{proposal.subject}</div>}
+                  <div className="voice-proposal-body">{proposal.body}</div>
+                  {proposal.review.length > 0 && (
+                    <div><span className="muted">Check before sending:</span><ul className="voice-review">{proposal.review.map((r) => <li key={r}>{r}</li>)}</ul></div>
+                  )}
+                  <div className="row-wrap" style={{ gap: 6 }}>
+                    <button type="button" className="btn small primary" onClick={() => applyProposal(proposal, "replace")}>Replace the {isLetter ? "letter" : "email"}</button>
+                    <button type="button" className="btn small" onClick={() => applyProposal(proposal, "insert")}>Insert at the cursor</button>
+                    <button type="button" className="btn small" onClick={() => setProposal(null)}>Discard</button>
+                  </div>
+                  <span className="muted" style={{ fontSize: 12 }}>{isLetter ? "Replacing changes the letter's text only; the address, greeting and sign-off stay as they are." : "Replacing changes the subject and message; who it's to stays as it is."}</span>
+                </div>
+              )}
+              {voiceNote && (
+                <div className={`voice-note${voiceNote.mismatch ? " warn" : ""}`} role="status">
+                  <div className="stack" style={{ gap: 4 }}>
+                    {voiceNote.info && <span>{voiceNote.info}</span>}
+                    {voiceNote.mismatch && <strong>{voiceNote.mismatch}</strong>}
+                    {voiceNote.review.length > 0 && <><span>Check before sending:</span><ul className="voice-review">{voiceNote.review.map((r) => <li key={r}>{r}</li>)}</ul></>}
+                  </div>
+                  <button type="button" className="btn small" onClick={() => setVoiceNote(null)}>OK</button>
+                </div>
+              )}
               <AutoTextarea
                 ref={bodyRef}
                 aria-labelledby="body-label"

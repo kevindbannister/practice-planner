@@ -1,4 +1,5 @@
-// AI writing bridge for Xproflow: drafts and amends letters and emails with OpenAI.
+// AI writing bridge for Xproflow: drafts and amends letters and emails with OpenAI, and turns speech in the
+// composer into text (POST /api/ai/transcribe, then /api/ai/voice; see voice.js).
 //
 // The OpenAI key lives in the Azure setting OPENAI_API_KEY and never reaches the browser.
 // Only Kevin's Microsoft sign-in for this app can use it (see ../shared/signin.js).
@@ -11,7 +12,8 @@
 // What's sent to OpenAI: the brief or the change asked for, the current text when amending,
 // and the client details the app passes in context (names, address, jobs and deadlines).
 
-const { createSignIn, reply } = require("../shared/signin.js");
+const { createSignIn, reply, header } = require("../shared/signin.js");
+const { createVoice } = require("./voice.js");
 
 const OPENAI = "https://api.openai.com/v1";
 // tried in this order when no model is chosen in Settings or OPENAI_MODEL
@@ -369,6 +371,7 @@ function pickModel(models, asked, env) {
 
 function createHandler({ fetch = globalThis.fetch, env = process.env, now = () => Date.now() } = {}) {
   const signedIn = createSignIn({ fetch, now });
+  const voiceKit = createVoice({ fetch, env, header });
   let modelCache = null; // { at, list }
 
   async function listModels(key) {
@@ -388,7 +391,7 @@ function createHandler({ fetch = globalThis.fetch, env = process.env, now = () =
     }
   }
 
-  async function complete(key, model, message, system = SYSTEM, messages, effort = "low") {
+  async function complete(key, model, message, system = SYSTEM, messages, effort = "low", ms) {
     const base = {
       model,
       messages: messages || [{ role: "system", content: system }, { role: "user", content: message }],
@@ -402,7 +405,7 @@ function createHandler({ fetch = globalThis.fetch, env = process.env, now = () =
         method: "POST",
         headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(effort === "high" || effort === "medium" ? 120000 : 40000),
+        signal: AbortSignal.timeout(ms || (effort === "high" || effort === "medium" ? 120000 : 40000)),
       });
       if (last.status !== 400) return last;
       const err = await last.clone().json().catch(() => ({}));
@@ -439,7 +442,7 @@ function createHandler({ fetch = globalThis.fetch, env = process.env, now = () =
       return;
     }
 
-    if (action !== "write" && action !== "assist" && action !== "emails" && action !== "bank" && action !== "taxread") {
+    if (action !== "write" && action !== "assist" && action !== "emails" && action !== "bank" && action !== "taxread" && action !== "transcribe" && action !== "voice") {
       context.res = reply(400, { error: "bad-request", message: "That isn't something this app asks for." });
       return;
     }
@@ -457,6 +460,18 @@ function createHandler({ fetch = globalThis.fetch, env = process.env, now = () =
     }
 
     const b = typeof req.body === "string" ? safeJson(req.body) : req.body || {};
+    // voice: nothing from the recording or transcript is logged or kept (see voice.js)
+    if (action === "transcribe") {
+      const [status, out] = await voiceKit.transcribe(key, b || {});
+      context.res = reply(status, out);
+      return;
+    }
+    if (action === "voice") {
+      const models = await listModels(key);
+      const [status, out] = await voiceKit.voice(key, b || {}, req, (asked) => pickModel(models, asked, env), complete);
+      context.res = reply(status, out);
+      return;
+    }
     if (action === "taxread") {
       const files = Array.isArray(b && b.files) ? b.files.slice(0, 12) : [];
       let text = "";

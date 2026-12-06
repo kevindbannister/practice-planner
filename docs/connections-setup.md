@@ -233,7 +233,7 @@ Adfin's connection lapses if it isn't used for 5 days; the app keeps it alive wh
 
 ## 11. OpenAI (drafting letters and emails)
 
-Drafts and rewrites letters and emails, and powers the assistant. What's sent to OpenAI: your instructions, the text being changed, and the client details the screen passes in (names, addresses, jobs and deadlines). Don't paste anything into a brief that you wouldn't send to OpenAI.
+Drafts and rewrites letters and emails, powers the assistant, and transcribes voice in the letter and email editor (see [voice.md](voice.md)). What's sent to OpenAI: your instructions, the text being changed, and the client details the screen passes in (names, addresses, jobs and deadlines). Don't paste anything into a brief that you wouldn't send to OpenAI.
 
 1. **platform.openai.com › API keys › Create new secret key**. Restrict it to *Model capabilities* if offered. Add billing and set a monthly limit.
 2. Azure setting `OPENAI_API_KEY` = the key. Optional: `OPENAI_MODEL` to pick a model; otherwise the app picks one, and you can choose in Settings › Letters and email.
@@ -314,7 +314,7 @@ Self Assessment (SA100), partnership (SA800) and Corporation Tax (CT600) returns
 | `CH_PRESENTER_ID`, `CH_PRESENTER_AUTH`, `CH_PRESENTER_EMAIL`, `CH_GATEWAY_LIVE`, `CH_LIVE_FORMS` | 8 | |
 | `XAMA_CLIENT_ID`, `XAMA_CLIENT_SECRET`, `XAMA_READONLY` | 9 | |
 | `ADFIN_CLIENT_ID`, `ADFIN_CLIENT_SECRET`, `ADFIN_TOKEN_KEY`, `ADFIN_ENV` | 10 | token key random; never change |
-| `OPENAI_API_KEY`, `OPENAI_MODEL` | 11 | |
+| `OPENAI_API_KEY`, `OPENAI_MODEL`, `OPENAI_TRANSCRIBE_MODEL` | 11 | the last is optional, for voice |
 | `DIGEST_KEY`, `PLANNER_URL` | 12 | digest key also a GitHub secret |
 | `APPROVAL_SEAL_KEY` | 13 | random; never change |
 | `GITHUB_TOKEN`, `DEVHUB_ADMINS` | 15 | the token expires: diary it |

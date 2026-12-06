@@ -7039,3 +7039,21 @@ button.cf-row { width: 100%; border: 0; background: none; font: inherit; color: 
 @media (max-width: 640px) { .df-grid, .df-roots, .df-form { grid-template-columns: 1fr; } }
 .df-choice { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; line-height: 1.45; cursor: pointer; }
 .df-choice input { margin-top: 3px; }
+
+/* ---- voice in the letter and email composer */
+.doc-toolbar { flex-wrap: wrap; }
+.voice-tools { padding-right: 6px; margin-right: 2px; border-right: 1px solid var(--line); }
+.voice-btn { display: inline-flex; align-items: center; gap: 5px; }
+.voice-btn.on { background: #d6455d; border-color: #d6455d; color: #fff; animation: mic-pulse 1.4s ease-in-out infinite; }
+.voice-status { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 12px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line); font-size: 13px; }
+.voice-status.error { background: var(--red-soft); border-color: var(--red-line); color: var(--red-ink); }
+.voice-dot { width: 10px; height: 10px; border-radius: 50%; background: #d6455d; animation: mic-pulse 1.4s ease-in-out infinite; flex: none; }
+.voice-spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--line-strong); border-top-color: var(--ink-2); animation: voice-spin .8s linear infinite; flex: none; }
+@keyframes voice-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .voice-btn.on, .voice-dot, .voice-spin { animation: none; } }
+.voice-proposal { padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--surface-2); font-size: 13.5px; gap: 8px; }
+.voice-proposal-body { white-space: pre-wrap; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; max-height: 320px; overflow: auto; line-height: 1.5; }
+.voice-review { margin: 4px 0 0; padding-left: 18px; }
+.voice-note { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line); font-size: 13px; }
+.voice-note.warn { background: var(--amber-soft); border-color: var(--amber-line); color: var(--amber-ink); }
+@media (max-width: 640px) { .voice-tools { border-right: 0; padding-right: 0; } }

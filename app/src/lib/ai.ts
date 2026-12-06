@@ -36,6 +36,11 @@ export type BankItem = { id: string; detail: string; type?: string; bankCategory
 export type BankRequest = { company: string; business?: string; categories: { key: string; name: string; hint: string }[]; items: BankItem[]; model?: string };
 export type BankVerdict = { id: string; cat: string; why?: string };
 
+/** Voice in the composer: a recording becomes text, then either tidied dictation or a draft. */
+export type VoiceMode = "dictate" | "draft";
+export type VoiceRequest = { mode: VoiceMode; kind: AiKind; transcript: string; clientKey?: string; context?: Record<string, unknown>; style?: string; model?: string };
+export type VoiceAnswer = { text?: string; subject?: string; body?: string; review?: string[]; mismatch?: string };
+
 export type EmailVerdict = { id: string; needsAction: boolean; title?: string; due?: string; hours?: number; why?: string };
 
 /** The model and effort chosen in Settings, added to every request that doesn't name its own. */
@@ -55,6 +60,8 @@ export interface AiApi {
   emails(req: { today: string; emails: Record<string, unknown>[]; model?: string }): Promise<{ emails: EmailVerdict[] }>;
   bank(req: BankRequest): Promise<{ items: BankVerdict[] }>;
   taxRead(req: { files: TaxReadFile[]; model?: string }): Promise<TaxReadAnswer>;
+  transcribe(audio: { base64: string; mime: string }, signal?: AbortSignal): Promise<{ text: string }>;
+  voice(req: VoiceRequest, signal?: AbortSignal): Promise<VoiceAnswer>;
 }
 
 export class HttpAi implements AiApi {
@@ -79,7 +86,8 @@ export class HttpAi implements AiApi {
         ...init,
         headers: { "X-PP-Token": await this.token(), Accept: "application/json", ...(init.body ? { "Content-Type": "application/json" } : {}) },
       });
-    } catch {
+    } catch (e) {
+      if (init.signal?.aborted) throw new AiError("cancelled", "Cancelled.");
       throw new AiError("unreachable", "Couldn't reach the app's server. Check your internet connection.");
     }
     let body: any = null;
@@ -113,13 +121,52 @@ export class HttpAi implements AiApi {
   assist(req: AssistRequest): Promise<AssistAnswer> {
     return this.call("assist", { method: "POST", body: JSON.stringify(req) });
   }
+  transcribe(audio: { base64: string; mime: string }, signal?: AbortSignal): Promise<{ text: string }> {
+    return this.call("transcribe", { method: "POST", body: JSON.stringify({ audio: audio.base64, mime: audio.mime }), signal });
+  }
+  voice(req: VoiceRequest, signal?: AbortSignal): Promise<VoiceAnswer> {
+    return this.call("voice", { method: "POST", body: JSON.stringify(req), signal });
+  }
   tidyMeeting(req: MeetingRequest): Promise<MeetingTidy> {
     return this.call("write", { method: "POST", body: JSON.stringify({ kind: "meeting", mode: "tidy", ...req }) });
   }
 }
 
 /** Demo stand-in: writes plausible text from the brief, and applies a few simple changes. */
+/** Demo only: lets the demo (and its screen checks) say what was "heard" and make a step fail. Never used with a real server. */
+type VoiceDemo = { transcript?: string; fail?: "transcribe" | "voice"; delayMs?: number; named?: string };
+const voiceDemo = (): VoiceDemo => (typeof window !== "undefined" && (window as unknown as { __ppVoiceDemo?: VoiceDemo }).__ppVoiceDemo) || {};
+const demoWait = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve, reject) => {
+  const t = setTimeout(resolve, ms);
+  signal?.addEventListener("abort", () => { clearTimeout(t); reject(new AiError("cancelled", "Cancelled.")); });
+});
+
 export class FakeAi implements AiApi {
+  /** Demo stand-in: whatever was "said" is a fixed sentence (or the one the demo sets). */
+  async transcribe(_audio: { base64: string; mime: string }, signal?: AbortSignal): Promise<{ text: string }> {
+    const d = voiceDemo();
+    await demoWait(d.delayMs ?? 500, signal);
+    if (d.fail === "transcribe") throw new AiError("upstream", "Transcription failed (503). Try again.");
+    return { text: d.transcript || "um chase the client for their november bank statements and the finance agreement for the van keep it friendly and ask if they can send them by friday" };
+  }
+  /** Demo stand-in: tidies by capitalising and adding a full stop; drafts a fixed-shape email or letter from the words. */
+  async voice(req: VoiceRequest, signal?: AbortSignal): Promise<VoiceAnswer> {
+    const d = voiceDemo();
+    await demoWait(d.delayMs ?? 600, signal);
+    if (d.fail === "voice") throw new AiError("upstream", "The AI returned an error (500).");
+    const said = req.transcript.replace(/\b(um|er|uh)\b\s*/gi, "").trim();
+    const sentence = said.charAt(0).toUpperCase() + said.slice(1) + (/[.!?]$/.test(said) ? "" : ".");
+    if (req.mode === "dictate") return { text: sentence };
+    const ctx = (req.context || {}) as Record<string, unknown>;
+    const first = String(ctx.salutation || "").replace(/^(Dear|Hi)\s+/i, "").replace(/,$/, "") || "there";
+    const sender = String(ctx.sender || "").split(" ")[0] || "[your name]";
+    const ask = "I hope you're well. To keep things moving, could you send over your November bank statements and the finance agreement for the van?\n\nIt would be a great help if you could send them by Friday.";
+    const out: VoiceAnswer = req.kind === "email"
+      ? { subject: "November bank statements and van finance agreement", body: `Hi ${first},\n\n${ask}\n\nMany thanks,\n${sender}`, review: ["Demo: the draft is a fixed example; with OpenAI connected it follows what you say."] }
+      : { subject: "Information we need", body: ask, review: ["Demo: the draft is a fixed example; with OpenAI connected it follows what you say."] };
+    if (d.named) out.mismatch = `You said "${d.named}", but this ${req.kind} is for ${String(ctx.client || "the client")}. The recipient hasn't been changed; check the draft is for the right client.`;
+    return out;
+  }
   /** The demo has no AI behind it, so past returns are read by the local reader only. */
   async taxRead(): Promise<TaxReadAnswer> {
     throw new AiError("demo", "Reading past returns with the AI isn't available in the demo.");
