@@ -162,3 +162,6 @@ export function familyOf(e: { name: string; isFolder: boolean }): FileFamily {
   if (/^(txt|md|json|xml|html?)$/.test(ext)) return "text";
   return "other";
 }
+
+/** The OneDrive folder linked to a client ("" when none), as a clean path under the top of OneDrive. */
+export const linkedFolder = (c: object) => String((c as { OneDriveFolder?: unknown }).OneDriveFolder ?? "").trim().replace(/\\/g, "/").replace(/^\/+|\/+$/g, "").replace(/\/{2,}/g, "/");

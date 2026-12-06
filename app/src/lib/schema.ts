@@ -38,7 +38,7 @@ export const LISTS: ListDef[] = [
       t("TradingName"), note("BusinessActivity"),
       t("CISStatus"), t("CISRegistered"), t("CISFirstPayment"),
       note("CorrespondenceAddress"), note("CHVerified"),
-      t("CeasedOn"), t("CeasedReason"), t("PracticeId", true),
+      t("CeasedOn"), t("CeasedReason"), t("PracticeId", true), t("OneDriveFolder"),
       t("MaritalStatus"), t("SpouseClientKey"), t("SpouseName"), t("StudentLoan"), t("ChildBenefit"), note("IncomeSources"),
     ],
   },

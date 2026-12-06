@@ -274,6 +274,10 @@
      "type": "text"
     },
     {
+     "name": "OneDriveFolder",
+     "type": "text"
+    },
+    {
      "name": "MaritalStatus",
      "type": "text"
     },

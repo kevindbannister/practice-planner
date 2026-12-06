@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { FakeGraph } from "../src/lib/fakeGraph";
-import { childrenUrl, clientFolders, crumbs, familyOf, fmtSize, hiddenByDefault, insideAppFolders, isWorkingFile, kindOf, listFolder, parentFromRef, parentPath, searchDrive, searchUrl, sortBy } from "../src/lib/driveFiles";
+import { linkedFolder, childrenUrl, clientFolders, crumbs, familyOf, fmtSize, hiddenByDefault, insideAppFolders, isWorkingFile, kindOf, listFolder, parentFromRef, parentPath, searchDrive, searchUrl, sortBy } from "../src/lib/driveFiles";
 
 const bytes = new Uint8Array([1, 2, 3]);
 
@@ -81,4 +81,10 @@ test("sorting keeps folders first; working files hide only in the planner's fold
   assert.equal(familyOf({ name: "Reply.msg", isFolder: false }), "email");
   assert.equal(familyOf({ name: "Acme", isFolder: true }), "folder");
   assert.equal(kindOf("Reply.msg"), "Email");
+});
+
+test("a client's linked OneDrive folder is kept as a clean path", () => {
+  assert.equal(linkedFolder({ OneDriveFolder: " /Clients/Acme Ltd/ " }), "Clients/Acme Ltd");
+  assert.equal(linkedFolder({ OneDriveFolder: "Clients\\Acme Ltd//Correspondence" }), "Clients/Acme Ltd/Correspondence");
+  assert.equal(linkedFolder({}), "");
 });

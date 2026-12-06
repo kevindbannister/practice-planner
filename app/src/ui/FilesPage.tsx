@@ -2,10 +2,13 @@
 // planner's own folders (letters, AML files, tax return copies, backups…) a click away; a client's Files tab shows just
 // that client's folders. Files open in OneDrive (Word, Excel and PDFs open in the browser) or download. Read-only.
 import { ReactNode, useCallback, useEffect, useState } from "react";
-import { APP_FOLDERS, DriveEntry, ROOT_LABEL, SortKey, clientFolders, crumbs, familyOf, fmtSize, hiddenByDefault, isWorkingFile, itemPath, kindOf, listFolder, parentPath, searchDrive, sortBy } from "../lib/driveFiles";
+import { APP_FOLDERS, DriveEntry, ROOT_LABEL, SortKey, clientFolders, crumbs, familyOf, fmtSize, hiddenByDefault, isWorkingFile, itemPath, kindOf, linkedFolder, listFolder, parentPath, searchDrive, sortBy } from "../lib/driveFiles";
+import { Client } from "../lib/domain";
+import { MAX_MB } from "../portal/files";
+import { say, usePortal } from "./portalKit";
 import { fmtDate } from "../lib/domain";
 import { CommsTabs } from "./commsKit";
-import { Icon, useRoute } from "./bits";
+import { Icon, href, useRoute } from "./bits";
 import { useData } from "./data";
 
 type Load = { state: "loading" } | { state: "ready"; items: DriveEntry[] } | { state: "error"; message: string };
@@ -139,6 +142,8 @@ function FileIcon({ e, size = 18 }: { e: { name: string; isFolder: boolean }; si
 
 function Explorer({ path, q }: { path: string; q: string }) {
   const { load, reload } = useListing(path, q);
+  const { data } = useData();
+  const owner = path && !q ? data.clients.find((c) => linkedFolder(c) === path) : undefined;
   const [view, setView] = useState<"list" | "tiles">(() => (pref("pp.files.view") === "tiles" ? "tiles" : "list"));
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "name", desc: false });
   const [working, setWorking] = useState(false);
@@ -179,6 +184,7 @@ function Explorer({ path, q }: { path: string; q: string }) {
               </>
             )}
           </nav>
+          {owner && <a className="fx-chip" href={href("clients", owner.Key, "files")} title="This folder is linked to this client"><Icon name="clients" size={14} />{owner.Title}</a>}
           <form className="fx-search" role="search" onSubmit={(ev) => { ev.preventDefault(); go(filesHref(path, text.trim())); }}>
             <Icon name="search" size={15} />
             <input type="search" value={text} onChange={(ev) => setText(ev.target.value)} placeholder="Search OneDrive" aria-label="Search OneDrive" />
@@ -293,14 +299,214 @@ function TreeNode({ entry, current, depth }: { entry: DriveEntry; current: strin
   );
 }
 
-/** A client's Files tab: each of the client's folders, with what's in it. */
-export function ClientFiles({ client }: { client: { Key: string; Title?: string } }) {
+/** A client's Files tab: the OneDrive folder linked to this client (browse it, send a file to sign or share it in the
+ *  portal), then what the planner itself has saved for them. */
+export function ClientFiles({ client }: { client: Client }) {
   const folders = clientFolders(client);
   return (
     <div className="stack">
-      <p className="muted" style={{ margin: 0, fontSize: 13 }}>What the planner has saved to OneDrive for {client.Title}. <a href={filesHref("")}>All files</a></p>
+      <LinkedFolder client={client} />
+      <h2 className="cf-sub">Saved by the planner</h2>
       {folders.map((f) => <ClientFolder key={f.label} label={f.label} path={f.path} nameStarts={f.nameStarts} />)}
     </div>
+  );
+}
+
+function LinkedFolder({ client }: { client: Client }) {
+  const { update } = useData();
+  const linked = linkedFolder(client);
+  const [picking, setPicking] = useState(false);
+  const [sub, setSub] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  useEffect(() => setSub(""), [linked]);
+  const save = async (path: string) => {
+    setBusy(true); setErr("");
+    try { await update("Clients", client, { OneDriveFolder: path }); setPicking(false); } catch { setErr("Couldn't save the link. Try again."); } finally { setBusy(false); }
+  };
+  if (picking) return <FolderPicker client={client} start={linked ? parentPath(linked) : ""} busy={busy} onPick={(p) => void save(p)} onCancel={() => setPicking(false)} />;
+  if (!linked) {
+    return (
+      <section className="card pad stack cf-link" aria-label="Client's OneDrive folder">
+        <div className="cf-link-row">
+          <FileIcon e={{ name: "", isFolder: true }} size={22} />
+          <div className="stack" style={{ gap: 2 }}>
+            <strong>Link {client.Title}'s OneDrive folder</strong>
+            <span className="muted" style={{ fontSize: 13 }}>Choose the folder where you keep this client's documents and correspondence. It will show here, and you can send its PDFs to be signed in the client portal.</span>
+          </div>
+          <button type="button" className="btn small primary" onClick={() => setPicking(true)}>Choose a folder</button>
+        </div>
+        {err && <p className="import-list warn" role="alert" style={{ margin: 0 }}>{err}</p>}
+      </section>
+    );
+  }
+  const here = sub ? `${linked}/${sub}` : linked;
+  const top = linked.split("/").pop() || linked;
+  const parts = sub.split("/").filter(Boolean);
+  return (
+    <section className="card stack cf-linked" aria-label={`${client.Title}'s OneDrive folder`}>
+      <div className="fx-bar">
+        {sub && <button type="button" className="btn small fx-up" onClick={() => setSub(parentPath(sub))} aria-label="Up one folder" title="Up one folder"><Icon name="up" size={15} /></button>}
+        <nav className="fx-crumbs" aria-label="Folder path">
+          <FileIcon e={{ name: "", isFolder: true }} size={16} />
+          {parts.length ? <button type="button" className="linkbtn cf-crumb" onClick={() => setSub("")}>{top}</button> : <strong title={linked}>{top}</strong>}
+          {parts.map((p, i) => <span key={i} className="fx-crumb"><Icon name="right" size={12} />{i === parts.length - 1 ? <strong aria-current="page">{p}</strong> : <button type="button" className="linkbtn cf-crumb" onClick={() => setSub(parts.slice(0, i + 1).join("/"))}>{p}</button>}</span>)}
+        </nav>
+        <a className="btn small" href={filesHref(here)} title="Open in Files">Open in Files</a>
+        <button type="button" className="btn small" onClick={() => setPicking(true)}>Change folder</button>
+        <button type="button" className="btn small" disabled={busy} onClick={() => { if (window.confirm(`Unlink this folder from ${client.Title}? Nothing in OneDrive is changed.`)) void save(""); }}>Unlink</button>
+      </div>
+      <div className="cf-where muted">OneDrive › {linked.split("/").join(" › ")}</div>
+      {err && <p className="import-list warn fx-note" role="alert">{err}</p>}
+      <LinkedListing client={client} path={here} onFolder={(e) => setSub(e.path.slice(linked.length + 1))} />
+    </section>
+  );
+}
+
+function LinkedListing({ client, path, onFolder }: { client: Client; path: string; onFolder: (e: DriveEntry) => void }) {
+  const { load, reload } = useListing(path);
+  const portal = usePortal();
+  const dl = useDownload();
+  const [open, setOpen] = useState<{ id: string; mode: "sign" | "share" } | null>(null);
+  const [done, setDone] = useState("");
+  const portalOn = !portal.status || portal.status.configured;
+  const items = load.state === "ready" ? sortBy(load.items, "name", false) : [];
+  return (
+    <>
+      {load.state === "loading" && <p className="muted fx-note">Reading OneDrive…</p>}
+      {load.state === "error" && <p className="import-list warn fx-note" role="alert">{load.message} <button type="button" className="linkbtn" onClick={reload}>Try again</button></p>}
+      {load.state === "ready" && !items.length && <p className="muted fx-note">This folder is empty. Anything saved into it in OneDrive will show here.</p>}
+      {done && <p className="fx-note cf-done" role="status">{done}</p>}
+      {dl.error && <p className="import-list warn fx-note" role="alert">{dl.error}</p>}
+      {items.length > 0 && (
+        <ul className="cf-list">
+          {items.map((e) => {
+            const pdf = /\.pdf$/i.test(e.name);
+            const tooBig = e.size > MAX_MB * 1048576;
+            return (
+              <li key={e.id} className="cf-item">
+                <div className="cf-row">
+                  <FileIcon e={e} />
+                  <span className="cf-nm">
+                    {e.isFolder ? <button type="button" className="linkbtn cf-open" onClick={() => onFolder(e)}>{e.name}</button> : e.webUrl ? <a href={e.webUrl} target="_blank" rel="noopener noreferrer" title="Open in OneDrive">{e.name}</a> : <span>{e.name}</span>}
+                    <span className="muted cf-meta">{e.isFolder ? (e.childCount !== undefined ? `${e.childCount} item${e.childCount === 1 ? "" : "s"}` : "Folder") : [kindOf(e.name), fmtSize(e.size), when(e.modified)].filter(Boolean).join(" · ")}</span>
+                  </span>
+                  {!e.isFolder && (
+                    <span className="cf-acts">
+                      {portalOn && pdf && <button type="button" className={`btn small${open?.id === e.id && open.mode === "sign" ? " is-on" : ""}`} disabled={tooBig} title={tooBig ? `Over the portal's ${MAX_MB} MB limit` : "Send to be signed in the client portal"} onClick={() => { setDone(""); setOpen(open?.id === e.id && open.mode === "sign" ? null : { id: e.id, mode: "sign" }); }}>Send to sign</button>}
+                      {portalOn && <button type="button" className={`btn small${open?.id === e.id && open.mode === "share" ? " is-on" : ""}`} disabled={tooBig} title={tooBig ? `Over the portal's ${MAX_MB} MB limit` : "Share in the client portal"} onClick={() => { setDone(""); setOpen(open?.id === e.id && open.mode === "share" ? null : { id: e.id, mode: "share" }); }}>Share</button>}
+                      <button type="button" className="btn small" onClick={() => void dl.get(e)} disabled={dl.busy === e.path} aria-label={`Download ${e.name}`} title="Download"><Icon name="download" size={14} /></button>
+                    </span>
+                  )}
+                </div>
+                {open?.id === e.id && <SendPanel client={client} entry={e} mode={open.mode} onClose={() => setOpen(null)} onDone={(m) => { setOpen(null); setDone(m); }} />}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </>
+  );
+}
+
+const b64 = (bytes: Uint8Array) => { let t = ""; for (let i = 0; i < bytes.length; i += 0x8000) t += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(t); };
+
+/** Puts a OneDrive file into the client portal: shared for the client to see, or sent for signing. */
+function SendPanel({ client, entry, mode, onClose, onDone }: { client: Client; entry: DriveEntry; mode: "sign" | "share"; onClose: () => void; onDone: (m: string) => void }) {
+  const { store } = useData();
+  const portal = usePortal();
+  const people = portal.forClient(client.Key).filter((r) => r.person.status === "active");
+  const [title, setTitle] = useState(entry.name.replace(/\.[^.]+$/, ""));
+  const [picked, setPicked] = useState<string[]>([]);
+  const [ordered, setOrdered] = useState(false);
+  const [message, setMessage] = useState("");
+  const [days, setDays] = useState(30);
+  const [notify, setNotify] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const send = async () => {
+    setBusy(true); setErr("");
+    try {
+      let bytes: Uint8Array;
+      try { bytes = await store.graph.download(itemPath(entry.path)); } catch { throw new Error(`Couldn't read ${entry.name} from OneDrive. It may have been moved or renamed; refresh and try again.`); }
+      const cats = (await portal.run((a) => a.documents(client.Key))).categories;
+      const category = (mode === "sign" ? cats.find((c) => /engagement|sign/i.test(c)) : undefined) || cats.find((c) => /other|general|correspond/i.test(c)) || cats[0] || "Other";
+      const sign = mode === "sign";
+      const d = await portal.run((a) => a.addDocument({ clientKey: client.Key, title: title.trim() || entry.name, category, fileName: entry.name, content: b64(bytes), publish: !sign, notify: !sign && notify, assignedTo: sign ? [] : picked, requiresApproval: false, message: sign ? undefined : message.trim() || undefined, internalNote: `From OneDrive: ${entry.path}` }));
+      if (sign) {
+        const r = await portal.run((a) => a.createSigning({ clientKey: client.Key, docId: d.document.id, title: title.trim() || entry.name, signatoryIds: picked, sequential: ordered, message: message.trim() || undefined, expiresInDays: days }));
+        onDone(`Sent to ${r.request.signatories.map((x) => x.name).join(", ")} to sign. Follow it in the Portal tab.`);
+      } else onDone(`Shared in ${client.Title}'s portal${notify ? ", and they've been emailed" : ""}.`);
+    } catch (e) { setErr(say(e)); } finally { setBusy(false); }
+  };
+  if (!people.length) {
+    return <div className="cf-panel"><p className="muted" style={{ margin: 0 }}>No one has portal access for {client.Title} yet. Invite someone from the client's <a href={href("clients", client.Key, "portal")}>Portal tab</a> first.</p><div><button type="button" className="btn small" onClick={onClose}>Close</button></div></div>;
+  }
+  const sign = mode === "sign";
+  return (
+    <div className="cf-panel">
+      <label className="stack" style={{ gap: 4 }}><span className="cf-lbl">Title in the portal</span><input className="input" value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} /></label>
+      <fieldset className="cf-people">
+        <legend className="cf-lbl">{sign ? "Who signs" : "Who can see it"}</legend>
+        {!sign && <span className="muted" style={{ fontSize: 12.5 }}>{picked.length ? "Only the people ticked, plus administrators." : "Nobody ticked: everyone with access to this business."}</span>}
+        {people.map((p) => <label key={p.person.id} className="row-wrap"><input type="checkbox" checked={picked.includes(p.person.id)} onChange={(e) => setPicked(e.target.checked ? [...picked, p.person.id] : picked.filter((x) => x !== p.person.id))} /> {p.person.name || p.person.email} <span className="muted">({p.levelLabel}){sign && ordered && picked.includes(p.person.id) ? ` · signs ${picked.indexOf(p.person.id) + 1}${["st", "nd", "rd"][picked.indexOf(p.person.id)] || "th"}` : ""}</span></label>)}
+      </fieldset>
+      {sign && <label className="row-wrap"><input type="checkbox" checked={ordered} onChange={(e) => setOrdered(e.target.checked)} /> One after another, in the order ticked</label>}
+      <input className="input" aria-label="Message" placeholder={sign ? "Message the signatories will see (optional)" : "Message the client will see (optional)"} value={message} maxLength={500} onChange={(e) => setMessage(e.target.value)} />
+      {sign ? <label className="row-wrap">Valid for <input className="input" type="number" min={1} max={365} style={{ width: 80 }} value={days} onChange={(e) => setDays(Number(e.target.value) || 30)} /> days</label>
+        : <label className="row-wrap"><input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} /> Email them to say it's there</label>}
+      {err && <p className="import-list warn" role="alert" style={{ margin: 0 }}>{err}</p>}
+      <div className="row-wrap">
+        <button type="button" className="btn small primary" disabled={busy || (sign && !picked.length)} onClick={() => void send()}>{busy ? "Sending…" : sign ? "Send for signing" : "Share in the portal"}</button>
+        <button type="button" className="btn small" onClick={onClose} disabled={busy}>Cancel</button>
+      </div>
+      <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>{sign ? "A copy goes into the portal for signing. The signed copy and its certificate are filed with the client's portal documents. The file in OneDrive isn't changed." : "A copy goes into the client's portal documents. The file in OneDrive isn't changed."}</p>
+    </div>
+  );
+}
+
+/** Choosing a client's OneDrive folder: folders that look like the client's name first, then browse. */
+function FolderPicker({ client, start, busy, onPick, onCancel }: { client: Client; start: string; busy: boolean; onPick: (path: string) => void; onCancel: () => void }) {
+  const { store } = useData();
+  const [path, setPath] = useState(start);
+  const { load } = useListing(path);
+  const [hints, setHints] = useState<DriveEntry[]>([]);
+  useEffect(() => {
+    let live = true;
+    const name = String(client.Title || "").replace(/\b(ltd|limited|llp|plc)\b\.?/gi, "").trim();
+    if (name.length > 1) searchDrive(store.graph, name).then((r) => live && setHints(r.filter((e) => e.isFolder).slice(0, 6)), () => undefined);
+    return () => { live = false; };
+  }, [store, client.Title]);
+  const folders = load.state === "ready" ? sortBy(load.items.filter((e) => e.isFolder), "name", false) : [];
+  const trail = path.split("/").filter(Boolean);
+  return (
+    <section className="card stack cf-pick" aria-label="Choose a OneDrive folder">
+      <div className="fx-bar">
+        <button type="button" className="btn small fx-up" disabled={!path} onClick={() => setPath(parentPath(path))} aria-label="Up one folder" title="Up one folder"><Icon name="up" size={15} /></button>
+        <nav className="fx-crumbs" aria-label="Folder path">
+          {trail.length ? <button type="button" className="linkbtn cf-crumb" onClick={() => setPath("")}>{ROOT_LABEL}</button> : <strong>{ROOT_LABEL}</strong>}
+          {trail.map((p, i) => <span key={i} className="fx-crumb"><Icon name="right" size={12} />{i === trail.length - 1 ? <strong>{p}</strong> : <button type="button" className="linkbtn cf-crumb" onClick={() => setPath(trail.slice(0, i + 1).join("/"))}>{p}</button>}</span>)}
+        </nav>
+        <button type="button" className="btn small primary" disabled={!path || busy} onClick={() => onPick(path)}>{path ? `Link “${trail[trail.length - 1]}”` : "Open a folder to link it"}</button>
+        <button type="button" className="btn small" onClick={onCancel} disabled={busy}>Cancel</button>
+      </div>
+      {hints.length > 0 && (
+        <div className="cf-hints">
+          <span className="cf-lbl">Looks like {client.Title}</span>
+          {hints.map((h) => <button key={h.id} type="button" className="fx-chip" onClick={() => setPath(h.path)} title={h.path}><Icon name="folder" size={14} />{h.path.split("/").slice(-2).join(" › ")}</button>)}
+        </div>
+      )}
+      {load.state === "loading" && <p className="muted fx-note">Reading OneDrive…</p>}
+      {load.state === "error" && <p className="import-list warn fx-note" role="alert">{load.message}</p>}
+      {load.state === "ready" && !folders.length && <p className="muted fx-note">No folders inside this one. Link it, or go up.</p>}
+      {folders.length > 0 && (
+        <ul className="cf-list">
+          {folders.map((e) => (
+            <li key={e.id} className="cf-item"><button type="button" className="cf-row cf-pickrow" onClick={() => setPath(e.path)}><FileIcon e={e} /><span className="cf-nm"><span>{e.name}</span><span className="muted cf-meta">{e.childCount !== undefined ? `${e.childCount} item${e.childCount === 1 ? "" : "s"}` : "Folder"}</span></span><Icon name="right" size={14} /></button></li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
