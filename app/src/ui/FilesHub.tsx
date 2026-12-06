@@ -1,0 +1,166 @@
+// Files, in the main menu: every client's OneDrive folder in one place (Client folders), and the whole of OneDrive
+// as a file browser (OneDrive). A client's folder is the one linked on their record; folders can be linked one at a
+// time or many at once by matching the subfolders of a folder such as "Clients" to client names.
+import { useMemo, useState } from "react";
+import { DriveEntry, linkedFolder, listFolder, matchFolders } from "../lib/driveFiles";
+import { Client } from "../lib/domain";
+import { FileIcon, FilesPage, FolderPicker, LinkedFolder } from "./FilesPage";
+import { Icon, ItemTabs, href, useRoute } from "./bits";
+import { useData } from "./data";
+
+export function FilesHub() {
+  const { parts } = useRoute();
+  if (parts[1] === "drive") return <FilesPage />;
+  return <ClientFolders />;
+}
+
+const isArchived = (c: Client) => /^(archived|ceased)$/i.test(String(c.Status || ""));
+const pageHref = (key = "") => `#/files${key ? `?client=${encodeURIComponent(key)}` : ""}`;
+const lastTwo = (p: string) => p.split("/").slice(-2).join(" › ");
+
+function ClientFolders() {
+  const { data } = useData();
+  const { query } = useRoute();
+  const sel = query.get("client") || "";
+  const [text, setText] = useState("");
+  const [show, setShow] = useState<"all" | "linked" | "unlinked">("all");
+  const [archived, setArchived] = useState(false);
+  const [matching, setMatching] = useState(false);
+  const all = useMemo(() => data.clients.filter((c) => archived || !isArchived(c)).sort((a, b) => String(a.Title || "").localeCompare(String(b.Title || ""))), [data.clients, archived]);
+  const linked = all.filter((c) => linkedFolder(c)).length;
+  const words = text.trim().toLowerCase();
+  const shown = all.filter((c) => (show === "all" || (show === "linked") === !!linkedFolder(c)) && (!words || String(c.Title || "").toLowerCase().includes(words) || linkedFolder(c).toLowerCase().includes(words)));
+  const client = sel ? data.clients.find((c) => c.Key === sel) : undefined;
+  return (
+    <div className="page files-hub">
+      <ItemTabs />
+      <h1 className="sr-only">Client folders</h1>
+      <div className={`fh${client ? " has-sel" : ""}`}>
+        <aside className="card fh-list" aria-label="Clients">
+          <div className="fh-list-head">
+            <div className="fh-count"><strong>{linked}</strong> of {all.length} clients linked</div>
+            <button type="button" className="btn small" onClick={() => setMatching(true)}>Match folders</button>
+          </div>
+          <div className="fx-search fh-search"><Icon name="search" size={15} /><input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Find a client" aria-label="Find a client" /></div>
+          <div className="fx-views fh-filter" role="group" aria-label="Show">
+            {([["all", "All"], ["linked", "Linked"], ["unlinked", "Not linked"]] as const).map(([k, l]) => <button key={k} type="button" className="btn small" aria-pressed={show === k} onClick={() => setShow(k)}>{l}</button>)}
+          </div>
+          <ul className="fh-clients">
+            {shown.map((c) => {
+              const f = linkedFolder(c);
+              return (
+                <li key={c.Key}>
+                  <a className={`fh-client${c.Key === sel ? " is-on" : ""}${f ? "" : " is-unlinked"}`} href={pageHref(c.Key)} aria-current={c.Key === sel ? "page" : undefined}>
+                    <FileIcon e={{ name: "", isFolder: true }} size={16} />
+                    <span className="fh-client-tx"><span className="fh-client-nm">{c.Title}</span><span className="fh-client-f">{f ? lastTwo(f) : "Not linked"}</span></span>
+                  </a>
+                </li>
+              );
+            })}
+            {!shown.length && <li className="muted fh-none">{words ? "No client matches." : show === "linked" ? "No clients linked yet." : "Every client is linked."}</li>}
+          </ul>
+          <label className="tray-check fh-arch"><input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} /><span>Include archived clients</span></label>
+        </aside>
+        <section className="fh-main" aria-label={client ? `${client.Title}'s folder` : "Client folders"}>
+          {matching ? <MatchFolders clients={all} onDone={() => setMatching(false)} /> : client ? (
+            <>
+              <div className="fh-sel-head">
+                <a className="fh-back" href={pageHref()}><Icon name="left" size={14} /> All client folders</a>
+                <h2><a href={href("clients", client.Key)}>{client.Title}</a></h2>
+                <a className="btn small" href={href("clients", client.Key, "files")}>Client's Files tab</a>
+              </div>
+              <LinkedFolder client={client} />
+            </>
+          ) : (
+            <div className="card pad stack fh-intro">
+              <FileIcon e={{ name: "", isFolder: true }} size={26} />
+              <h2 style={{ margin: 0 }}>Client folders</h2>
+              <p className="muted" style={{ margin: 0 }}>Each client's OneDrive folder, in one place. Pick a client to see their documents and correspondence, send a PDF to be signed in the portal, or share a file with them.</p>
+              <p className="muted" style={{ margin: 0 }}>{all.length - linked ? `${all.length - linked} client${all.length - linked === 1 ? " isn't" : "s aren't"} linked to a folder yet. If you keep one folder per client inside a folder such as “Clients”, Match folders links them all at once.` : "Every client is linked to a folder."}</p>
+              <div className="row-wrap"><button type="button" className="btn small primary" onClick={() => setMatching(true)}>Match folders</button><a className="btn small" href="#/files/drive">Browse OneDrive</a></div>
+            </div>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}
+
+/** Links many clients at once: choose the folder that holds a folder per client, then tick the matches to keep. */
+function MatchFolders({ clients, onDone }: { clients: Client[]; onDone: () => void }) {
+  const { store, updateMany } = useData();
+  const [parent, setParent] = useState("");
+  const [found, setFound] = useState<{ clientKey: string; folder: DriveEntry }[] | null>(null);
+  const [left, setLeft] = useState<DriveEntry[]>([]);
+  const [keep, setKeep] = useState<Set<string>>(new Set());
+  const [relink, setRelink] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [note, setNote] = useState("");
+  const look = async (path: string) => {
+    setBusy(true); setErr(""); setParent(path);
+    try {
+      const subs = (await listFolder(store.graph, path)).filter((e) => e.isFolder);
+      const m = matchFolders(clients, subs);
+      setFound(m); setKeep(new Set(m.map((x) => x.clientKey)));
+      const used = new Set(m.map((x) => x.folder.path));
+      setLeft(subs.filter((s) => !used.has(s.path)));
+    } catch { setErr("Couldn't read that folder from OneDrive."); } finally { setBusy(false); }
+  };
+  const byKey = new Map(clients.map((c) => [c.Key, c]));
+  const rows = (found || []).filter((m) => relink || !linkedFolder(byKey.get(m.clientKey)!) || linkedFolder(byKey.get(m.clientKey)!) === m.folder.path);
+  const todo = rows.filter((m) => keep.has(m.clientKey) && linkedFolder(byKey.get(m.clientKey)!) !== m.folder.path);
+  const save = async () => {
+    setBusy(true); setErr("");
+    try {
+      await updateMany("Clients", todo.map((m) => ({ row: byKey.get(m.clientKey)!, patch: { OneDriveFolder: m.folder.path } })));
+      setNote(`Linked ${todo.length} client${todo.length === 1 ? "" : "s"}.`);
+      setFound(null);
+    } catch { setErr("Couldn't save the links. Try again."); } finally { setBusy(false); }
+  };
+  if (note) return <div className="card pad stack"><p role="status" className="cf-done" style={{ margin: 0 }}>{note}</p><div><button type="button" className="btn small" onClick={onDone}>Done</button></div></div>;
+  if (!found) {
+    return (
+      <div className="stack">
+        <p className="muted" style={{ margin: 0 }}>Open the folder that holds a folder for each client (for example “Clients”), then choose it. Folders are matched to clients by name.</p>
+        <FolderPicker start={parent} busy={busy} verb="Match inside" onPick={(p) => void look(p)} onCancel={onDone} />
+        {err && <p className="import-list warn" role="alert">{err}</p>}
+      </div>
+    );
+  }
+  const already = (found || []).length - rows.length;
+  return (
+    <section className="card stack cf-linked" aria-label="Matches">
+      <div className="fx-bar">
+        <strong className="fx-crumbs">Matches in {parent.split("/").join(" › ")}</strong>
+        <button type="button" className="btn small" onClick={() => setFound(null)}>Choose another folder</button>
+        <button type="button" className="btn small" onClick={onDone}>Cancel</button>
+      </div>
+      {!rows.length && <p className="muted fx-note">No new matches. {already ? `${already} client${already === 1 ? " is" : "s are"} already linked elsewhere.` : "No folder names here match a client's name."}</p>}
+      {rows.length > 0 && (
+        <ul className="cf-list">
+          {rows.map((m) => {
+            const c = byKey.get(m.clientKey)!;
+            const same = linkedFolder(c) === m.folder.path;
+            return (
+              <li key={m.clientKey} className="cf-item">
+                <label className="cf-row fh-match">
+                  <input type="checkbox" checked={same || keep.has(m.clientKey)} disabled={same} onChange={(e) => { const n = new Set(keep); if (e.target.checked) n.add(m.clientKey); else n.delete(m.clientKey); setKeep(n); }} />
+                  <span className="cf-nm"><span>{c.Title}</span><span className="muted cf-meta">{same ? "Already linked to this folder" : linkedFolder(c) ? `Now ${lastTwo(linkedFolder(c))}` : "Not linked yet"}</span></span>
+                  <Icon name="right" size={14} />
+                  <span className="cf-nm"><span>{m.folder.name}</span><span className="muted cf-meta">{m.folder.childCount !== undefined ? `${m.folder.childCount} item${m.folder.childCount === 1 ? "" : "s"}` : "Folder"}</span></span>
+                </label>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {left.length > 0 && <p className="muted fx-note" style={{ fontSize: 12.5 }}>Not matched: {left.slice(0, 12).map((l) => l.name).join(", ")}{left.length > 12 ? ` and ${left.length - 12} more` : ""}. Link those from the client's own page.</p>}
+      {err && <p className="import-list warn fx-note" role="alert">{err}</p>}
+      <div className="fx-status">
+        {already > 0 ? <label className="tray-check"><input type="checkbox" checked={relink} onChange={(e) => setRelink(e.target.checked)} /><span>Also move {already} client{already === 1 ? "" : "s"} already linked elsewhere</span></label> : <span />}
+        <button type="button" className="btn small primary" disabled={busy || !todo.length} onClick={() => void save()}>{busy ? "Linking…" : `Link ${todo.length} client${todo.length === 1 ? "" : "s"}`}</button>
+      </div>
+    </section>
+  );
+}

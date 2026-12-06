@@ -54,6 +54,7 @@ import { engagementAlerts, readEngagementSettings } from "../lib/engagements";
 import { SearchButton } from "./Search";
 import { readSetting } from "./data";
 import { aiDefaults } from "../lib/ai";
+import { FilesHub } from "./FilesHub";
 import { readCommsPrefs } from "../lib/comms";
 import { adoptWaitingJobs, initialWaitStages } from "../lib/waiting";
 
@@ -170,6 +171,8 @@ export function App({ demo }: { demo: boolean }) {
     body = <ActionCentrePage />;
   } else if (section === "chase") {
     body = <ChasePage />;
+  } else if (section === "files") {
+    body = <FilesHub />;
   } else if (section === "comms") {
     body = <CommsPage />;
   } else if (section === "papers") {
@@ -312,7 +315,7 @@ function TopBar({ section, routeKey, demo, ready, scrolls = false }: { section: 
   const area = AREAS.find((a) => a.id === (shown || here || picked)) || AREAS[0];
   const current = navKeyOf(section);
   const pickArea = (id: AreaId) => { setShown(id); setPicked(id); try { localStorage.setItem("pp.nav.area", id); } catch { /* fine */ } };
-  const ICONS: Record<string, IconName> = { settings: "cog", tasks: "check", compliance: "scale", reports: "chart", plan: "plan", clients: "clients",  sales: "chart", comms: "mail", practice: "layout", aml: "scale", papers: "list", tax: "calc", payroll: "coins", cosec: "building", reporting: "chart", advisory: "flag", taxplan: "calc" };
+  const ICONS: Record<string, IconName> = { settings: "cog", tasks: "check", compliance: "scale", reports: "chart", plan: "plan", clients: "clients",  sales: "chart", comms: "mail", files: "folder", practice: "layout", aml: "scale", papers: "list", tax: "calc", payroll: "coins", cosec: "building", reporting: "chart", advisory: "flag", taxplan: "calc" };
   const AREA_ICONS: Record<AreaId, IconName> = { run: "layout", deliver: "check", grow: "chart" };
   const phoneMods = modeModules(menuKind, mode);
   const menuPrefs = useMenuPrefs();

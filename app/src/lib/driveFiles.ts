@@ -165,3 +165,23 @@ export function familyOf(e: { name: string; isFolder: boolean }): FileFamily {
 
 /** The OneDrive folder linked to a client ("" when none), as a clean path under the top of OneDrive. */
 export const linkedFolder = (c: object) => String((c as { OneDriveFolder?: unknown }).OneDriveFolder ?? "").trim().replace(/\\/g, "/").replace(/^\/+|\/+$/g, "").replace(/\/{2,}/g, "/");
+
+/** A name made comparable with a folder name: lower case, "&" as "and", no punctuation, no company suffix, no bracketed codes. */
+export function nameKey(name: string): string {
+  return String(name || "").toLowerCase().replace(/\(.*?\)|\[.*?\]/g, " ").replace(/&/g, " and ").replace(/['’.]/g, "")
+    .replace(/[^a-z0-9]+/g, " ").replace(/\b(limited|ltd|llp|plc|the)\b/g, " ").replace(/\s+/g, " ").trim();
+}
+
+/** Which folders look like which clients, by name. Each folder goes to at most one client, and a name two clients share matches neither. */
+export function matchFolders(clients: { Key: string; Title?: unknown }[], folders: DriveEntry[]): { clientKey: string; folder: DriveEntry }[] {
+  const byName = new Map<string, DriveEntry[]>();
+  for (const f of folders.filter((x) => x.isFolder)) { const k = nameKey(f.name); if (k) byName.set(k, [...(byName.get(k) || []), f]); }
+  const clientsByName = new Map<string, string[]>();
+  for (const c of clients) { const k = nameKey(String(c.Title || "")); if (k) clientsByName.set(k, [...(clientsByName.get(k) || []), c.Key]); }
+  const out: { clientKey: string; folder: DriveEntry }[] = [];
+  for (const [k, keys] of clientsByName) {
+    const fs = byName.get(k);
+    if (keys.length === 1 && fs?.length === 1) out.push({ clientKey: keys[0], folder: fs[0] });
+  }
+  return out;
+}

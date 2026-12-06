@@ -88,3 +88,15 @@ test("a client's linked OneDrive folder is kept as a clean path", () => {
   assert.equal(linkedFolder({ OneDriveFolder: "Clients\\Acme Ltd//Correspondence" }), "Clients/Acme Ltd/Correspondence");
   assert.equal(linkedFolder({}), "");
 });
+
+test("folders are matched to clients by name, ignoring case, punctuation, Ltd and bracketed codes", async () => {
+  const { matchFolders, nameKey } = await import("../src/lib/driveFiles");
+  const f = (name: string) => ({ id: name, name, isFolder: true, size: 0, modified: "", path: `Clients/${name}` });
+  assert.equal(nameKey("Brown & Co Limited"), "brown and co");
+  assert.equal(nameKey("ACME LTD (C001)"), "acme");
+  const m = matchFolders(
+    [{ Key: "C1", Title: "Acme Ltd" }, { Key: "C2", Title: "Brown and Co" }, { Key: "C3", Title: "Smith" }, { Key: "C4", Title: "Smith" }, { Key: "C5", Title: "Nobody" }],
+    [f("ACME (C001)"), f("Brown & Co"), f("Smith"), f("Zeta")],
+  );
+  assert.deepEqual(m.map((x) => [x.clientKey, x.folder.name]), [["C1", "ACME (C001)"], ["C2", "Brown & Co"]]);
+});

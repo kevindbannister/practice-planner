@@ -1,4 +1,4 @@
-// Files: OneDrive, seen from inside the app. Email › Files is a file browser over the whole of OneDrive, with the
+// Files: OneDrive, seen from inside the app. Files › OneDrive is a file browser over the whole of OneDrive, with the
 // planner's own folders (letters, AML files, tax return copies, backups…) a click away; a client's Files tab shows just
 // that client's folders. Files open in OneDrive (Word, Excel and PDFs open in the browser) or download. Read-only.
 import { ReactNode, useCallback, useEffect, useState } from "react";
@@ -7,13 +7,12 @@ import { Client } from "../lib/domain";
 import { MAX_MB } from "../portal/files";
 import { say, usePortal } from "./portalKit";
 import { fmtDate } from "../lib/domain";
-import { CommsTabs } from "./commsKit";
-import { Icon, href, useRoute } from "./bits";
+import { Icon, ItemTabs, href, useRoute } from "./bits";
 import { useData } from "./data";
 
 type Load = { state: "loading" } | { state: "ready"; items: DriveEntry[] } | { state: "error"; message: string };
 
-const filesHref = (path: string, q = "") => { const u = new URLSearchParams(); if (path) u.set("path", path); if (q) u.set("q", q); const s = u.toString(); return `#/comms/files${s ? `?${s}` : ""}`; };
+const filesHref = (path: string, q = "") => { const u = new URLSearchParams(); if (path) u.set("path", path); if (q) u.set("q", q); const s = u.toString(); return `#/files/drive${s ? `?${s}` : ""}`; };
 const when = (iso: string) => (iso ? fmtDate(iso.slice(0, 10), { year: true }) : "");
 const problem = (e: unknown) => {
   const s = (e as { status?: number }).status;
@@ -86,7 +85,7 @@ function useFolder(path: string, filter?: (e: DriveEntry) => boolean) {
   return { load, reload: () => setN((x) => x + 1) };
 }
 
-/** Email › Files: a file browser over the whole of OneDrive. A folder tree and the planner's folders down the side;
+/** Files › OneDrive: a file browser over the whole of OneDrive. A folder tree and the planner's folders down the side;
  *  the folder's contents as a list or as tiles, sortable, with search across everything. Read-only. */
 export function FilesPage() {
   const { query } = useRoute();
@@ -94,7 +93,7 @@ export function FilesPage() {
   const q = (query.get("q") || "").trim();
   return (
     <div className="page files-page">
-      <CommsTabs current="files" />
+      <ItemTabs />
       <h1 className="sr-only">Files</h1>
       <Explorer path={path} q={q} />
     </div>
@@ -301,6 +300,8 @@ function TreeNode({ entry, current, depth }: { entry: DriveEntry; current: strin
 
 /** A client's Files tab: the OneDrive folder linked to this client (browse it, send a file to sign or share it in the
  *  portal), then what the planner itself has saved for them. */
+export { filesHref, FileIcon };
+
 export function ClientFiles({ client }: { client: Client }) {
   const folders = clientFolders(client);
   return (
@@ -312,7 +313,7 @@ export function ClientFiles({ client }: { client: Client }) {
   );
 }
 
-function LinkedFolder({ client }: { client: Client }) {
+export function LinkedFolder({ client }: { client: Client }) {
   const { update } = useData();
   const linked = linkedFolder(client);
   const [picking, setPicking] = useState(false);
@@ -466,17 +467,17 @@ function SendPanel({ client, entry, mode, onClose, onDone }: { client: Client; e
 }
 
 /** Choosing a client's OneDrive folder: folders that look like the client's name first, then browse. */
-function FolderPicker({ client, start, busy, onPick, onCancel }: { client: Client; start: string; busy: boolean; onPick: (path: string) => void; onCancel: () => void }) {
+export function FolderPicker({ client, start, busy, onPick, onCancel, verb = "Link" }: { client?: Client; start: string; busy: boolean; onPick: (path: string) => void; onCancel: () => void; verb?: string }) {
   const { store } = useData();
   const [path, setPath] = useState(start);
   const { load } = useListing(path);
   const [hints, setHints] = useState<DriveEntry[]>([]);
   useEffect(() => {
     let live = true;
-    const name = String(client.Title || "").replace(/\b(ltd|limited|llp|plc)\b\.?/gi, "").trim();
+    const name = String(client?.Title || "").replace(/\b(ltd|limited|llp|plc)\b\.?/gi, "").trim();
     if (name.length > 1) searchDrive(store.graph, name).then((r) => live && setHints(r.filter((e) => e.isFolder).slice(0, 6)), () => undefined);
     return () => { live = false; };
-  }, [store, client.Title]);
+  }, [store, client?.Title]);
   const folders = load.state === "ready" ? sortBy(load.items.filter((e) => e.isFolder), "name", false) : [];
   const trail = path.split("/").filter(Boolean);
   return (
@@ -487,12 +488,12 @@ function FolderPicker({ client, start, busy, onPick, onCancel }: { client: Clien
           {trail.length ? <button type="button" className="linkbtn cf-crumb" onClick={() => setPath("")}>{ROOT_LABEL}</button> : <strong>{ROOT_LABEL}</strong>}
           {trail.map((p, i) => <span key={i} className="fx-crumb"><Icon name="right" size={12} />{i === trail.length - 1 ? <strong>{p}</strong> : <button type="button" className="linkbtn cf-crumb" onClick={() => setPath(trail.slice(0, i + 1).join("/"))}>{p}</button>}</span>)}
         </nav>
-        <button type="button" className="btn small primary" disabled={!path || busy} onClick={() => onPick(path)}>{path ? `Link “${trail[trail.length - 1]}”` : "Open a folder to link it"}</button>
+        <button type="button" className="btn small primary" disabled={!path || busy} onClick={() => onPick(path)}>{path ? `${verb} “${trail[trail.length - 1]}”` : `Open a folder to ${verb.toLowerCase()} it`}</button>
         <button type="button" className="btn small" onClick={onCancel} disabled={busy}>Cancel</button>
       </div>
       {hints.length > 0 && (
         <div className="cf-hints">
-          <span className="cf-lbl">Looks like {client.Title}</span>
+          <span className="cf-lbl">Looks like {client?.Title}</span>
           {hints.map((h) => <button key={h.id} type="button" className="fx-chip" onClick={() => setPath(h.path)} title={h.path}><Icon name="folder" size={14} />{h.path.split("/").slice(-2).join(" › ")}</button>)}
         </div>
       )}

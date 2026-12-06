@@ -50,6 +50,6 @@ export async function outlookDraft(graph: Graph, o: { to: string; subject: strin
 
 export function CommsTabs({ current }: { current: "letters" | "meetings" | "payments" | "mail" | "documents" | "files" }) {
   const T = (key: string, label: string, to: string): TabGroup => ({ label, items: [{ key, label, to }] });
-  const groups = [T("mail", "Email", "#/comms"), T("letters", "Letters and emails", "#/comms/letters"), T("documents", "Documents", "#/comms/documents"), T("files", "Files", "#/comms/files"), T("meetings", "Meetings and calls", "#/comms/meetings"), T("payments", "Payment reminders", "#/comms/payments")];
+  const groups = [T("mail", "Email", "#/comms"), T("letters", "Letters and emails", "#/comms/letters"), T("documents", "Documents", "#/comms/documents"), T("meetings", "Meetings and calls", "#/comms/meetings"), T("payments", "Payment reminders", "#/comms/payments")];
   return <SectionTabs groups={groups} current={current} label="Email" />;
 }

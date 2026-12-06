@@ -5,7 +5,7 @@ import { PRACTICE_ITEMS, itemHref, locate } from "../src/lib/navItems";
 const at = (hash: string) => locate(hash.replace(/^#\/?/, "").split("/").filter(Boolean));
 
 test("each Practice menu item opens one page", () => {
-  assert.deepEqual(PRACTICE_ITEMS.map((i) => i.key), ["plan", "tasks", "clients", "sales", "comms", "compliance", "reports"]);
+  assert.deepEqual(PRACTICE_ITEMS.map((i) => i.key), ["plan", "tasks", "clients", "sales", "comms", "files", "compliance", "reports"]);
   assert.equal(itemHref("tasks"), "#/plan/tasks");
   assert.equal(itemHref("reports"), "#/practice");
 });

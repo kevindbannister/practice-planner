@@ -11,7 +11,7 @@ import { createPortal } from "react-dom";
 import { itemHref, locate, navItem } from "../lib/navItems";
 import { useRailLook, useRailModesAt, type RailLook, type RailModesAt } from "../lib/railPref";
 
-const ICONS: Record<string, IconName> = { tasks: "check", compliance: "scale", reports: "chart", plan: "plan", clients: "clients", sales: "chart", comms: "mail", practice: "layout", aml: "scale", papers: "list", tax: "calc", payroll: "coins", cosec: "building", reporting: "chart", advisory: "flag", taxplan: "calc" };
+const ICONS: Record<string, IconName> = { tasks: "check", compliance: "scale", reports: "chart", plan: "plan", clients: "clients", sales: "chart", comms: "mail", files: "folder", practice: "layout", aml: "scale", papers: "list", tax: "calc", payroll: "coins", cosec: "building", reporting: "chart", advisory: "flag", taxplan: "calc" };
 const SHORT: Record<string, string> = { papers: "Papers", advisory: "Plans", practice: "Practice", taxplan: "Tax plan", reporting: "Reports", comms: "Email", compliance: "Comply" };
 
 export function Rail({ section, mode, kind, chase, at, look }: { section: string; mode: Mode; kind: MenuKind; chase: number; at?: RailModesAt; look?: RailLook }) {
