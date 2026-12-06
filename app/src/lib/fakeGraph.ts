@@ -338,6 +338,23 @@ export class FakeGraph implements Graph {
       for (const [name, v] of subs) value.push({ id: `folder-${pre}${name}`, name, size: 0, lastModifiedDateTime: v.at, webUrl: web(pre + name), folder: { childCount: v.n } });
       return { value };
     }
+    // search: files and folders whose name contains the words
+    if (method === "GET" && (m = path.match(/^\/me\/drive\/root\/search\(q='(.*)'\)$/))) {
+      const q = m[1].replace(/''/g, "'").toLowerCase();
+      const web = (p: string) => `https://example-my.sharepoint.com/personal/demo/Documents/${encodeURI(p)}`;
+      const ref = (p: string) => ({ path: `/drive/root:${p ? "/" + p : ""}` });
+      const value: any[] = [];
+      const seen = new Set<string>();
+      for (const f of this.state.files || []) {
+        const parts = f.path.split("/");
+        for (let i = 0; i < parts.length - 1; i++) {
+          const fp = parts.slice(0, i + 1).join("/");
+          if (!seen.has(fp) && parts[i].toLowerCase().includes(q)) { seen.add(fp); value.push({ id: `folder-${fp}`, name: parts[i], size: 0, lastModifiedDateTime: f.at, webUrl: web(fp), folder: { childCount: 1 }, parentReference: ref(parts.slice(0, i).join("/")) }); }
+        }
+        if (f.name.toLowerCase().includes(q)) value.push({ id: f.id, name: f.name, size: f.size, lastModifiedDateTime: f.at, webUrl: web(f.path), file: { mimeType: "application/octet-stream" }, parentReference: ref(parts.slice(0, -1).join("/")) });
+      }
+      return { value };
+    }
     if (method === "GET" && (m = path.match(/^\/me\/drive\/root:\/(.+)$/))) {
       const folder = m[1];
       const file = (this.state.files || []).find((f) => f.path === folder);

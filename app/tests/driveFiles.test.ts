@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { FakeGraph } from "../src/lib/fakeGraph";
-import { childrenUrl, clientFolders, crumbs, fmtSize, insideAppFolders, isWorkingFile, kindOf, listFolder } from "../src/lib/driveFiles";
+import { childrenUrl, clientFolders, crumbs, familyOf, fmtSize, hiddenByDefault, insideAppFolders, isWorkingFile, kindOf, listFolder, parentFromRef, parentPath, searchDrive, searchUrl, sortBy } from "../src/lib/driveFiles";
 
 const bytes = new Uint8Array([1, 2, 3]);
 
@@ -46,4 +46,39 @@ test("sizes, kinds and working files", () => {
   assert.equal(kindOf("a.docx"), "Word");
   assert.ok(isWorkingFile({ name: "reporting.json", isFolder: false } as never));
   assert.ok(!isWorkingFile({ name: "Letter.docx", isFolder: false } as never));
+});
+
+test("searching the whole of OneDrive finds files and folders, each knowing where it lives", async () => {
+  const g = new FakeGraph();
+  await g.put("/me/drive/root:/Practice%20Planner%20Letters/Acme%20Ltd/Letter.docx:/content", bytes, "x");
+  await g.put("/me/drive/root:/Personal/Acme%20receipts.pdf:/content", bytes, "x");
+  await g.put("/me/drive/root:/Personal/Holiday.jpg:/content", bytes, "x");
+  const hits = await searchDrive(g, "acme");
+  assert.deepEqual(hits.map((e) => [e.name, e.isFolder, e.path]), [["Acme Ltd", true, "Practice Planner Letters/Acme Ltd"], ["Acme receipts.pdf", false, "Personal/Acme receipts.pdf"]]);
+  assert.ok(searchUrl("O'Brien").includes("search(q='O''Brien')"));
+});
+
+test("where a search result lives, from Graph's parent reference", () => {
+  assert.equal(parentFromRef("/drive/root:/Practice Planner Letters/Acme Ltd"), "Practice Planner Letters/Acme Ltd");
+  assert.equal(parentFromRef("/drive/root:/Brown%20%26%20Co"), "Brown & Co");
+  assert.equal(parentFromRef("/drive/root:"), "");
+  assert.equal(parentFromRef(undefined), "");
+  assert.equal(parentPath("A/B/c.pdf"), "A/B");
+  assert.equal(parentPath("A"), "");
+});
+
+test("sorting keeps folders first; working files hide only in the planner's folders; file families", () => {
+  const e = (name: string, isFolder: boolean, size: number, modified: string) => ({ id: name, name, isFolder, size, modified, path: name });
+  const list = [e("b.pdf", false, 5, "2026-01-02"), e("Zed", true, 0, "2026-01-01"), e("a.docx", false, 9, "2026-01-03"), e("Alpha", true, 0, "2026-01-05")];
+  assert.deepEqual(sortBy(list, "name", false).map((x) => x.name), ["Alpha", "Zed", "a.docx", "b.pdf"]);
+  assert.deepEqual(sortBy(list, "size", true).map((x) => x.name), ["Alpha", "Zed", "a.docx", "b.pdf"]);
+  assert.deepEqual(sortBy(list, "modified", true).map((x) => x.name), ["Alpha", "Zed", "a.docx", "b.pdf"]);
+  assert.deepEqual(sortBy(list, "modified", false).map((x) => x.name), ["Zed", "Alpha", "b.pdf", "a.docx"]);
+  assert.ok(hiddenByDefault({ ...e("reporting.json", false, 1, ""), path: "Practice Planner Xero/C1/reporting.json" }));
+  assert.ok(!hiddenByDefault({ ...e("settings.json", false, 1, ""), path: "Personal/settings.json" }));
+  assert.equal(familyOf({ name: "Letter.DOCX", isFolder: false }), "word");
+  assert.equal(familyOf({ name: "Figures.xlsx", isFolder: false }), "excel");
+  assert.equal(familyOf({ name: "Reply.msg", isFolder: false }), "email");
+  assert.equal(familyOf({ name: "Acme", isFolder: true }), "folder");
+  assert.equal(kindOf("Reply.msg"), "Email");
 });

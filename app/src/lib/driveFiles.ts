@@ -1,6 +1,7 @@
 // Files: what the planner has saved to the signed-in person's OneDrive, read back so it can be seen in the app.
 // The planner files everything under a handful of "Practice Planner …" folders at the top of OneDrive. This module
 // knows those folders, lists what is in them through Microsoft Graph, and works out which folders belong to a client.
+// It also browses the rest of OneDrive, and searches it, for the Files page.
 // It only reads: nothing here moves, renames or deletes a file.
 import { clientFolder, LETTERS_FOLDER } from "./comms";
 import { BACKUP_FOLDER } from "./backup";
@@ -29,7 +30,7 @@ export interface DriveEntry {
   path: string;
 }
 
-type RawItem = { id?: string; name?: string; size?: number; lastModifiedDateTime?: string; webUrl?: string; file?: { mimeType?: string }; folder?: { childCount?: number } };
+type RawItem = { id?: string; name?: string; size?: number; lastModifiedDateTime?: string; webUrl?: string; file?: { mimeType?: string }; folder?: { childCount?: number }; parentReference?: { path?: string } };
 type Reader = { getAll<T = any>(path: string): Promise<T[]> };
 
 const SELECT = "$select=id,name,size,lastModifiedDateTime,webUrl,file,folder&$top=200";
@@ -103,5 +104,61 @@ export function fmtSize(n: number): string {
 /** A short word for the kind of file, from its name. */
 export function kindOf(name: string): string {
   const ext = (name.split(".").pop() || "").toLowerCase();
-  return ({ pdf: "PDF", docx: "Word", doc: "Word", xlsx: "Excel", xls: "Excel", csv: "CSV", pptx: "PowerPoint", json: "Data", html: "Web page", png: "Image", jpg: "Image", jpeg: "Image", heic: "Image", txt: "Text", zip: "Zip" } as Record<string, string>)[ext] || (ext ? ext.toUpperCase() : "File");
+  return ({ pdf: "PDF", docx: "Word", doc: "Word", xlsx: "Excel", xls: "Excel", csv: "CSV", pptx: "PowerPoint", json: "Data", html: "Web page", msg: "Email", eml: "Email", png: "Image", jpg: "Image", jpeg: "Image", heic: "Image", txt: "Text", zip: "Zip" } as Record<string, string>)[ext] || (ext ? ext.toUpperCase() : "File");
+}
+
+/** What the top of OneDrive is called in the Files page. */
+export const ROOT_LABEL = "My OneDrive";
+
+/** The folder a path sits in ("" for the top). */
+export const parentPath = (path: string) => path.split("/").filter(Boolean).slice(0, -1).join("/");
+
+/** The planner's own working files are hidden in its folders only: a .json file elsewhere in OneDrive is the person's own. */
+export const hiddenByDefault = (e: DriveEntry) => isWorkingFile(e) && insideAppFolders(e.path);
+
+/** The Graph address for searching the whole of OneDrive by name and content. */
+export function searchUrl(q: string): string {
+  return `/me/drive/root/search(q='${encodeURIComponent(q.replace(/'/g, "''"))}')?$select=id,name,size,lastModifiedDateTime,webUrl,file,folder,parentReference&$top=200`;
+}
+
+/** "/drive/root:/Practice Planner Letters/Acme Ltd" → "Practice Planner Letters/Acme Ltd". Items outside the drive's root (shared, other drives) give "". */
+export function parentFromRef(ref?: string): string {
+  const s = String(ref || "");
+  const i = s.indexOf("root:");
+  if (i < 0) return "";
+  const rest = s.slice(i + 5);
+  let out = rest;
+  try { out = decodeURIComponent(rest); } catch { /* already plain */ }
+  return out.replace(/^\/+|\/+$/g, "");
+}
+
+/** Everything in OneDrive matching the words, folders first. */
+export async function searchDrive(graph: Reader, q: string): Promise<DriveEntry[]> {
+  const raw = await graph.getAll<RawItem>(searchUrl(q));
+  return sortEntries(raw.filter((r) => r.name).map((r) => toEntry(r, parentFromRef(r.parentReference?.path))));
+}
+
+export type SortKey = "name" | "modified" | "size";
+/** Folders always first; then by the chosen column. */
+export function sortBy(list: DriveEntry[], key: SortKey, desc: boolean): DriveEntry[] {
+  const dir = desc ? -1 : 1;
+  const cmp = (a: DriveEntry, b: DriveEntry) =>
+    key === "modified" ? a.modified.localeCompare(b.modified) : key === "size" ? (a.isFolder ? (a.childCount || 0) - (b.childCount || 0) : a.size - b.size) : a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
+  return [...list].sort((a, b) => (a.isFolder !== b.isFolder ? (a.isFolder ? -1 : 1) : cmp(a, b) * dir || a.name.localeCompare(b.name)));
+}
+
+/** A family of file, for its icon colour. */
+export type FileFamily = "folder" | "word" | "excel" | "powerpoint" | "pdf" | "image" | "email" | "zip" | "text" | "other";
+export function familyOf(e: { name: string; isFolder: boolean }): FileFamily {
+  if (e.isFolder) return "folder";
+  const ext = (e.name.split(".").pop() || "").toLowerCase();
+  if (/^(docx?|dotx|odt|rtf)$/.test(ext)) return "word";
+  if (/^(xlsx?|xlsm|csv|ods)$/.test(ext)) return "excel";
+  if (/^(pptx?|odp)$/.test(ext)) return "powerpoint";
+  if (ext === "pdf") return "pdf";
+  if (/^(png|jpe?g|gif|heic|webp|bmp|tiff?|svg)$/.test(ext)) return "image";
+  if (/^(msg|eml)$/.test(ext)) return "email";
+  if (/^(zip|7z|rar)$/.test(ext)) return "zip";
+  if (/^(txt|md|json|xml|html?)$/.test(ext)) return "text";
+  return "other";
 }
