@@ -7111,3 +7111,20 @@ button.cf-row { width: 100%; border: 0; background: none; font: inherit; color: 
   .cd-only-pick { display: block; }
   .cd-only-pick .input { width: 100%; }
 }
+
+/* The address finder: a postcode, Find address, then pick from the list */
+.addr { display: flex; flex-direction: column; gap: 6px; min-width: 0; width: 100%; }
+.addr-find { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.addr-find .addr-pc { flex: 0 1 130px; min-width: 96px; text-transform: uppercase; }
+.addr-find .addr-pc::placeholder { text-transform: none; }
+.addr-find .btn { display: inline-flex; gap: 5px; align-items: center; white-space: nowrap; }
+.addr-pick { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); overflow: hidden; }
+.addr-pick-head { margin: 0; padding: 6px 10px; font-size: 13px; color: var(--muted); border-bottom: 1px solid var(--line); }
+.addr-pick ul { list-style: none; margin: 0; padding: 4px; max-height: 240px; overflow-y: auto; }
+.addr-pick button { display: block; width: 100%; text-align: left; padding: 7px 8px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; font-size: 14px; cursor: pointer; }
+.addr-pick button:hover, .addr-pick button:focus-visible { background: var(--blue-soft); outline: none; }
+.addr-pick button:focus-visible { box-shadow: inset 0 0 0 2px var(--primary); }
+.addr-pick .addr-other { color: var(--muted); font-style: italic; }
+.addr-note { margin: 0; font-size: 13px; color: var(--amber-ink); }
+.addr-box { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; }
+.cd-gap-addr { grid-column: 1 / -1; max-width: 560px; }

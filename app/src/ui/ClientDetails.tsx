@@ -8,6 +8,7 @@ import { stagesFor } from "../lib/clientStage";
 import { readConfig } from "../lib/checklist";
 import { readSetting, useData, useIndex } from "./data";
 import { Icon, href } from "./bits";
+import { AddressField } from "./AddressField";
 
 type Scope = "active" | "prospects";
 const PAGE = 30;
@@ -155,7 +156,7 @@ function GapBox({ gap, value, stop, first, staff, onChange, onEnter, onNotNeeded
   const key = (e: KeyboardEvent<HTMLInputElement | HTMLSelectElement>) => { if (e.key === "Enter") { e.preventDefault(); onEnter(); } };
   const common = { "data-first": first ? "" : undefined, "aria-label": gap.label, "aria-invalid": !!warn || undefined, autoComplete: "off" } as const;
   let box;
-  if (d.input === "address") box = <textarea {...common} className="input" rows={2} placeholder="Address" value={value} onChange={(e) => onChange(e.target.value)} />;
+  if (d.input === "address") box = <AddressField label={gap.label} value={value} onChange={onChange} firstMark={first} />;
   else if ((gap.key === "partner" || gap.key === "manager") && staff.length) {
     box = <select {...common} className="input" value={value} onChange={(e) => onChange(e.target.value)} onKeyDown={key}><option value="">Choose…</option>{staff.map((s) => <option key={s}>{s}</option>)}</select>;
   } else {
@@ -164,7 +165,7 @@ function GapBox({ gap, value, stop, first, staff, onChange, onEnter, onNotNeeded
     box = <input {...common} className="input" type={type} placeholder={ph} value={value} onChange={(e) => onChange(e.target.value)} onKeyDown={key} />;
   }
   return (
-    <div className={`cd-gap${gap.state === "wrong" ? " wrong" : ""}`}>
+    <div className={`cd-gap${gap.state === "wrong" ? " wrong" : ""}${d.input === "address" ? " cd-gap-addr" : ""}`}>
       <div className="cd-gap-head">
         <span className="cd-label" title={gap.why}>{gap.label}{gap.state === "wrong" && <span className="chip amber">Check</span>}</span>
         <button type="button" className="linklike cd-skip" onClick={onNotNeeded} title={`Stop asking for this client's ${gap.label.toLowerCase()}`}>Not needed</button>

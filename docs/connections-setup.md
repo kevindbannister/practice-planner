@@ -33,6 +33,7 @@ Secrets (keys, passwords, client secrets) only ever go in Azure settings or GitH
 | 14 | Outlook calendar | Meetings and planned work in your calendar | 2 min | – |
 | 15 | Development Hub | GitHub issues and changes inside the app | 5 min | – |
 | 16 | Bots (MCP) | Lets your own AI bots read and change planner data | 20 min | Microsoft 365 admin |
+| 17 | Address finder | Pick a client's address from their postcode | 5 min | – (pay-as-you-go account) |
 | – | HMRC returns (SA100, SA800, CT600) | Not available yet: nothing to set up | – | – |
 
 The full list of Azure settings and GitHub secrets is at the end.
@@ -291,6 +292,20 @@ Lets your own AI assistants (Claude, for example) read and, if you allow it, cha
 
 ---
 
+## 17. Address finder (postcode lookup)
+
+Every address box in the app (Settings › Client details, a client's Addresses card and its + buttons, Co Sec's change of address) has a postcode box and **Find address**. The list of addresses at a postcode comes from Royal Mail's address file, which is licensed, so it needs a paid lookup service: the app uses **Ideal Postcodes**, which charges per lookup. Check their current prices. A postcode looked up again within a day is free, because the server remembers it.
+
+1. Go to **ideal-postcodes.co.uk**, create an account and buy some lookups (pay-as-you-go).
+2. In the dashboard, copy your **API key** (it starts `ak_`).
+3. Azure setting `IDEAL_POSTCODES_KEY` = the key.
+
+**Check it:** open Settings › Client details, choose Address, type a postcode you know and press **Find address**.
+
+Until the key is added, the finder still checks and tidies the postcode and offers to add it to the address, and you type the rest. Only the postcode is sent to Ideal Postcodes; the key stays on the server.
+
+---
+
 ## Not available yet: HMRC returns
 
 Self Assessment (SA100), partnership (SA800) and Corporation Tax (CT600) returns are built up to HMRC's own validation checks, but sending them isn't switched on: HMRC hasn't published the message details the software needs, and the app has no way to make iXBRL accounts yet. There's nothing to set up. The `FILING_*` settings in the code are for when it is. `hmrc-filing.md` has the detail, including the HMRC registration you'd need.
@@ -319,6 +334,7 @@ Self Assessment (SA100), partnership (SA800) and Corporation Tax (CT600) returns
 | `APPROVAL_SEAL_KEY` | 13 | random; never change |
 | `GITHUB_TOKEN`, `DEVHUB_ADMINS` | 15 | the token expires: diary it |
 | `MCP_GRAPH_TENANT_ID`, `MCP_GRAPH_CLIENT_ID`, `MCP_GRAPH_CLIENT_SECRET`, `MCP_KEYS` | 16 | |
+| `IDEAL_POSTCODES_KEY` | 17 | |
 | `XERO_REDIRECT_URI`, `HMRC_REDIRECT_URI`, `ADFIN_REDIRECT_URI` | 5, 6, 10 | only with a custom domain |
 
 ## Every GitHub secret

@@ -48,6 +48,7 @@ import { SigningRequests } from "./SigningRequests";
 import { XeroInvoices } from "./XeroInvoices";
 import { ClearanceCard, ClearanceTab } from "./Clearance";
 import { AddEmpty } from "./AddEmpty";
+import { AddressField } from "./AddressField";
 import { useStaff } from "./staffKit";
 import { DisengageTab } from "./Disengage";
 import { AmlCard, AmlTab } from "./AmlTab";
@@ -421,6 +422,7 @@ function AddressesCard({ client: c }: { client: Client }) {
       title="Addresses"
       client={c}
       fields={fields}
+      address
       render={(fs) => {
         // show what is held (including a registered office on a non-company record); empty ones show a dash
         const held = fs.filter(([k]) => c[k]);
@@ -428,7 +430,7 @@ function AddressesCard({ client: c }: { client: Client }) {
         return <>{shown.map(([k, label]) => c[k] ? (
           <div key={k}><div className="muted" style={{ fontSize: 13 }}>{label}</div><div>{c[k] as string}</div></div>
         ) : (
-          <div className="kv" key={k}><span>{label}</span><AddEmpty client={c} fields={[[k, label]]} label={label.toLowerCase()} /></div>
+          <div className="kv" key={k}><span>{label}</span><AddEmpty client={c} fields={[[k, label]]} label={label.toLowerCase()} kind="address" /></div>
         ))}</>;
       }}
     />
@@ -437,9 +439,11 @@ function AddressesCard({ client: c }: { client: Client }) {
 
 /** A sidebar card that shows values and switches to a form; Save writes straight to SharePoint. */
 function EditableCard({
-  title, client, fields, render,
+  title, client, fields, render, address,
 }: {
   title: string; client: Client; fields: [string, string][]; render: (fields: [string, string][]) => ReactNode;
+  /** the fields are addresses: each gets the postcode finder */
+  address?: boolean;
 }) {
   const { update } = useData();
   const [editing, setEditing] = useState(false);
@@ -480,7 +484,12 @@ function EditableCard({
       {editing ? (
         <>
           <div className="form" style={{ gridTemplateColumns: "1fr" }}>
-            {fields.map(([k, label]) => (
+            {fields.map(([k, label]) => address ? (
+              <div key={k} className="stack" style={{ gap: 4 }}>
+                <span>{label}</span>
+                <AddressField label={label} value={draft[k] || ""} onChange={(v) => setDraft((d) => ({ ...d, [k]: v }))} />
+              </div>
+            ) : (
               <label key={k}>
                 {label}
                 <input className="input" value={draft[k] || ""} onChange={(e) => setDraft({ ...draft, [k]: e.target.value })} />

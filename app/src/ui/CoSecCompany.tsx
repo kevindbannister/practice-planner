@@ -8,6 +8,7 @@ import { OFFICER_ROLES, PSC_KINDS, officerName, pscName } from "../lib/cosecForm
 import { chNumber } from "../lib/companiesHouse";
 import { Row } from "../lib/schema";
 import { href } from "./bits";
+import { AddressField } from "./AddressField";
 import { useCompaniesHouse } from "./CompaniesHouse";
 import { useCoSec } from "./cosecKit";
 import { useData } from "./data";
@@ -140,8 +141,8 @@ function Details({ client }: { client: Row }) {
         </table></div>
         {edit ? (
           <div className="stack" style={{ gap: 8 }}>
-            <label className="doc-field"><span>Registered office (a change prepares an AD01 for review)</span><textarea className="input" rows={2} value={edit.RegisteredOffice} onChange={(e) => setEdit({ ...edit, RegisteredOffice: e.target.value })} /></label>
-            <label className="doc-field"><span>Correspondence address (not a statutory address)</span><textarea className="input" rows={2} value={edit.CorrespondenceAddress} onChange={(e) => setEdit({ ...edit, CorrespondenceAddress: e.target.value })} /></label>
+            <div className="doc-field"><span>Registered office (a change prepares an AD01 for review)</span><AddressField label="Registered office" value={edit.RegisteredOffice} onChange={(v) => setEdit((x) => x && { ...x, RegisteredOffice: v })} /></div>
+            <div className="doc-field"><span>Correspondence address (not a statutory address)</span><AddressField label="Correspondence address" value={edit.CorrespondenceAddress} onChange={(v) => setEdit((x) => x && { ...x, CorrespondenceAddress: v })} /></div>
             <div className="row-wrap"><button type="button" className="btn primary" disabled={busy} onClick={saveAddresses}>Save</button><button type="button" className="btn" onClick={() => setEdit(null)}>Cancel</button></div>
           </div>
         ) : <div><button type="button" className="btn" disabled={!k.can("edit")} onClick={() => setEdit({ RegisteredOffice: s(client.RegisteredOffice), CorrespondenceAddress: s(client.CorrespondenceAddress) })}>Change an address</button></div>}

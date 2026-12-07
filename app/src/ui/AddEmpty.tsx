@@ -5,8 +5,9 @@ import { KeyboardEvent, useEffect, useRef, useState } from "react";
 import { Client } from "../lib/domain";
 import { Icon } from "./bits";
 import { useData } from "./data";
+import { AddressField } from "./AddressField";
 
-export type AddKind = "text" | "email" | "tel" | "date";
+export type AddKind = "text" | "email" | "tel" | "date" | "address";
 
 /** Ask whichever AddEmpty holds this field to open (and scroll to it). */
 export const openAddField = (field: string) => window.dispatchEvent(new CustomEvent("pp-add-field", { detail: { field } }));
@@ -65,6 +66,11 @@ export function AddEmpty({ client, fields, label, kind = "text", check }: {
     <span className="copy-val add-empty" ref={root} style={{ flexWrap: "wrap", gap: 6, justifyContent: "flex-start", flex: "1 1 100%" }}>
       {fields.map(([k, l], i) => {
         const hint = check?.(k, draft[k] || "");
+        if (kind === "address") return (
+          <span key={k} style={{ display: "flex", flex: "1 1 100%", minWidth: 0 }}>
+            <AddressField label={l} autoFocus={i === 0} value={draft[k] || ""} onChange={(v) => setDraft((d) => ({ ...d, [k]: v }))} onEscape={close} />
+          </span>
+        );
         return (
           <span key={k} style={{ display: "flex", flexDirection: "column", gap: 2, flex: "1 1 100%", minWidth: 0 }}>
             <input className={`input${kind === "tel" ? " mono" : ""}`} type={kind} autoFocus={i === 0} aria-label={fields.length > 1 ? `${label}: ${l}` : `Add ${label}`} placeholder={fields.length > 1 ? l : undefined}
