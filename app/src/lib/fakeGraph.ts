@@ -8,7 +8,7 @@ type DriveFile = { id: string; name: string; path: string; size: number; at: str
 type FakeMessage = { id: string; subject: string; to: string[]; html: string; attachments: { name: string; size: number }[] };
 type FakeEvent = { id: string; subject: string; start: string; end: string; showAs: string; isAllDay: boolean; categories: string[]; props: { id: string; value: string }[] };
 type FakeMail = { id: string; folder: string; name: string; address: string; subject: string; body: string; html: boolean; to: { name: string; address: string }[]; at: string; read: boolean; flagged: boolean; attach: boolean };
-type State = { lists: List[]; nextList: number; files?: DriveFile[]; events?: FakeEvent[]; nextEvent?: number; messages?: FakeMessage[]; mailbox?: FakeMail[] };
+type State = { lists: List[]; nextList: number; files?: DriveFile[]; folderIds?: Record<string, string>; events?: FakeEvent[]; nextEvent?: number; messages?: FakeMessage[]; mailbox?: FakeMail[] };
 
 const toB64 = (d: Uint8Array) => {
   let s = "";
@@ -32,6 +32,20 @@ export class FakeGraph implements Graph {
     }
   }
 
+  /** A folder's id stays the same when it's moved or renamed, as in OneDrive. */
+  private folderId(path: string): string {
+    const ids = (this.state.folderIds ||= {});
+    if (!ids[path]) { ids[path] = `fold-${Object.keys(ids).length + 1}`; this.save(); }
+    return ids[path];
+  }
+  /** Demo and tests: move or rename a folder and everything in it (keeping its id), as dragging it in OneDrive would. */
+  moveFolder(from: string, to: string): void {
+    const under = (p: string) => p === from || p.startsWith(from + "/");
+    for (const f of this.state.files || []) if (f.path.startsWith(from + "/")) f.path = to + f.path.slice(from.length);
+    const ids = (this.state.folderIds ||= {});
+    for (const k of Object.keys(ids)) if (under(k)) { ids[to + k.slice(from.length)] = ids[k]; delete ids[k]; }
+    this.save();
+  }
   private save(): void {
     if (this.persistKey && typeof localStorage !== "undefined") {
       localStorage.setItem(this.persistKey, JSON.stringify(this.state));
@@ -160,7 +174,7 @@ export class FakeGraph implements Graph {
   }
   private mailItem(x: FakeMail): any {
     return {
-      id: x.id, subject: x.subject, bodyPreview: x.body.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(), receivedDateTime: x.at, sentDateTime: x.at,
+      id: x.id, parentFolderId: `fld-${x.folder}`, subject: x.subject, bodyPreview: x.body.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(), receivedDateTime: x.at, sentDateTime: x.at,
       isRead: x.read, flag: { flagStatus: x.flagged ? "flagged" : "notFlagged" }, hasAttachments: x.attach,
       from: { emailAddress: { name: x.name, address: x.address } }, toRecipients: x.to.map((t) => ({ emailAddress: t })), ccRecipients: [],
       body: { contentType: x.html ? "html" : "text", content: x.body }, webLink: `https://outlook.office.com/mail/${x.folder}/id/${x.id}`,
@@ -182,6 +196,14 @@ export class FakeGraph implements Graph {
       const want = (/participants:([^"\s]+)/.exec(q.get("$search") || "")?.[1] || "").toLowerCase();
       const mine = all.filter((x) => x.address.toLowerCase() === want || x.to.some((t) => t.address.toLowerCase() === want)).sort((a, b) => b.at.localeCompare(a.at));
       return { value: mine.slice(0, Number(q.get("$top")) || 50).map((x) => ({ ...this.mailItem(x), isDraft: x.folder === "drafts" })) };
+    }
+    if (method === "GET" && path === "/me/messages") {
+      // every folder at once, newest first, paged with $top and $skip
+      const mine = [...all].sort((a, b) => b.at.localeCompare(a.at));
+      const top = Number(q.get("$top")) || 50, skip = Number(q.get("$skip")) || 0;
+      const value = mine.slice(skip, skip + top).map((x) => this.mailItem(x));
+      const next = skip + top < mine.length ? `/me/messages?$top=${top}&$skip=${skip + top}` : undefined;
+      return next ? { value, "@odata.nextLink": next } : { value };
     }
     const one = path.match(/^\/me\/messages\/([^/]+)$/);
     const x = one && all.find((y) => y.id === one[1]);
@@ -335,7 +357,7 @@ export class FakeGraph implements Graph {
         const sub = rest.slice(0, i), was = subs.get(sub);
         subs.set(sub, { at: was && was.at > f.at ? was.at : f.at, n: (was?.n || 0) + 1 });
       }
-      for (const [name, v] of subs) value.push({ id: `folder-${pre}${name}`, name, size: 0, lastModifiedDateTime: v.at, webUrl: web(pre + name), folder: { childCount: v.n } });
+      for (const [name, v] of subs) value.push({ id: this.folderId(pre + name), name, size: 0, lastModifiedDateTime: v.at, webUrl: web(pre + name), folder: { childCount: v.n } });
       return { value };
     }
     // search: files and folders whose name contains the words
@@ -349,18 +371,26 @@ export class FakeGraph implements Graph {
         const parts = f.path.split("/");
         for (let i = 0; i < parts.length - 1; i++) {
           const fp = parts.slice(0, i + 1).join("/");
-          if (!seen.has(fp) && parts[i].toLowerCase().includes(q)) { seen.add(fp); value.push({ id: `folder-${fp}`, name: parts[i], size: 0, lastModifiedDateTime: f.at, webUrl: web(fp), folder: { childCount: 1 }, parentReference: ref(parts.slice(0, i).join("/")) }); }
+          if (!seen.has(fp) && parts[i].toLowerCase().includes(q)) { seen.add(fp); value.push({ id: this.folderId(fp), name: parts[i], size: 0, lastModifiedDateTime: f.at, webUrl: web(fp), folder: { childCount: 1 }, parentReference: ref(parts.slice(0, i).join("/")) }); }
         }
         if (f.name.toLowerCase().includes(q)) value.push({ id: f.id, name: f.name, size: f.size, lastModifiedDateTime: f.at, webUrl: web(f.path), file: { mimeType: "application/octet-stream" }, parentReference: ref(parts.slice(0, -1).join("/")) });
       }
       return { value };
+    }
+    // an item by id: where a folder is now, wherever it's been moved
+    if (method === "GET" && (m = path.match(/^\/me\/drive\/items\/([^/?]+)$/))) {
+      const id = decodeURIComponent(m[1]);
+      const at = Object.entries(this.state.folderIds || {}).find(([p, v]) => v === id && (this.state.files || []).some((f) => f.path.startsWith(p + "/")));
+      if (!at) throw new GraphError(404, "Item not found");
+      const parts = at[0].split("/");
+      return { id, name: parts.pop(), folder: { childCount: 1 }, parentReference: { path: `/drive/root:${parts.length ? "/" + parts.join("/") : ""}` } };
     }
     if (method === "GET" && (m = path.match(/^\/me\/drive\/root:\/(.+)$/))) {
       const folder = m[1];
       const file = (this.state.files || []).find((f) => f.path === folder);
       if (file) return { id: file.id, name: file.name, size: file.size, webUrl: `https://example-my.sharepoint.com/personal/demo/Documents/${encodeURI(folder)}`, file: {} };
       if (!(this.state.files || []).some((f) => f.path.startsWith(folder + "/"))) throw new GraphError(404, "Item not found");
-      return { name: folder, webUrl: `https://example-my.sharepoint.com/personal/demo/Documents/${encodeURI(folder)}`, folder: {} };
+      return { id: this.folderId(folder), name: folder.split("/").pop(), webUrl: `https://example-my.sharepoint.com/personal/demo/Documents/${encodeURI(folder)}`, folder: {} };
     }
     if (method === "GET" && /^\/sites\/[^/]+:\/sites\/[^/]+$/.test(path)) {
       return { id: "site-1", webUrl: "https://example.sharepoint.com/sites/PracticePlanner" };

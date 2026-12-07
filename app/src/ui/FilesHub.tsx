@@ -3,10 +3,10 @@
 // time or many at once by matching the subfolders of a folder such as "Clients" to client names. Scan filing files scanned
 // post from the practice Mac into those folders, after approval (DocFiling.tsx).
 import { useEffect, useMemo, useRef, useState } from "react";
-import { DriveEntry, FILES_SETTING, linkedFolder, listFolder, matchFolders, rankFolders } from "../lib/driveFiles";
+import { DriveEntry, FILES_SETTING, LinkCheck, checkLink, linkedFolder, linkedFolderId, listFolder, matchFolders, rankFolders } from "../lib/driveFiles";
 import { Client } from "../lib/domain";
 import { DocFilingPage } from "./DocFiling";
-import { FileIcon, FilesPage, FolderPicker, LinkedFolder, useClientsRoot, useListing } from "./FilesPage";
+import { FileIcon, FilesPage, FolderPicker, LinkedFolder, linkStatus, useClientsRoot, useLinkStatusChanges, useListing } from "./FilesPage";
 import { Icon, ItemTabs, href, useRoute } from "./bits";
 import { useData } from "./data";
 
@@ -21,18 +21,75 @@ const isArchived = (c: Client) => /^(archived|ceased)$/i.test(String(c.Status ||
 const pageHref = (key = "") => `#/files${key ? `?client=${encodeURIComponent(key)}` : ""}`;
 const lastTwo = (p: string) => p.split("/").slice(-2).join(" › ");
 
+// the links are checked once a visit, in the background, a few at a time
+let checkedThisVisit = false;
+const results = new Map<string, LinkCheck>();
+
+/** Checks every linked client's folder is still where it was linked, and keeps the folder ids of links that are fine. */
+function useLinkChecks(clients: Client[]) {
+  const { store, updateMany } = useData();
+  const [, setTick] = useState(0);
+  useLinkStatusChanges();
+  const [running, setRunning] = useState<{ done: number; of: number } | null>(null);
+  const [error, setError] = useState(false);
+  const live = useRef(true);
+  useEffect(() => () => { live.current = false; }, []);
+  const run = async () => {
+    const todo = clients.filter((c) => linkedFolder(c));
+    setRunning({ done: 0, of: todo.length }); setError(false);
+    const ids: { row: Client; patch: Record<string, string> }[] = [];
+    let i = 0, done = 0, failed = 0;
+    const worker = async () => {
+      while (i < todo.length) {
+        const c = todo[i++];
+        try {
+          const r = await checkLink(store.graph, linkedFolder(c), linkedFolderId(c));
+          results.set(c.Key, r); linkStatus.set(c.Key, r.state);
+          if (r.state === "ok" && r.id && r.id !== linkedFolderId(c)) ids.push({ row: c, patch: { OneDriveFolderId: r.id } });
+        } catch { failed++; }
+        done++;
+        if (live.current) setRunning({ done, of: todo.length });
+      }
+    };
+    await Promise.all([worker(), worker(), worker(), worker()]);
+    checkedThisVisit = true;
+    if (ids.length) await updateMany("Clients", ids).catch(() => undefined);
+    if (live.current) { setRunning(null); setError(failed > 0); setTick((t) => t + 1); }
+  };
+  useEffect(() => {
+    if (!checkedThisVisit && clients.some((c) => linkedFolder(c))) void run();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // what a client's own panel found since, or what the bulk check found (forgotten if the link has changed since)
+  const statusOf = (c: Client): LinkCheck["state"] | undefined => {
+    if (!linkedFolder(c)) return undefined;
+    const own = linkStatus.get(c.Key);
+    return own || results.get(c.Key)?.state;
+  };
+  const moved = clients.filter((c) => statusOf(c) === "moved" && results.get(c.Key)?.state === "moved");
+  const relinkMoved = async () => {
+    const rows = moved.map((c) => { const r = results.get(c.Key) as Extract<LinkCheck, { state: "moved" }>; return { row: c, patch: { OneDriveFolder: r.path, OneDriveFolderId: r.id } }; });
+    await updateMany("Clients", rows);
+    for (const { row, patch } of rows) { results.set(row.Key, { state: "ok", id: patch.OneDriveFolderId }); linkStatus.delete(row.Key); }
+    setTick((t) => t + 1);
+  };
+  return { running, error, statusOf, moved, run, relinkMoved, newPath: (c: Client) => { const r = results.get(c.Key); return r && r.state === "moved" ? r.path : ""; } };
+}
+
 function ClientFolders() {
   const { data } = useData();
   const { query } = useRoute();
   const sel = query.get("client") || "";
   const [text, setText] = useState("");
-  const [show, setShow] = useState<"all" | "linked" | "unlinked">("all");
+  const [show, setShow] = useState<"all" | "linked" | "unlinked" | "broken">("all");
   const [archived, setArchived] = useState(false);
   const [matching, setMatching] = useState(false);
   const all = useMemo(() => data.clients.filter((c) => archived || !isArchived(c)).sort((a, b) => String(a.Title || "").localeCompare(String(b.Title || ""))), [data.clients, archived]);
   const linked = all.filter((c) => linkedFolder(c)).length;
+  const checks = useLinkChecks(all);
+  const broken = all.filter((c) => { const s = checks.statusOf(c); return s === "moved" || s === "missing"; });
+  const [relinking, setRelinking] = useState<"" | "busy" | "error">("");
   const words = text.trim().toLowerCase();
-  const shown = all.filter((c) => (show === "all" || (show === "linked") === !!linkedFolder(c)) && (!words || String(c.Title || "").toLowerCase().includes(words) || linkedFolder(c).toLowerCase().includes(words)));
+  const shown = all.filter((c) => (show === "all" || (show === "broken" ? broken.includes(c) : (show === "linked") === !!linkedFolder(c))) && (!words || String(c.Title || "").toLowerCase().includes(words) || linkedFolder(c).toLowerCase().includes(words)));
   const client = sel ? data.clients.find((c) => c.Key === sel) : undefined;
   const { root, saved } = useClientsRoot();
   const rootList = useListing(root).load;
@@ -54,16 +111,21 @@ function ClientFolders() {
           </div>
           <div className="fx-search fh-search"><Icon name="search" size={15} /><input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Find a client" aria-label="Find a client" /></div>
           <div className="fx-views fh-filter" role="group" aria-label="Show">
-            {([["all", "All"], ["linked", "Linked"], ["unlinked", "Not linked"]] as const).map(([k, l]) => <button key={k} type="button" className="btn small" aria-pressed={show === k} onClick={() => setShow(k)}>{l}</button>)}
+            {([["all", "All"], ["linked", "Linked"], ["unlinked", "Not linked"], ...(broken.length ? [["broken", `Re-link (${broken.length})`]] : [])] as [typeof show, string][]).map(([k, l]) => <button key={k} type="button" className={`btn small${k === "broken" ? " fh-broken-btn" : ""}`} aria-pressed={show === k} onClick={() => setShow(k)}>{l}</button>)}
+          </div>
+          <div className="fh-check muted" role="status">
+            {checks.running ? `Checking folders are where they were linked… ${checks.running.done} of ${checks.running.of}` : checks.error ? <>Some folders couldn't be checked. <button type="button" className="linkbtn" onClick={() => void checks.run()}>Check again</button></> : linked ? <>{broken.length ? `${broken.length} folder${broken.length === 1 ? " has" : "s have"} moved or gone` : "All linked folders are where they were linked"} · <button type="button" className="linkbtn" onClick={() => void checks.run()}>Check again</button></> : null}
           </div>
           <ul className="fh-clients">
             {shown.map((c) => {
               const f = linkedFolder(c);
+              const st = checks.statusOf(c);
+              const bad = st === "moved" || st === "missing";
               return (
                 <li key={c.Key}>
-                  <a className={`fh-client${c.Key === sel ? " is-on" : ""}${f ? "" : " is-unlinked"}`} href={pageHref(c.Key)} aria-current={c.Key === sel ? "page" : undefined}>
+                  <a className={`fh-client${c.Key === sel ? " is-on" : ""}${f ? "" : " is-unlinked"}${bad ? " is-broken" : ""}`} href={pageHref(c.Key)} aria-current={c.Key === sel ? "page" : undefined}>
                     <FileIcon e={{ name: "", isFolder: true }} size={16} />
-                    <span className="fh-client-tx"><span className="fh-client-nm">{c.Title}</span><span className="fh-client-f">{f ? lastTwo(f) : suggested(c) ? <>Not linked · <span className="fh-sug">suggested {suggested(c)!.name}</span></> : "Not linked"}</span></span>
+                    <span className="fh-client-tx"><span className="fh-client-nm">{c.Title}</span><span className="fh-client-f">{bad ? <span className="fh-warn">{st === "moved" ? "Moved in OneDrive · re-link" : "Folder not found · re-link"}</span> : f ? lastTwo(f) : suggested(c) ? <>Not linked · <span className="fh-sug">suggested {suggested(c)!.name}</span></> : "Not linked"}</span></span>
                   </a>
                 </li>
               );
@@ -88,6 +150,21 @@ function ClientFolders() {
               <FileIcon e={{ name: "", isFolder: true }} size={26} />
               <h2 style={{ margin: 0 }}>Client folders</h2>
               <p className="muted" style={{ margin: 0 }}>Each client's OneDrive folder, in one place. Pick a client to see their documents and correspondence, send a PDF to be signed in the portal, or share a file with them.</p>
+              {broken.length > 0 && (
+                <div className="fh-broken stack" role="alert">
+                  <strong>{broken.length} client folder{broken.length === 1 ? " has" : "s have"} been moved, renamed or deleted in OneDrive</strong>
+                  <ul className="fh-broken-list">
+                    {broken.slice(0, 8).map((c) => <li key={c.Key}><a href={pageHref(c.Key)}>{c.Title}</a>: {checks.newPath(c) ? <>now at {checks.newPath(c).split("/").join(" › ")}</> : "not found"}</li>)}
+                    {broken.length > 8 && <li className="muted">and {broken.length - 8} more (the Re-link filter shows them all)</li>}
+                  </ul>
+                  <div className="row-wrap" style={{ gap: 8 }}>
+                    {checks.moved.length > 0 && <button type="button" className="btn small primary" disabled={relinking === "busy"} onClick={() => { if (window.confirm(`Re-link ${checks.moved.length} client${checks.moved.length === 1 ? "" : "s"} to where their folders are now?`)) { setRelinking("busy"); checks.relinkMoved().then(() => setRelinking(""), () => setRelinking("error")); } }}>{relinking === "busy" ? "Re-linking…" : `Re-link ${checks.moved.length} moved folder${checks.moved.length === 1 ? "" : "s"}`}</button>}
+                    <button type="button" className="btn small" onClick={() => setShow("broken")}>Show them</button>
+                  </div>
+                  {relinking === "error" && <p className="import-list warn" style={{ margin: 0 }}>Couldn't save the links. Try again.</p>}
+                  {broken.length > checks.moved.length && <span className="muted" style={{ fontSize: 13 }}>Folders that can't be found need choosing again on the client's own page.</span>}
+                </div>
+              )}
               <p className="muted" style={{ margin: 0 }}>{all.length - linked ? `${all.length - linked} client${all.length - linked === 1 ? " isn't" : "s aren't"} linked to a folder yet. If you keep one folder per client inside a folder such as “Clients”, Match folders links them all at once.` : "Every client is linked to a folder."}</p>
               <div className="row-wrap"><button type="button" className="btn small primary" onClick={() => setMatching(true)}>Match folders</button><a className="btn small" href="#/files/drive">Browse OneDrive</a></div>
             </div>
@@ -132,7 +209,7 @@ function MatchFolders({ clients, root, onDone }: { clients: Client[]; root: stri
   const save = async () => {
     setBusy(true); setErr("");
     try {
-      await updateMany("Clients", todo.map((m) => ({ row: byKey.get(m.clientKey)!, patch: { OneDriveFolder: m.folder.path } })));
+      await updateMany("Clients", todo.map((m) => ({ row: byKey.get(m.clientKey)!, patch: { OneDriveFolder: m.folder.path, OneDriveFolderId: m.folder.id } })));
       setNote(`Linked ${todo.length} client${todo.length === 1 ? "" : "s"}.`);
       setFound(null);
     } catch { setErr("Couldn't save the links. Try again."); } finally { setBusy(false); }

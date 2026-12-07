@@ -278,6 +278,10 @@
      "type": "text"
     },
     {
+     "name": "OneDriveFolderId",
+     "type": "text"
+    },
+    {
      "name": "MaritalStatus",
      "type": "text"
     },

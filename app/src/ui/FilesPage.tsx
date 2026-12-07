@@ -2,7 +2,7 @@
 // planner's own folders (letters, AML files, tax return copies, backups…) a click away; a client's Files tab shows just
 // that client's folders. Files open in OneDrive (Word, Excel and PDFs open in the browser) or download. Read-only.
 import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { APP_FOLDERS, DriveEntry, ROOT_LABEL, SortKey, clientFolders, crumbs, familyOf, fmtSize, guessClientsRoot, hiddenByDefault, isWorkingFile, itemPath, kindOf, linkedFolder, listFolder, parentPath, rankFolders, readClientsRoot, searchDrive, sortBy } from "../lib/driveFiles";
+import { APP_FOLDERS, DriveEntry, LinkCheck, ROOT_LABEL, SortKey, checkLink, clientFolders, folderAt, linkedFolderId, crumbs, familyOf, fmtSize, guessClientsRoot, hiddenByDefault, isWorkingFile, itemPath, kindOf, linkedFolder, listFolder, parentPath, rankFolders, readClientsRoot, searchDrive, sortBy } from "../lib/driveFiles";
 import { Client } from "../lib/domain";
 import { MAX_MB } from "../portal/files";
 import { say, usePortal } from "./portalKit";
@@ -331,20 +331,93 @@ export function ClientFiles({ client }: { client: Client }) {
   );
 }
 
+/** Whether a client's linked folder is still where it was linked. Links made before folder ids were kept get their id
+ *  stored the first time they're found in place, so a later move can be spotted. */
+export function useLinkCheck(client: Client): { check: LinkCheck | null; error: boolean; recheck: () => void } {
+  const { store, update } = useData();
+  const linked = linkedFolder(client);
+  const id = linkedFolderId(client);
+  const [check, setCheck] = useState<LinkCheck | null>(null);
+  const [error, setError] = useState(false);
+  const [n, setN] = useState(0);
+  const latest = useRef(client);
+  latest.current = client;
+  useEffect(() => {
+    if (!linked) { setCheck(null); return; }
+    let live = true;
+    setCheck(null); setError(false);
+    checkLink(store.graph, linked, id).then((c) => {
+      if (!live) return;
+      setCheck(c);
+      linkStatus.set(latest.current.Key, c.state);
+      if (c.state === "ok" && c.id && c.id !== id) void update("Clients", latest.current, { OneDriveFolderId: c.id }).catch(() => undefined);
+    }, () => live && setError(true));
+    return () => { live = false; };
+  }, [store, linked, id, n]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { check, error, recheck: () => setN((x) => x + 1) };
+}
+/** What the last check found for each client this visit, so the client folders list can flag broken links. */
+const statusMap = new Map<string, LinkCheck["state"]>();
+const statusListeners = new Set<() => void>();
+export const linkStatus = {
+  get: (key: string) => statusMap.get(key),
+  set: (key: string, state: LinkCheck["state"]) => { if (statusMap.get(key) === state) return; statusMap.set(key, state); statusListeners.forEach((f) => f()); },
+  delete: (key: string) => { if (statusMap.delete(key)) statusListeners.forEach((f) => f()); },
+};
+/** Re-renders when any client's link status changes. */
+export function useLinkStatusChanges(): void {
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const f = () => setTick((t) => t + 1);
+    statusListeners.add(f);
+    return () => { statusListeners.delete(f); };
+  }, []);
+}
+
 export function LinkedFolder({ client }: { client: Client }) {
-  const { update } = useData();
+  const { update, store } = useData();
   const linked = linkedFolder(client);
   const [picking, setPicking] = useState(false);
   const [sub, setSub] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const { check, error: checkErr, recheck } = useLinkCheck(client);
   useEffect(() => setSub(""), [linked]);
-  const save = async (path: string) => {
+  const save = async (path: string, knownId?: string) => {
     setBusy(true); setErr("");
-    try { await update("Clients", client, { OneDriveFolder: path }); setPicking(false); } catch { setErr("Couldn't save the link. Try again."); } finally { setBusy(false); }
+    try {
+      // keep the folder's id with its path, so a move can be noticed later
+      const id = path ? knownId || (await folderAt(store.graph, path).catch(() => null))?.id || "" : "";
+      await update("Clients", client, { OneDriveFolder: path, OneDriveFolderId: id });
+      if (!path) linkStatus.delete(client.Key);
+      setPicking(false);
+    } catch { setErr("Couldn't save the link. Try again."); } finally { setBusy(false); }
   };
-  if (picking) return <FolderPicker client={client} start={linked ? parentPath(linked) : ""} busy={busy} onPick={(p) => void save(p)} onCancel={() => setPicking(false)} />;
+  if (picking) return <FolderPicker client={client} start={linked ? (check?.state === "moved" ? parentPath(check.path) : parentPath(linked)) : ""} busy={busy} onPick={(p) => void save(p)} onCancel={() => setPicking(false)} />;
   if (!linked) return <Unlinked client={client} busy={busy} err={err} onLink={(p) => void save(p)} onChoose={() => setPicking(true)} />;
+  if (check && check.state !== "ok") {
+    return (
+      <section className="card pad stack cf-link cf-broken" aria-label={`${client.Title}'s OneDrive folder`} role="alert">
+        <div className="cf-link-row">
+          <FileIcon e={{ name: "", isFolder: true }} size={22} />
+          <div className="stack" style={{ gap: 2 }}>
+            <strong>{check.state === "moved" ? `${client.Title}'s folder has been moved or renamed in OneDrive` : `${client.Title}'s folder isn't in OneDrive where it was linked`}</strong>
+            <span className="muted" style={{ fontSize: 13 }}>Linked to: OneDrive › {pretty(linked)}</span>
+            {check.state === "moved"
+              ? <span style={{ fontSize: 13 }}>It's now at: <strong>OneDrive › {pretty(check.path)}</strong>. Re-link to keep showing it here.</span>
+              : <span className="muted" style={{ fontSize: 13 }}>It may have been moved, renamed or deleted. Choose where it is now, or unlink it.</span>}
+          </div>
+        </div>
+        {err && <p className="import-list warn" role="alert" style={{ margin: 0 }}>{err}</p>}
+        <div className="row-wrap" style={{ gap: 8 }}>
+          {check.state === "moved" && <button type="button" className="btn small primary" disabled={busy} onClick={() => void save(check.path, check.id)}>{busy ? "Re-linking…" : "Re-link to the new location"}</button>}
+          <button type="button" className={`btn small${check.state === "moved" ? "" : " primary"}`} disabled={busy} onClick={() => setPicking(true)}>{check.state === "moved" ? "Choose another folder" : "Choose the folder"}</button>
+          <button type="button" className="btn small" disabled={busy} onClick={() => { if (window.confirm(`Unlink this folder from ${client.Title}? Nothing in OneDrive is changed.`)) void save(""); }}>Unlink</button>
+          <button type="button" className="btn small" disabled={busy} onClick={recheck}>Check again</button>
+        </div>
+      </section>
+    );
+  }
   const here = sub ? `${linked}/${sub}` : linked;
   const top = linked.split("/").pop() || linked;
   const parts = sub.split("/").filter(Boolean);
@@ -363,7 +436,8 @@ export function LinkedFolder({ client }: { client: Client }) {
       </div>
       <div className="cf-where muted">OneDrive › {linked.split("/").join(" › ")}</div>
       {err && <p className="import-list warn fx-note" role="alert">{err}</p>}
-      <LinkedListing client={client} path={here} onFolder={(e) => setSub(e.path.slice(linked.length + 1))} />
+      {checkErr && <p className="import-list warn fx-note" role="alert">Couldn't check the folder is still there. <button type="button" className="linkbtn" onClick={recheck}>Try again</button></p>}
+      {!check && !checkErr ? <p className="muted fx-note">Checking the folder…</p> : <LinkedListing client={client} path={here} onFolder={(e) => setSub(e.path.slice(linked.length + 1))} />}
     </section>
   );
 }

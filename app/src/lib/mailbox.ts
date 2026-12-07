@@ -70,6 +70,48 @@ export function toMailItem(m: any, folderId: string): MailItem {
 
 export type Page = { items: MailItem[]; next?: string };
 
+// ------------------------------------------------------------------ every email from a client, whichever folder it's in
+
+/** The list that gathers client emails from across the mailbox (shown as a folder of its own). */
+export const CLIENT_VIEW = "client-mail";
+/** Folders whose mail isn't "from a client": what you wrote, what you deleted, junk. Archive and your own folders count. */
+const NOT_FROM_CLIENTS = /^(sent( items)?|drafts|outbox|deleted items|junk e-?mail|conversation history|sync issues)$/i;
+export const CLIENT_SCAN = 500;
+
+/** Those folders and everything under them. */
+export function skippedFolders(folders: MailFolder[]): Set<string> {
+  const skip = new Set(folders.filter((f) => NOT_FROM_CLIENTS.test(f.name.trim())).map((f) => f.id));
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const f of folders) if (f.parentId && skip.has(f.parentId) && !skip.has(f.id)) { skip.add(f.id); grew = true; }
+  }
+  return skip;
+}
+
+/** The messages in a page that came from a client, outside the skipped folders. */
+export function pickClientMail(raw: any[], skip: Set<string>, fromClient: (m: MailItem) => boolean): MailItem[] {
+  return raw.filter((m) => m && !skip.has(String(m.parentFolderId || ""))).map((m) => toMailItem(m, String(m.parentFolderId || ""))).filter(fromClient);
+}
+
+/**
+ * Emails from clients across the whole mailbox, newest first. Reads the mailbox a page at a time and keeps the client
+ * ones, stopping once it has `want` or has looked through `scan` messages; `next` carries on from there.
+ */
+export async function fetchClientMail(graph: Graph, skip: Set<string>, fromClient: (m: MailItem) => boolean, next?: string, want = PAGE_SIZE, scan = CLIENT_SCAN): Promise<Page & { scanned: number }> {
+  let url: string | undefined = next || `/me/messages?${new URLSearchParams({ $top: "100", $orderby: "receivedDateTime desc", $select: `${MESSAGE_SELECT},parentFolderId` })}`;
+  const items: MailItem[] = [];
+  let scanned = 0;
+  while (url && items.length < want && scanned < scan) {
+    const page: any = await graph.get<any>(url);
+    const raw = page.value || [];
+    scanned += raw.length;
+    items.push(...pickClientMail(raw, skip, fromClient));
+    url = page["@odata.nextLink"];
+  }
+  return { items, next: url, scanned };
+}
+
 /** One page of a folder, newest first. Pass the previous page's `next` to get the following one. */
 export async function fetchPage(graph: Graph, folderId: string, next?: string): Promise<Page> {
   const url = next || `/me/mailFolders/${encodeURIComponent(folderId)}/messages?${new URLSearchParams({ $top: String(PAGE_SIZE), $orderby: "receivedDateTime desc", $select: MESSAGE_SELECT })}`;

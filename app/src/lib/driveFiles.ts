@@ -163,6 +163,10 @@ export function familyOf(e: { name: string; isFolder: boolean }): FileFamily {
   return "other";
 }
 
+/** The OneDrive id of a client's linked folder ("" for links made before ids were kept). It stays the same when the
+ *  folder is moved or renamed, which is how a move is noticed. */
+export const linkedFolderId = (c: object) => String((c as { OneDriveFolderId?: unknown }).OneDriveFolderId ?? "").trim();
+
 /** The OneDrive folder linked to a client ("" when none), as a clean path under the top of OneDrive. */
 export const linkedFolder = (c: object) => String((c as { OneDriveFolder?: unknown }).OneDriveFolder ?? "").trim().replace(/\\/g, "/").replace(/^\/+|\/+$/g, "").replace(/\/{2,}/g, "/");
 
@@ -217,4 +221,63 @@ export function matchFolders(clients: { Key: string; Title?: unknown }[], folder
   const claims = new Map<string, number>();
   for (const b of best) claims.set(b.top[0].folder.path, (claims.get(b.top[0].folder.path) || 0) + 1);
   return best.filter((b) => claims.get(b.top[0].folder.path) === 1).map((b) => ({ clientKey: b.clientKey, folder: b.top[0].folder }));
+}
+
+// ------------------------------------------------------------------ is a linked folder still where it was?
+
+type ItemReader = { get<T = any>(path: string): Promise<T> };
+export type FolderRef = { id: string; name: string; path: string };
+
+const notFound = (e: unknown) => [404, 410].includes(Number((e as { status?: number })?.status));
+
+/** The folder at a path, or null if nothing (or a file) is there. */
+export async function folderAt(graph: ItemReader, path: string): Promise<FolderRef | null> {
+  try {
+    const r = await graph.get<RawItem>(`${itemPath(path)}?$select=id,name,folder`);
+    return r && r.folder ? { id: String(r.id || ""), name: String(r.name || ""), path } : null;
+  } catch (e) {
+    if (notFound(e)) return null;
+    throw e;
+  }
+}
+
+/** A folder found by its id wherever it now is in OneDrive, or null if it's gone (deleted, or out of this OneDrive). */
+export async function folderById(graph: ItemReader, id: string): Promise<FolderRef | null> {
+  if (!id) return null;
+  try {
+    const r = await graph.get<RawItem & { deleted?: unknown }>(`/me/drive/items/${encodeURIComponent(id)}?$select=id,name,folder,parentReference,deleted`);
+    if (!r || !r.folder || r.deleted) return null;
+    const ref = String(r.parentReference?.path || "");
+    if (!ref.includes("root:")) return null; // in the recycle bin, or another drive
+    const parent = parentFromRef(ref);
+    const name = String(r.name || "");
+    return { id: String(r.id || id), name, path: parent ? `${parent}/${name}` : name };
+  } catch (e) {
+    if (notFound(e)) return null;
+    throw e;
+  }
+}
+
+export type LinkCheck =
+  | { state: "ok"; id: string }
+  | { state: "moved"; id: string; path: string; name: string }
+  | { state: "missing" };
+
+/**
+ * What became of a linked folder, from what's at its saved path and what its saved id finds:
+ *   ok       it's still there (the id is returned so links made before ids were kept can store it)
+ *   moved    it's been moved or renamed: the same folder (same id) is now somewhere else
+ *   missing  nothing's at the path and the folder can't be found by id (deleted, or linked before ids were kept)
+ */
+export function decideLink(path: string, storedId: string, atPath: FolderRef | null, byId: FolderRef | null): LinkCheck {
+  if (atPath && (!storedId || atPath.id === storedId)) return { state: "ok", id: atPath.id };
+  if (byId && byId.path !== path) return { state: "moved", id: byId.id, path: byId.path, name: byId.name };
+  if (atPath) return { state: "ok", id: atPath.id }; // a different folder by the same name, and the old one's gone: it's the one there now
+  return { state: "missing" };
+}
+
+export async function checkLink(graph: ItemReader, path: string, storedId: string): Promise<LinkCheck> {
+  const atPath = await folderAt(graph, path);
+  const byId = atPath && (!storedId || atPath.id === storedId) ? null : await folderById(graph, storedId);
+  return decideLink(path, storedId, atPath, byId);
 }

@@ -7057,3 +7057,19 @@ button.cf-row { width: 100%; border: 0; background: none; font: inherit; color: 
 .voice-note { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line); font-size: 13px; }
 .voice-note.warn { background: var(--amber-soft); border-color: var(--amber-line); color: var(--amber-ink); }
 @media (max-width: 640px) { .voice-tools { border-right: 0; padding-right: 0; } }
+
+/* ---- client folder links that have moved */
+.fh-client.is-broken .fx-fi { color: #b45309; }
+.fh-warn { color: var(--amber-ink); font-style: normal; font-weight: 600; }
+.fh-check { font-size: 12px; padding: 0 4px 6px; }
+.fh-broken { padding: 12px 14px; border-radius: 10px; background: var(--amber-soft); border: 1px solid var(--amber-line); color: var(--amber-ink); gap: 8px; }
+.fh-broken-list { margin: 0; padding-left: 18px; font-size: 13px; }
+.fh-broken-list a { color: inherit; font-weight: 600; }
+.fh-broken-btn[aria-pressed="false"] { color: var(--amber-ink); }
+.cf-broken { border: 1px solid var(--amber-line); background: var(--amber-soft); color: var(--amber-ink); }
+.cf-broken .muted { color: inherit; opacity: .85; }
+
+/* ---- Email: the From clients list above the folders */
+.mail-clients-view { border-bottom: 1px solid var(--line); margin-bottom: 4px; padding-bottom: 4px; }
+.mail-clients-view button .ellipsis { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.mail-client-pick { max-width: 280px; }
