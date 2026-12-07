@@ -9,7 +9,7 @@ import { usePracticeLayout, useStripSlot } from "./StripSlot";
 import { useMedia } from "./PageMenu";
 
 export const TABS: [string, string][] = [
-  ["week", "Your week"], ["firm", "Your firm"], ["appearance", "Appearance"], ["work", "Types of work"], ["services", "Services & pricing"], ["fields", "Your own fields"], ["pricing", "Pricing rules"], ["design", "Document design"], ["clearance", "Clearance points"], ["adfin", "Adfin"], ["engagement", "Engagement letters"], ["onboarding", "Onboarding"], ["calendar", "Calendar"], ["companies-house", "Companies House"], ["letters", "Letters and email"], ["forms", "Forms"], ["xero", "Xero"], ["detailedpl", "Detailed P&L"], ["hmrc", "HMRC"], ["cosec", "Co Sec"], ["xama", "Xama"], ["sales", "Sales"], ["backups", "Backups"],
+  ["week", "Your week"], ["firm", "Your firm"], ["client-details", "Client details"], ["appearance", "Appearance"], ["work", "Types of work"], ["services", "Services & pricing"], ["fields", "Your own fields"], ["pricing", "Pricing rules"], ["design", "Document design"], ["clearance", "Clearance points"], ["adfin", "Adfin"], ["engagement", "Engagement letters"], ["onboarding", "Onboarding"], ["calendar", "Calendar"], ["companies-house", "Companies House"], ["letters", "Letters and email"], ["forms", "Forms"], ["xero", "Xero"], ["detailedpl", "Detailed P&L"], ["hmrc", "HMRC"], ["cosec", "Co Sec"], ["xama", "Xama"], ["sales", "Sales"], ["backups", "Backups"],
 ];
 // These have their own pages; they sit inside Settings rather than in the main menu.
 export const PAGE_TABS: [string, string, string][] = [["checklists", "Checks", "#/checklists"], ["dependencies", "Dependencies", "#/dependencies"], ["portal", "Client portal", "#/portal"], ["devhub", "Development Hub", "#/devhub"]];
@@ -19,7 +19,7 @@ export const SETTINGS_ALIAS: Record<string, string> = { pricing: "services", eng
 type Section = { name: string; icon: IconName; hint: string; keys: string[] };
 export const SECTIONS: Section[] = [
   { name: "You", icon: "user", hint: "Your hours, look and menu", keys: ["week", "appearance"] },
-  { name: "Practice", icon: "building", hint: "The firm, its calendar and backups", keys: ["firm", "calendar", "backups", "devhub"] },
+  { name: "Practice", icon: "building", hint: "The firm, client details, its calendar and backups", keys: ["firm", "client-details", "calendar", "backups", "devhub"] },
   { name: "Jobs", icon: "list", hint: "How work repeats, checks and order", keys: ["work", "fields", "checklists", "dependencies"] },
   { name: "Fees and sales", icon: "coins", hint: "Services, prices and the sales pipeline", keys: ["services", "sales"] },
   { name: "Documents and email", icon: "letter", hint: "Templates, letters, forms and onboarding", keys: ["letters", "design", "clearance", "forms", "onboarding"] },

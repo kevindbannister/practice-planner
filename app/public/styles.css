@@ -7073,3 +7073,41 @@ button.cf-row { width: 100%; border: 0; background: none; font: inherit; color: 
 .mail-clients-view { border-bottom: 1px solid var(--line); margin-bottom: 4px; padding-bottom: 4px; }
 .mail-clients-view button .ellipsis { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
 .mail-client-pick { max-width: 280px; }
+
+/* Settings › Client details: what's missing on each client's record, filled in on the spot */
+.cd-summary { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 15px; }
+.cd-chips { gap: 6px; }
+.cd-chips .btn .chip { margin-left: 4px; }
+.cd-search { flex: 1 1 220px; max-width: 340px; }
+.cd-msg { margin: 0; padding: 8px 12px; border-radius: 8px; background: var(--green-soft); border-left: 3px solid var(--green); font-size: 14px; }
+.cd-msg.bad { background: var(--red-soft); border-left-color: var(--red-ink); color: var(--red-ink); }
+.cd-row { display: grid; grid-template-columns: minmax(160px, 220px) 1fr auto; gap: 14px; align-items: start; }
+.cd-client { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cd-client a { color: inherit; text-decoration: none; overflow-wrap: anywhere; }
+.cd-client a:hover strong { text-decoration: underline; }
+.cd-client .muted { font-size: 13px; }
+.cd-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px 12px; min-width: 0; }
+.cd-row.one .cd-fields { grid-template-columns: minmax(0, 420px); }
+.cd-gap { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.cd-gap .input { width: 100%; box-sizing: border-box; }
+.cd-gap textarea.input { resize: vertical; min-height: 38px; font: inherit; }
+.cd-gap-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; }
+.cd-label { font-weight: 600; display: inline-flex; gap: 6px; align-items: center; }
+.cd-skip { font-size: 12px; opacity: 0.75; white-space: nowrap; flex: none; }
+.cd-label { min-width: 0; }
+.cd-only-pick { display: none; }
+.cd-skip:hover, .cd-skip:focus-visible { opacity: 1; }
+.cd-hint { font-size: 12px; color: var(--muted); }
+.cd-hint.warn { color: var(--amber-ink); }
+.cd-hint.bad { color: var(--red-ink); }
+.cd-actions { display: flex; align-items: flex-start; padding-top: 22px; }
+.cd-what summary { cursor: pointer; }
+.cd-what-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px 16px; margin: 12px 0; }
+@media (max-width: 720px) {
+  .cd-row { grid-template-columns: 1fr; gap: 10px; }
+  .cd-actions { padding-top: 0; }
+  .cd-fields { grid-template-columns: 1fr; }
+  .cd-chips { display: none; }
+  .cd-only-pick { display: block; }
+  .cd-only-pick .input { width: 100%; }
+}

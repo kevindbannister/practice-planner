@@ -51,6 +51,7 @@ declare const __DEMO__: boolean;
 const DAYS: [keyof Hours, string][] = [["1", "Monday"], ["2", "Tuesday"], ["3", "Wednesday"], ["4", "Thursday"], ["5", "Friday"]];
 import { SETTINGS_ALIAS, SettingsOverview, SettingsTabs, TABS } from "./SettingsTabs";
 import { DigestSettings } from "./DigestSettings";
+import { ClientDetailsSettings } from "./ClientDetails";
 export { SettingsTabs } from "./SettingsTabs";
 
 export function SettingsPage() {
@@ -85,6 +86,7 @@ export function SettingsPage() {
       {tab === "cosec" && <CoSecSettings />}
       {tab === "xama" && <XamaSettings />}
       {tab === "firm" && <><FirmSettings /><DigestSettings /></>}
+      {tab === "client-details" && <ClientDetailsSettings />}
       {tab === "sales" && <SalesSettings />}
       {(tab === "services" || tab === "pricing") && <ServicesSettings />}
       {(tab === "services" || tab === "pricing") && <PricingSettings />}
