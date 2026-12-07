@@ -52,6 +52,7 @@ const DAYS: [keyof Hours, string][] = [["1", "Monday"], ["2", "Tuesday"], ["3", 
 import { SETTINGS_ALIAS, SettingsOverview, SettingsTabs, TABS } from "./SettingsTabs";
 import { DigestSettings } from "./DigestSettings";
 import { ClientDetailsSettings } from "./ClientDetails";
+import { AzureSettings } from "./AzureSettings";
 export { SettingsTabs } from "./SettingsTabs";
 
 export function SettingsPage() {
@@ -87,6 +88,7 @@ export function SettingsPage() {
       {tab === "xama" && <XamaSettings />}
       {tab === "firm" && <><FirmSettings /><DigestSettings /></>}
       {tab === "client-details" && <ClientDetailsSettings />}
+      {tab === "azure" && <AzureSettings />}
       {tab === "sales" && <SalesSettings />}
       {(tab === "services" || tab === "pricing") && <ServicesSettings />}
       {(tab === "services" || tab === "pricing") && <PricingSettings />}

@@ -7128,3 +7128,39 @@ button.cf-row { width: 100%; border: 0; background: none; font: inherit; color: 
 .addr-note { margin: 0; font-size: 13px; color: var(--amber-ink); }
 .addr-box { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; }
 .cd-gap-addr { grid-column: 1 / -1; max-width: 560px; }
+
+/* Settings › Azure settings: what's set up on the server, what's missing */
+.az-tally { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 15px; }
+.az-tally .bad { color: var(--red-ink); }
+.az-h { margin: 6px 0 0; font-size: 17px; font-weight: 700; }
+.az-sub { margin: -4px 0 0; font-size: 13px; }
+.az-group > summary { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 14px 16px; cursor: pointer; list-style: none; }
+.az-group > summary::-webkit-details-marker { display: none; }
+.az-group > summary::before { content: "›"; font-size: 18px; color: var(--muted); transition: transform 0.15s; margin-right: -2px; }
+.az-group[open] > summary::before { transform: rotate(90deg); }
+.az-title { display: inline-flex; align-items: center; gap: 8px; flex: 1; min-width: 0; flex-wrap: wrap; }
+.az-sum { font-size: 13px; color: var(--muted); }
+.az-partial { border-left: 4px solid var(--red-ink); }
+.az-partial .az-sum { color: var(--red-ink); font-weight: 600; }
+.az-check { border-left: 4px solid var(--amber-ink); }
+.az-check .az-sum { color: var(--amber-ink); font-weight: 600; }
+.az-body { padding: 0 16px 16px; gap: 10px; }
+.az-warn { display: flex; gap: 6px; align-items: center; color: var(--amber-ink); font-size: 14px; }
+.az-links { gap: 16px; font-size: 14px; }
+.az-links a { display: inline-flex; align-items: center; gap: 3px; }
+.az-rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.az-row { display: grid; grid-template-columns: 110px minmax(200px, 300px) 1fr; gap: 4px 14px; padding: 8px 0; border-bottom: 1px solid var(--line); align-items: baseline; font-size: 14px; }
+.az-state { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; font-size: 13px; color: var(--muted); }
+.az-row.ok .az-state { color: var(--green); }
+.az-row.missing .az-state { color: var(--red-ink); }
+.az-row.missing { background: var(--red-soft); margin: 0 -8px; padding: 8px; border-radius: 6px; border-bottom-color: transparent; }
+.az-row.wrong .az-state, .az-problem { color: var(--amber-ink); }
+.az-row.wrong { background: var(--amber-soft); margin: 0 -8px; padding: 8px; border-radius: 6px; border-bottom-color: transparent; }
+.az-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.az-name code { font-size: 13px; overflow-wrap: anywhere; }
+.az-need { font-size: 12px; color: var(--muted); }
+.az-about { color: var(--ink-2); }
+.az-gh { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+@media (max-width: 720px) {
+  .az-row { grid-template-columns: 1fr; gap: 2px; }
+}

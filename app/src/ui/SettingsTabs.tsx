@@ -9,7 +9,7 @@ import { usePracticeLayout, useStripSlot } from "./StripSlot";
 import { useMedia } from "./PageMenu";
 
 export const TABS: [string, string][] = [
-  ["week", "Your week"], ["firm", "Your firm"], ["client-details", "Client details"], ["appearance", "Appearance"], ["work", "Types of work"], ["services", "Services & pricing"], ["fields", "Your own fields"], ["pricing", "Pricing rules"], ["design", "Document design"], ["clearance", "Clearance points"], ["adfin", "Adfin"], ["engagement", "Engagement letters"], ["onboarding", "Onboarding"], ["calendar", "Calendar"], ["companies-house", "Companies House"], ["letters", "Letters and email"], ["forms", "Forms"], ["xero", "Xero"], ["detailedpl", "Detailed P&L"], ["hmrc", "HMRC"], ["cosec", "Co Sec"], ["xama", "Xama"], ["sales", "Sales"], ["backups", "Backups"],
+  ["week", "Your week"], ["firm", "Your firm"], ["client-details", "Client details"], ["appearance", "Appearance"], ["work", "Types of work"], ["services", "Services & pricing"], ["fields", "Your own fields"], ["pricing", "Pricing rules"], ["design", "Document design"], ["clearance", "Clearance points"], ["adfin", "Adfin"], ["engagement", "Engagement letters"], ["onboarding", "Onboarding"], ["calendar", "Calendar"], ["companies-house", "Companies House"], ["letters", "Letters and email"], ["forms", "Forms"], ["xero", "Xero"], ["detailedpl", "Detailed P&L"], ["hmrc", "HMRC"], ["cosec", "Co Sec"], ["xama", "Xama"], ["sales", "Sales"], ["backups", "Backups"], ["azure", "Azure settings"],
 ];
 // These have their own pages; they sit inside Settings rather than in the main menu.
 export const PAGE_TABS: [string, string, string][] = [["checklists", "Checks", "#/checklists"], ["dependencies", "Dependencies", "#/dependencies"], ["portal", "Client portal", "#/portal"], ["devhub", "Development Hub", "#/devhub"]];
@@ -24,7 +24,7 @@ export const SECTIONS: Section[] = [
   { name: "Fees and sales", icon: "coins", hint: "Services, prices and the sales pipeline", keys: ["services", "sales"] },
   { name: "Documents and email", icon: "letter", hint: "Templates, letters, forms and onboarding", keys: ["letters", "design", "clearance", "forms", "onboarding"] },
   { name: "Client portal", icon: "user", hint: "What clients see and send", keys: ["portal"] },
-  { name: "Connections", icon: "refresh", hint: "Xero, HMRC, Companies House and more", keys: ["xero", "hmrc", "companies-house", "adfin", "cosec", "xama", "detailedpl"] },
+  { name: "Connections", icon: "refresh", hint: "What's set up in Azure, then Xero, HMRC, Companies House and more", keys: ["azure", "xero", "hmrc", "companies-house", "adfin", "cosec", "xama", "detailedpl"] },
 ];
 const page = (k: string) => PAGE_TABS.find(([x]) => x === k);
 const labelOf = (k: string) => page(k)?.[1] || TABS.find(([x]) => x === k)?.[1] || k;

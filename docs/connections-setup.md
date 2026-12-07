@@ -9,6 +9,8 @@ Two places come up again and again:
 
 **Making a long random string** (several settings ask for one): run `openssl rand -base64 48`, or use your password manager's generator at 48 characters or more. Keep a copy of each one in your password manager. Where this guide says **never change it**, changing the string makes something already saved unreadable.
 
+**What's missing?** In the app, **Settings › Azure settings** checks the server's live settings and shows which connections are set up, which are partly set up and which settings are missing or look wrong. [azure-settings.md](azure-settings.md) explains every setting and links back to the steps here.
+
 Secrets (keys, passwords, client secrets) only ever go in Azure settings or GitHub secrets. Never put them in the app's own Settings screens, in SharePoint, in an email or in the repository.
 
 ---
@@ -313,6 +315,8 @@ Self Assessment (SA100), partnership (SA800) and Corporation Tax (CT600) returns
 ---
 
 ## Every Azure setting
+
+The full list, including the advanced ones you normally leave unset, with what each is for: [azure-settings.md](azure-settings.md). To see which are missing on the live site, open **Settings › Azure settings** in the app.
 
 | Setting | Section | Notes |
 |---|---|---|
