@@ -1,0 +1,28 @@
+name: Browser tests
+
+# Drives the demo build in a real browser (Playwright): the main screens, with the production security headers applied.
+on:
+  push:
+    branches-ignore: [main]
+  workflow_dispatch:
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install the app
+        working-directory: app
+        run: npm ci --no-audit --no-fund
+      - name: Install the browser tests
+        working-directory: app/e2e
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Run
+        working-directory: app/e2e
+        run: node run.mjs

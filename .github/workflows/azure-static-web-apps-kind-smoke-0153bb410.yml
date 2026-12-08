@@ -26,7 +26,7 @@ jobs:
       - name: Install, test and build
         working-directory: app
         run: |
-          npm install --no-audit --no-fund
+          npm ci --no-audit --no-fund
           npm run typecheck
           npm test
           npm run build
@@ -36,7 +36,7 @@ jobs:
       - name: Install and test the server functions (Companies House, AI, Xero, client portal)
         working-directory: api
         run: |
-          npm install --omit=dev --no-audit --no-fund
+          npm ci --omit=dev --no-audit --no-fund
           npm test
       - name: Deploy
         id: builddeploy

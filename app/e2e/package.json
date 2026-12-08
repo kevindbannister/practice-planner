@@ -1,0 +1,8 @@
+{
+  "name": "xproflow-e2e",
+  "private": true,
+  "type": "module",
+  "description": "Browser tests for the staff app, run against the demo build. Kept apart from the app so Playwright never reaches the deploy build.",
+  "scripts": { "test": "node run.mjs" },
+  "devDependencies": { "playwright": "1.63.0" }
+}

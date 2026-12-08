@@ -17,5 +17,5 @@ jobs:
       - name: Install and type-check
         working-directory: app
         run: |
-          npm install --no-audit --no-fund
+          npm ci --no-audit --no-fund
           npx tsc -p tsconfig.json --pretty false
