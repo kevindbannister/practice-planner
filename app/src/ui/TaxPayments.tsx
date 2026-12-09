@@ -33,7 +33,7 @@ function PayStatus({ p, today }: { p: TaxPayment; today: string }) {
 
 // ------------------------------------------------------------------ client tab
 
-export function TaxPaymentsTab({ client: c }: { client: Client }) {
+export function TaxPaymentsTab({ client: c, summary = true }: { client: Client; summary?: boolean }) {
   const { data, update, remove } = useData();
   const today = todayIso();
   const mine = (data.taxPayments as TaxPayment[]).filter((p) => p.ClientKey === c.Key);
@@ -78,7 +78,7 @@ export function TaxPaymentsTab({ client: c }: { client: Client }) {
 
   return (
     <div className="stack">
-      <div className="tiles" style={{ maxWidth: 820 }}>
+      {summary && <div className="tiles" style={{ maxWidth: 820 }}>
         <div className={`tile${overdue.length ? " red" : ""}`}>
           <div className="label">Overdue, not marked paid</div>
           <div className="value">{overdue.length ? money(overdue.reduce((t, p) => t + Number(p.Amount), 0)) : "None"}</div>
@@ -89,7 +89,7 @@ export function TaxPaymentsTab({ client: c }: { client: Client }) {
             {nextDue[0] ? <>{money(nextDue.filter((p) => p.DueDate === nextDue[0].DueDate).reduce((t, p) => t + Number(p.Amount), 0))} <span className="muted" style={{ fontSize: 13 }}>by {fmtDate(String(nextDue[0].DueDate))}</span></> : "Nothing due"}
           </div>
         </div>
-      </div>
+      </div>}
 
       <div className="row-wrap">
         <button type="button" className="btn primary" onClick={() => setAdding("sa")}><Icon name="plus" />Self Assessment year</button>

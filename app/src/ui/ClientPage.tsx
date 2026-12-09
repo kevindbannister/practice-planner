@@ -1,5 +1,10 @@
 // The full client page: overview and work tabs, with editable contact and references.
 import { ClientCompleteness } from "./ClientDetails";
+import { PageHead, SayBar } from "./clientPageKit";
+import { useWorkItems } from "./overviewKit";
+import { TAX_NAME, amlSay, engagementSay, feesSay, scopeCheck, taxMonths, taxSay, workSay } from "../lib/clientPageSay";
+import { TaxPayment } from "../lib/taxPayments";
+import { position } from "../lib/amlAssessment";
 import { ClientFiles } from "./FilesPage";
 import { startJobRow } from "../lib/onboarding";
 import { ClientTasks } from "./ClientTasks";
@@ -165,45 +170,187 @@ export function ClientPage({ clientKey, tab }: { clientKey: string; tab: ClientT
       {settingsOpen && <ClientSettings client={c} onClose={() => setSettingsOpen(false)} />}
       {tab === "overview" && <ClientOverview client={c} jobs={jobs} stage={stage} />}
       {tab === "details" && <ClientDetailsTab client={c} jobs={jobs} />}
-      {tab === "work" && <WorkAndTasks client={c} jobs={jobs} />}
+      {tab === "work" && <WorkPage client={c} jobs={jobs} />}
       {tab === "papers" && <ClientPapers client={c} jobs={jobs} />}
       {tab === "activity" && (
         <div className="stack">
-          <div className="row-wrap" style={{ justifyContent: "flex-end" }}><NewMeetingButtons clientKey={c.Key} /></div>
-          <MemosCard client={c} />
-          <ClientTimeline client={c} />
+          <PageHead title="Activity" sub="What has happened with this client, and when we last spoke." actions={<NewMeetingButtons clientKey={c.Key} />} />
+          <div className="pg-2col">
+            <div className="pg-main"><ClientTimeline client={c} /></div>
+            <div className="pg-side"><MemosCard client={c} /></div>
+          </div>
         </div>
       )}
       {tab === "comms" && (
         <div className="stack">
-          <div className="row-wrap" style={{ justifyContent: "space-between" }}>
-            <p className="muted" style={{ margin: 0, fontSize: 13 }}>Letters, emails written here, and documents for {c.Title}, newest first. Emails from Outlook are under Activity.</p>
-            <NewButtons clientKey={c.Key} />
+          <PageHead title="Letters & documents" sub="What we've sent, what's waiting to go, and what needs signing. Emails from Outlook are under Activity." actions={<NewButtons clientKey={c.Key} />} />
+          <div className="pg-2col even">
+            <section className="stack pg-main" aria-labelledby="ld-letters-h">
+              <h3 id="ld-letters-h" className="dt-col-h">Letters and emails</h3>
+              <CommsList clientKey={c.Key} />
+            </section>
+            <section className="stack pg-side" aria-labelledby="ld-docs-h">
+              <div className="row-wrap" style={{ justifyContent: "space-between" }}>
+                <h3 id="ld-docs-h" className="dt-col-h">Documents</h3>
+                <a className="btn small" href={`#/comms/documents?client=${encodeURIComponent(c.Key)}`}>New document</a>
+              </div>
+              <DocumentHistory clientKey={c.Key} />
+            </section>
           </div>
-          <CommsList clientKey={c.Key} />
-          <div className="row-wrap" style={{ justifyContent: "space-between" }}>
-            <h3 style={{ margin: 0 }}>Documents</h3>
-            <a className="btn small" href={`#/comms/documents?client=${encodeURIComponent(c.Key)}`}>New document</a>
-          </div>
-          <DocumentHistory clientKey={c.Key} />
         </div>
       )}
       {tab === "files" && <ClientFiles client={c} />}
       {tab === "portal" && <PortalTab client={c} />}
       {tab === "fees" && (
         <div className="stack">
+          <PageHead title="Fees & invoices" sub="Are we charging the right amount, and are we being paid?" />
+          <FeesSay client={c} />
           <FeeTimeCard client={c} />
           <ClientCards client={c} jobs={jobs} ids={["services", "fees"]} />
           <XeroInvoices client={c} />
         </div>
       )}
-      {tab === "tax" && <TaxPaymentsTab client={c} />}
-      {tab === "numbers" && <ClientNumbers client={c} />}
+      {tab === "tax" && (
+        <div className="stack">
+          <PageHead title="Tax payments" sub={`What ${c.Title} has to pay HMRC, and when.`} />
+          <TaxSummary client={c} />
+          <TaxPaymentsTab client={c} summary={false} />
+        </div>
+      )}
+      {tab === "numbers" && (
+        <div className="stack">
+          <PageHead title="Numbers" sub="How the business is doing, from their Xero figures." />
+          <ClientNumbers client={c} />
+        </div>
+      )}
       {tab === "cis" && <ClientCards client={c} jobs={jobs} ids={["cis"]} />}
       {tab === "sales" && <ClientCards client={c} jobs={jobs} ids={["sales"]} />}
-      {tab === "aml" && <AmlTab client={c} />}
+      {tab === "aml" && (
+        <div className="stack">
+          <PageHead title="AML" sub="Do we know who we're dealing with, and is it still up to date?" />
+          <AmlSummary client={c} />
+          <AmlTab client={c} />
+        </div>
+      )}
       {tab === "engagement" && <EngagementTab client={c} jobs={jobs} />}
     </div>
+  );
+}
+
+/** Jobs & tasks: the title, a line on what's late or waiting, then the work views. */
+function WorkPage({ client: c, jobs }: { client: Client; jobs: Job[] }) {
+  const w = useWorkItems();
+  const mine = w.items.filter((i) => i.clientKey === c.Key);
+  return (
+    <div className="stack">
+      <PageHead title="Jobs & tasks" sub="What work is moving, and what is stuck?" />
+      <SayBar say={workSay(mine, w.today)} />
+      <WorkAndTasks client={c} jobs={jobs} />
+    </div>
+  );
+}
+
+function FeesSay({ client: c }: { client: Client }) {
+  const { agreedPence, t, r } = useFeeTime(c);
+  return <SayBar say={feesSay(agreedPence, r.pct, t.minutes)} />;
+}
+
+const TAX_HUE: Record<string, string> = { SA: "tx-sa", CT: "tx-ct", VAT: "tx-vat", PAYE: "tx-paye", OTHER: "tx-other" };
+
+/** Tax payments: the line on what's due, and the next three months as bars split by tax. */
+function TaxSummary({ client: c }: { client: Client }) {
+  const { data } = useData();
+  const today = todayIso();
+  const mine = (data.taxPayments as TaxPayment[]).filter((p) => p.ClientKey === c.Key);
+  const months = taxMonths(mine, today);
+  const max = Math.max(...months.map((m) => m.total), 1);
+  const taxes = [...new Set(months.flatMap((m) => m.parts.map((p) => p.tax)))];
+  const gbp = (n: number) => `£${Math.round(n).toLocaleString("en-GB")}`;
+  return (
+    <>
+      <SayBar say={taxSay(mine, today)} />
+      {taxes.length > 0 && (
+        <section className="card pad stack" aria-labelledby="tx3-h" style={{ gap: 6 }}>
+          <div className="card-title-row">
+            <h2 id="tx3-h" className="sec-h">Next three months</h2>
+            <span className="tx-legend">{taxes.map((t) => <span key={t}><i className={TAX_HUE[t]} aria-hidden="true" />{TAX_NAME[t]}</span>)}</span>
+          </div>
+          {months.map((m) => (
+            <div key={m.month} className="tx-row">
+              <strong>{m.label}</strong>
+              <div className="tx-bar" role="img" aria-label={m.parts.length ? `${m.label}: ${m.parts.map((p) => `${TAX_NAME[p.tax]} ${gbp(p.amount)}`).join(", ")}` : `${m.label}: nothing due`}>
+                {m.parts.map((p) => <i key={p.tax} className={TAX_HUE[p.tax]} style={{ width: `${(p.amount / max) * 100}%` }} title={`${TAX_NAME[p.tax]} ${gbp(p.amount)}`} />)}
+              </div>
+              <span className="mono" style={{ textAlign: "right" }}>{m.total ? gbp(m.total) : "—"}</span>
+            </div>
+          ))}
+        </section>
+      )}
+    </>
+  );
+}
+
+/** AML: the line on where things stand, and the review cycle from the last check to the next. */
+function AmlSummary({ client: c }: { client: Client }) {
+  const { data } = useData();
+  const today = todayIso();
+  const pos = position(c as unknown as Row, data.amlAssessments, data.onboardings, today);
+  const span = pos.doneOn && pos.reviewDate ? Math.max(1, (Date.parse(pos.reviewDate) - Date.parse(pos.doneOn)) / 864e5) : 0;
+  const gone = span ? Math.min(100, Math.max(0, ((Date.parse(today) - Date.parse(pos.doneOn)) / 864e5 / span) * 100)) : 0;
+  return (
+    <>
+      <SayBar say={amlSay(pos)} />
+      {span > 0 && (
+        <section className="card pad stack" aria-label="Review cycle" style={{ gap: 8 }}>
+          <div className={`aml-cyc${pos.state === "overdue" ? " late" : pos.state === "soon" ? " soon" : ""}`} aria-hidden="true"><i style={{ width: `${gone}%` }} /></div>
+          <div className="row-wrap" style={{ justifyContent: "space-between", fontSize: 13 }}>
+            <span className="muted">Last check {fmtDate(pos.doneOn)}{pos.by ? ` · ${pos.by}` : ""}</span>
+            <strong>{pos.daysToReview === null ? "" : pos.daysToReview < 0 ? `${-pos.daysToReview} days overdue` : `${pos.daysToReview} days to go`}</strong>
+            <span className="muted">Next review {fmtDate(pos.reviewDate)}</span>
+          </div>
+        </section>
+      )}
+    </>
+  );
+}
+
+/** Engagement: the line on cover, and each service against the letter, the work and the fee. */
+function ScopeCheck({ client: c }: { client: Client }) {
+  const s = useSales();
+  const { data } = useData();
+  const idx = useIndex();
+  if (!s.can("view")) return null;
+  const rows = scopeCheck(String(c.Key), s.engagements, data.clientServices, data.jobs);
+  const name = (k: string) => idx.serviceName.get(k) || k;
+  const tick = (on: boolean) => on ? <span className="sc-y" aria-label="Yes">✓</span> : <span className="sc-n" aria-label="No">✕</span>;
+  return (
+    <>
+      <SayBar say={engagementSay(rows, name)} />
+      {rows.length > 0 && (
+        <section className="card" aria-labelledby="scope-h">
+          <div className="card-head"><h2 id="scope-h">Scope check</h2><span className="muted" style={{ fontSize: 13 }}>Letters, work and fees compared</span></div>
+          <div className="table-wrap">
+            <table className="grid">
+              <thead><tr><th scope="col">Service</th><th scope="col">In a signed letter</th><th scope="col">We do it</th><th scope="col">Fee set</th><th scope="col"><span className="sr-only">Result</span></th></tr></thead>
+              <tbody>
+                {rows.map((r) => {
+                  const bad = r.weDo && r.inLetter === "none";
+                  return (
+                    <tr key={r.key} className={bad ? "sc-bad" : undefined}>
+                      <td><strong>{name(r.key)}</strong></td>
+                      <td>{r.inLetter === "unsigned" ? <span className="chip amber">Not signed yet</span> : tick(r.inLetter === "signed")}</td>
+                      <td>{tick(r.weDo)}</td>
+                      <td>{tick(r.billed)}</td>
+                      <td>{bad ? <span className="chip red">Not in a letter</span> : r.inLetter === "unsigned" ? <span className="chip amber">Awaiting signature</span> : !r.weDo ? <span className="chip">In letter, no work</span> : <span className="chip green">Matches</span>}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+    </>
   );
 }
 
@@ -582,7 +729,7 @@ function PortalTab({ client: c }: { client: Client }) {
 
 /** The year's agreed fees against the time spent on the client in the last 12 months: hours, their value at charge rates and their cost,
  *  how much of that value the fees recover, and what an hour earned. Only time the signed-in person may see is counted. */
-function FeeTimeCard({ client: c }: { client: Client }) {
+function useFeeTime(c: Client) {
   const tf = useTimeFinance();
   const today = todayIso();
   const from = addDaysIso(today, -364);
@@ -591,7 +738,11 @@ function FeeTimeCard({ client: c }: { client: Client }) {
   const rev = revenue(schedule, charges);
   const agreedPence = Math.round((rev.arr || Number(c.AnnualFees) || 0) * 100);
   const t = clientTime(tf.recs, String(c.Key), from, today, tf.ctx);
-  const r = recovery(agreedPence, t);
+  return { rev, agreedPence, t, r: recovery(agreedPence, t) };
+}
+
+function FeeTimeCard({ client: c }: { client: Client }) {
+  const { rev, agreedPence, t, r } = useFeeTime(c);
   const tile = (label: string, value: string, sub?: string, tone?: string) => (
     <div className={`tile${tone ? ` ${tone}` : ""}`}><div className="label">{label}</div><div className="value" style={{ fontSize: 20 }}>{value}</div>{sub && <div className="muted" style={{ fontSize: 13 }}>{sub}</div>}</div>
   );
@@ -615,6 +766,8 @@ function EngagementTab({ client: c, jobs }: { client: Client; jobs: Job[] }) {
   const ceased = String(c.Status) === "Archived";
   return (
     <div className="stack">
+      <PageHead title="Engagement" sub="What we've agreed to do, and whether it matches what we actually do." />
+      <ScopeCheck client={c} />
       <ClientCards client={c} jobs={jobs} ids={["letters"]} />
       {(c.LoEStatus === "Active" || c.LoEStatus === "Finalised" || !!c.RetentionYears) && (
         <div className="card pad stack" style={{ gap: 6 }}>
