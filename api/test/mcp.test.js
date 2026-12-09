@@ -245,3 +245,18 @@ test("when SharePoint refuses a write, the bot is told SharePoint's reason and w
   const planner = createPlanner({ tenantId: "t", clientId: "c", clientSecret: "s", fetch });
   await assert.rejects(planner.create("Tasks", { Key: "T1", Title: "x" }), (e) => /403 \(accessDenied: Access denied\)/.test(e.message) && /write role/.test(e.message));
 });
+
+test("writes never send the fields SharePoint fills in itself (Created is read-only)", async () => {
+  let sent;
+  const fetch = async (url, opts = {}) => {
+    const json = (status, body) => ({ ok: status < 300, status, json: async () => body });
+    if (String(url).includes("oauth2")) return json(200, { access_token: "t", expires_in: 3600 });
+    if (String(url).includes("/lists?")) return json(200, { value: [{ id: "L1", displayName: schema.lists.find((l) => l.key === "Tasks").displayName }] });
+    if (String(url).includes(":/sites/")) return json(200, { id: "S1" });
+    if (opts.method === "POST") { sent = JSON.parse(opts.body).fields; return json(201, { id: "9" }); }
+    return json(200, { value: [] });
+  };
+  const planner = createPlanner({ tenantId: "t", clientId: "c", clientSecret: "s", fetch });
+  await planner.create("Tasks", { Key: "T1", Title: "x", Created: "2026-12-09T10:00:00Z", Updated: "2026-12-09T10:00:00Z" });
+  assert.equal(sent.Created, undefined); assert.equal(sent.Updated, "2026-12-09T10:00:00Z"); assert.equal(sent.Title, "x");
+});

@@ -188,10 +188,10 @@ function createTools({ planner, practiceId = "default", now = () => new Date().t
         if (already) return { created: false, list: "Tasks", key: already.Key, note: "This request already made that task, so nothing new was added." };
       }
       const c = str(client).trim() ? await findClient(str(client).trim()) : undefined;
-      const at = now();
+      const at = now(); // SharePoint sets Created itself
       const row = {
         Key: "T" + newKey(), Title: t, Area: c ? "client" : "inbox", Status: "Open", OwnerType: "user", AssignedUser: who, CreatedBy: `mcp:${bot.name}`,
-        Created: at, Updated: at, Version: 1, ClientKey: c ? c.Key : "", ProjectKey: "", MeetingKey: "", JobKey: "", ParentTaskKey: "",
+        Updated: at, Version: 1, ClientKey: c ? c.Key : "", ProjectKey: "", MeetingKey: "", JobKey: "", ParentTaskKey: "",
         DueDate: d, PrivacyLevel: "shared", CaptureKey: captureKey, PracticeId: practiceId,
         ...(str(notes).trim() ? { Description: str(notes).trim() } : {}), ...(pr ? { Priority: pr } : {}), ...(mins ? { EstimateMinutes: mins } : {}),
       };

@@ -5,6 +5,8 @@ const GRAPH = "https://graph.microsoft.com/v1.0";
 const SITE_HOST = "insightinformation.sharepoint.com";
 const SITE_PATH = "/sites/PracticePlanner";
 const CACHE_MS = 20000;
+/** SharePoint fills these in itself and refuses a write to them ("Field 'Created' is read-only"), as app/src/lib/schema.ts READ_ONLY_FIELDS. */
+const READ_ONLY_FIELDS = new Set(["Created", "Modified", "Author", "Editor", "ID"]);
 
 class PlannerError extends Error {}
 
@@ -33,7 +35,7 @@ function createPlanner({ tenantId, clientId, clientSecret, fetch = globalThis.fe
       // say why, from Graph's own error code and message (never the request, the token or any record's contents)
       let why = "";
       try { const e = (await res.json())?.error; why = [e?.code, e?.message].filter(Boolean).map(String).join(": ").replace(/\s+/g, " ").slice(0, 200); } catch { /* no detail */ }
-      const hint = res.status === 403 ? (opts.method && opts.method !== "GET" ? " The MCP app can read but not write: check that its Sites.Selected permission is granted and that the site gives it the write role." : " Check the MCP app's Sites.Selected permission and the site's grant for it.") : "";
+      const hint = res.status === 403 && !/field|column|read-only/i.test(why) ? (opts.method && opts.method !== "GET" ? " The MCP app can read but not write: check that its Sites.Selected permission is granted and that the site gives it the write role." : " Check the MCP app's Sites.Selected permission and the site's grant for it.") : "";
       throw new PlannerError(`SharePoint answered ${res.status}${why ? ` (${why})` : ""}.${hint}`);
     }
     return res.json();
@@ -73,6 +75,7 @@ function createPlanner({ tenantId, clientId, clientSecret, fetch = globalThis.fe
   function toFields(def, values) {
     const out = {};
     for (const [k, v] of Object.entries(values)) {
+      if (READ_ONLY_FIELDS.has(k)) continue; // SharePoint sets these itself and refuses a write to them
       if (k === "Title") { out.Title = v === null ? "" : String(v); continue; }
       const c = def.columns.find((x) => x.name === k);
       if (!c) throw new PlannerError(`${def.key} has no column ${k}.`);
