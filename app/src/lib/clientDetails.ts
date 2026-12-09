@@ -141,6 +141,17 @@ export function gapsFor(c: Row, svc: Set<string>, prefs: DetailPrefs): Gap[] {
   return out;
 }
 
+/**
+ * How complete one client's record is: the checks that apply to them (left out: ones switched off
+ * or marked not needed), what's missing or looks wrong, and the share filled in correctly.
+ */
+export function completeness(c: Row, svc: Set<string>, prefs: DetailPrefs): { checked: number; gaps: Gap[]; pct: number } {
+  const skip = new Set(prefs.notNeeded[s(c.Key)] || []);
+  const checked = CHECKS.filter((d) => isOn(d, prefs) && !skip.has(d.key) && d.applies(c, svc)).length;
+  const gaps = gapsFor(c, svc, prefs);
+  return { checked, gaps, pct: checked ? Math.round(((checked - gaps.length) / checked) * 100) : 100 };
+}
+
 export type ClientGaps = { client: Row; gaps: Gap[] };
 
 /** Every client with something to fill in, most gaps first, then by name; and how many clients each check flags. */

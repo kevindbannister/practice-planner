@@ -49,3 +49,14 @@ test("the review counts each item and lists the clients with most to fill first"
   assert.equal(r.counts.get("email"), 1);
   assert.equal(r.counts.get("utr"), 2);
 });
+
+test("completeness: share of the checks that apply, leaving out ones marked not needed", async () => {
+  const { completeness, readPrefs } = await import("../src/lib/clientDetails");
+  const prefs = readPrefs(undefined);
+  const c: any = { Key: "C9", Kind: "Ltd", Email: "a@b.example", Mobile: "07700900123", ContactFirst: "Anna", YearEnd: "03-31", RegisteredOffice: "1 Mill Lane, Leeds LS1 4AB", CompanyNumber: "01234567", CHAuthCode: "ABC123" };
+  const r = completeness(c, new Set(), prefs);
+  assert.deepEqual(r.gaps.map((g) => g.key), ["ctUtr"]);
+  assert.equal(r.pct, Math.round(((r.checked - 1) / r.checked) * 100));
+  const skipped = completeness(c, new Set(), { ...prefs, notNeeded: { C9: ["ctUtr"] } });
+  assert.equal(skipped.gaps.length, 0); assert.equal(skipped.pct, 100); assert.equal(skipped.checked, r.checked - 1);
+});

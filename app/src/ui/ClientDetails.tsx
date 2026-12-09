@@ -2,7 +2,7 @@
 // Choose one item (Year end, say) to go down the list filling just that in; Enter saves and moves to the next client.
 import { KeyboardEvent, useMemo, useRef, useState } from "react";
 import { Row } from "../lib/schema";
-import { ABOUT, CHECKS, ClientGaps, DetailPrefs, Gap, PREFS_KEY, blocks, checkByKey, isOn, patchFor, problemWith, readPrefs, review, yearEndWords } from "../lib/clientDetails";
+import { ABOUT, CHECKS, ClientGaps, DetailPrefs, Gap, PREFS_KEY, blocks, checkByKey, completeness, isOn, patchFor, problemWith, readPrefs, review, yearEndWords } from "../lib/clientDetails";
 import { KIND_LABEL } from "../lib/domain";
 import { stagesFor } from "../lib/clientStage";
 import { readConfig } from "../lib/checklist";
@@ -147,7 +147,7 @@ export function ClientDetailsSettings() {
   );
 }
 
-function GapBox({ gap, value, stop, first, staff, onChange, onEnter, onNotNeeded }: {
+export function GapBox({ gap, value, stop, first, staff, onChange, onEnter, onNotNeeded }: {
   gap: Gap; value: string; stop: string; first: boolean; staff: string[];
   onChange: (v: string) => void; onEnter: () => void; onNotNeeded: () => void;
 }) {
@@ -176,3 +176,79 @@ function GapBox({ gap, value, stop, first, staff, onChange, onEnter, onNotNeeded
     </div>
   );
 }
+
+/**
+ * The bar at the top of a client's Details page: how complete their record is and, if anything is
+ * missing or looks wrong, a box for each to fill in there and then. Uses the same checks as
+ * Settings › Client details, so "Not needed" here is remembered there too.
+ */
+export function ClientCompleteness({ client: c }: { client: Row }) {
+  const { data, update, saveSetting } = useData();
+  const idx = useIndex();
+  const prefs = readPrefs(readSetting<DetailPrefs>(data.settings, PREFS_KEY));
+  const staff = readConfig(data.settings).staff.map((x) => x.name);
+  const k = String(c.Key);
+  const svc = new Set([...(idx.servicesByClient.get(k) || [])].filter((x) => !idx.servicesOff.has(`${k}|${x}`)));
+  const { checked, gaps, pct } = completeness(c, svc, prefs);
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
+  // a long list would push the record off the screen: show the first few, the rest on request
+  const [all, setAll] = useState(false);
+
+  const valueOf = (g: Gap) => drafts[g.key] ?? (g.state === "wrong" ? g.value : "");
+  const typed = (g: Gap) => { const v = drafts[g.key]; return v !== undefined && v.trim() !== (g.state === "wrong" ? g.value : ""); };
+  const stopper = (g: Gap) => { const v = valueOf(g); return blocks(g.key) && v.trim() ? problemWith(g.key, v) : ""; };
+  const ready = gaps.filter((g) => typed(g) && valueOf(g).trim() && !stopper(g));
+
+  async function save() {
+    if (!ready.length) return;
+    const patch = Object.assign({}, ...ready.map((g) => patchFor(g.key, c, valueOf(g))));
+    setBusy(true); setMsg(null);
+    try {
+      await update("Clients", c, patch);
+      setDrafts((d) => { const n = { ...d }; for (const g of ready) delete n[g.key]; return n; });
+      setMsg({ text: `Saved ${ready.map((g) => g.label.toLowerCase()).join(", ")}.` });
+    } catch { setMsg({ text: "Couldn't save. What you typed is still here; try again.", bad: true }); } finally { setBusy(false); }
+  }
+  const notNeeded = (g: Gap) => {
+    saveSetting(PREFS_KEY, { ...prefs, notNeeded: { ...prefs.notNeeded, [k]: [...(prefs.notNeeded[k] || []), g.key] } })
+      .then(() => setMsg({ text: `${g.label} won't be asked for again. Turn it back on in Settings › Client details.` }))
+      .catch(() => setMsg({ text: "Couldn't save that. Try again.", bad: true }));
+  };
+
+  if (!checked) return null;
+  if (!gaps.length) {
+    return (
+      <section className="dt-say ok" aria-label="Record complete">
+        <Icon name="check" size={16} /><span><strong>Record complete.</strong> Everything we check for this client is filled in.</span>
+        {msg && <span className="muted" role="status" style={{ fontSize: 13 }}>{msg.text}</span>}
+      </section>
+    );
+  }
+  const missing = gaps.filter((g) => g.state === "missing").length;
+  const wrong = gaps.length - missing;
+  const what = [missing ? `${missing} missing` : "", wrong ? `${wrong} to check` : ""].filter(Boolean).join(", ");
+  return (
+    <section className="dt-say warn" aria-labelledby="dt-say-h">
+      <div className="dt-say-head">
+        <span id="dt-say-h"><strong>{pct}% complete.</strong> {what}:</span>
+        <span className="dt-say-bar" aria-hidden="true"><i style={{ width: `${pct}%` }} /></span>
+        <button type="button" className="btn small primary" disabled={!ready.length || busy} onClick={() => void save()}>{busy ? "Saving…" : ready.length > 1 ? `Save ${ready.length}` : "Save"}</button>
+      </div>
+      <div className="cd-fields">
+        {(all ? gaps : gaps.slice(0, FEW)).map((g, i) => (
+          <GapBox key={g.key} gap={g} value={valueOf(g)} stop={stopper(g)} first={i === 0} staff={staff}
+            onChange={(v) => setDrafts((d) => ({ ...d, [g.key]: v }))} onEnter={() => void save()} onNotNeeded={() => notNeeded(g)} />
+        ))}
+      </div>
+      {gaps.length > FEW && (
+        <button type="button" className="btn small" style={{ alignSelf: "flex-start" }} aria-expanded={all} onClick={() => setAll(!all)}>
+          {all ? "Show fewer" : `Show all ${gaps.length}`}
+        </button>
+      )}
+      {msg && <p className={`cd-msg${msg.bad ? " bad" : ""}`} role={msg.bad ? "alert" : "status"} style={{ margin: 0 }}>{msg.text}</p>}
+    </section>
+  );
+}
+const FEW = 4;

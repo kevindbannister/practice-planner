@@ -1,4 +1,5 @@
 // The full client page: overview and work tabs, with editable contact and references.
+import { ClientCompleteness } from "./ClientDetails";
 import { ClientFiles } from "./FilesPage";
 import { startJobRow } from "../lib/onboarding";
 import { ClientTasks } from "./ClientTasks";
@@ -163,7 +164,7 @@ export function ClientPage({ clientKey, tab }: { clientKey: string; tab: ClientT
       })()}
       {settingsOpen && <ClientSettings client={c} onClose={() => setSettingsOpen(false)} />}
       {tab === "overview" && <ClientOverview client={c} jobs={jobs} stage={stage} />}
-      {tab === "details" && <ClientCards client={c} jobs={jobs} ids={["profile", "contact", "personal", "people", "refs", "addresses", "connected", "custom", "team"]} />}
+      {tab === "details" && <ClientDetailsTab client={c} jobs={jobs} />}
       {tab === "work" && <WorkAndTasks client={c} jobs={jobs} />}
       {tab === "papers" && <ClientPapers client={c} jobs={jobs} />}
       {tab === "activity" && (
@@ -202,6 +203,37 @@ export function ClientPage({ clientKey, tab }: { clientKey: string; tab: ClientT
       {tab === "sales" && <ClientCards client={c} jobs={jobs} ids={["sales"]} />}
       {tab === "aml" && <AmlTab client={c} />}
       {tab === "engagement" && <EngagementTab client={c} jobs={jobs} />}
+    </div>
+  );
+}
+
+/**
+ * Details: the client's record. A bar at the top says how complete it is, with boxes to fill in what's
+ * missing; then three columns: who they are, how to reach them, and their references with our side.
+ */
+function ClientDetailsTab({ client: c, jobs }: { client: Client; jobs: Job[] }) {
+  return (
+    <div className="stack dt-page">
+      <div className="dt-head">
+        <h2>Details</h2>
+        <p className="muted">The client's record. Check it, fix it, copy from it.</p>
+      </div>
+      <ClientCompleteness client={c} />
+      <div className="dt-cols">
+        <section className="dt-col" aria-label="Who they are">
+          <h3 className="dt-col-h">Who they are</h3>
+          <ClientCards client={c} jobs={jobs} ids={["profile", "personal", "people"]} />
+        </section>
+        <section className="dt-col" aria-label="How to reach them">
+          <h3 className="dt-col-h">How to reach them</h3>
+          <ClientCards client={c} jobs={jobs} ids={["contact", "addresses"]} />
+        </section>
+        <section className="dt-col" aria-label="References and our side">
+          <h3 className="dt-col-h">References and our side</h3>
+          <ClientCards client={c} jobs={jobs} ids={["refs", "team", "connected"]} />
+        </section>
+      </div>
+      <ClientCards client={c} jobs={jobs} ids={["custom"]} />
     </div>
   );
 }
