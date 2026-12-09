@@ -192,3 +192,41 @@ test("initialize gives the site's dark logo as the server icon, and ignores a st
   assert.deepEqual(good.icons.map((i) => i.src), ["https://kind-smoke.azurestaticapps.net/mcp-icon.svg", "https://kind-smoke.azurestaticapps.net/mcp-icon-512.png", "https://kind-smoke.azurestaticapps.net/mcp-icon.png"]);
   assert.equal(info(await rpc(READ, init, { headers: { authorization: `Bearer ${READ}`, host: "evil.com/x?" } })).icons, undefined);
 });
+
+test("create_task makes a task the way the app does, only for write or tasks keys, and a repeated request makes one", async () => {
+  const TASKER = "ppmcp_tasker-key";
+  const keys = JSON.stringify({ reader: { sha256: hash(READ) }, writer: { sha256: hash(WRITE), write: true }, chatgpt: { sha256: hash(TASKER), url: true, tasks: true } });
+  const planner = fakePlanner();
+  const handler = createHandler({ env: { MCP_KEYS: keys }, planner, now: () => NOW });
+  const send = async (headers, params, body) => { const ctx = {}; await handler(ctx, { method: "POST", headers, params, body }); return JSON.parse(ctx.res.body); };
+  const viaUrl = (body) => send({}, { key: TASKER }, body);
+  const viaHeader = (key, body) => send({ "x-api-key": key }, {}, body);
+  const call = (name, args) => ({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } });
+  const names = async (fn) => (await fn({ jsonrpc: "2.0", id: 1, method: "tools/list" })).result.tools.map((t) => t.name);
+
+  const urlTools = await names(viaUrl);
+  assert.ok(urlTools.includes("create_task") && !urlTools.includes("create_row") && !urlTools.includes("update_row"), "a tasks key gets create_task and nothing else that writes");
+  assert.ok(!(await names((b) => viaHeader(READ, b))).includes("create_task"));
+  assert.ok((await names((b) => viaHeader(WRITE, b))).includes("create_task"));
+
+  const refused = await viaHeader(READ, call("create_task", { title: "x" }));
+  assert.equal(refused.result.isError, true);
+  const r = await viaUrl(call("create_task", { title: "  Chase  bank statements ", client: "acme", due: "2026-12-12", assignTo: "Kevin Bannister", notes: "For the year end", priority: "high", estimateMinutes: 20, requestId: "abc" }));
+  const out = JSON.parse(r.result.content[0].text);
+  assert.equal(out.created, true); assert.equal(out.client, "Acme Ltd");
+  const t = planner.data.Tasks.find((x) => x.Key === out.key);
+  assert.equal(t.Title, "Chase bank statements"); assert.equal(t.ClientKey, "C1"); assert.equal(t.Area, "client"); assert.equal(t.Status, "Open"); assert.equal(t.OwnerType, "user");
+  assert.equal(t.AssignedUser, "Kevin Bannister"); assert.equal(t.CreatedBy, "mcp:chatgpt"); assert.equal(t.Version, 1); assert.equal(t.PrivacyLevel, "shared"); assert.equal(t.DueDate, "2026-12-12");
+  assert.equal(t.Description, "For the year end"); assert.equal(t.Priority, "high"); assert.equal(t.EstimateMinutes, 20); assert.equal(t.PracticeId, "default");
+  assert.ok(planner.data.Activities.some((a) => a.Actor === "mcp:chatgpt" && a.SourceKey === out.key), "recorded on the timeline");
+
+  const again = JSON.parse((await viaUrl(call("create_task", { title: "Chase bank statements", requestId: "abc" }))).result.content[0].text);
+  assert.equal(again.created, false); assert.equal(again.key, out.key);
+  assert.equal(planner.data.Tasks.length, 1);
+
+  const inbox = JSON.parse((await viaUrl(call("create_task", { title: "Renew PI insurance" }))).result.content[0].text);
+  assert.equal(planner.data.Tasks.find((x) => x.Key === inbox.key).Area, "inbox");
+  for (const bad of [{ title: "" }, { title: "x", due: "next Tuesday" }, { title: "x", client: "Nobody" }, { title: "x", priority: "urgent" }]) assert.equal((await viaUrl(call("create_task", bad))).result.isError, true, JSON.stringify(bad));
+  const sneaky = await viaUrl(call("create_row", { list: "Tasks", fields: { Title: "x" } }));
+  assert.equal(sneaky.result.isError, true, "a tasks key still can't use create_row");
+});

@@ -10,7 +10,7 @@ const { readKeys, botFor } = require("./lib/keys.js");
 const { PlannerError } = require("./lib/planner.js");
 
 const VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
-const INSTRUCTIONS = "This is the practice planner for an accounting practice: clients, the work (jobs) done for them, fees, leads and proposals, and tasks. Start with list_lists, then describe_list. Rows link by Key (a job's ClientKey is a client's Key). Use client_overview for a quick picture of one client. Changes are recorded on the timeline under your name; there is no delete. Dates are text like 2026-10-31.";
+const INSTRUCTIONS = "This is the practice planner for an accounting practice: clients, the work (jobs) done for them, fees, leads and proposals, and tasks. Start with list_lists, then describe_list. Rows link by Key (a job's ClientKey is a client's Key). Use client_overview for a quick picture of one client, and create_task to add a task. Changes are recorded on the timeline under your name; there is no delete. Dates are text like 2026-10-31.";
 const LIMIT_PER_MINUTE = 120;
 const MAX_BODY = 200000;
 
@@ -53,7 +53,7 @@ function createHandler(deps = {}) {
         return { jsonrpc: "2.0", id, result: { protocolVersion: v, capabilities: { tools: { listChanged: false } }, serverInfo: { name: "practice-planner", title: "Xproflow", version: "1.0.0", icons: icons(origin), websiteUrl: origin }, instructions: INSTRUCTIONS } };
       }
       case "ping": return { jsonrpc: "2.0", id, result: {} };
-      case "tools/list": return { jsonrpc: "2.0", id, result: { tools: build().TOOLS.filter((t) => bot.write || !/^(create_row|update_row)$/.test(t.name)) } };
+      case "tools/list": return { jsonrpc: "2.0", id, result: { tools: build().TOOLS.filter((t) => (t.name === "create_task" ? bot.write || bot.tasks : bot.write || !/^(create_row|update_row)$/.test(t.name))) } };
       case "tools/call": {
         const t = build();
         const fn = t.handlers[String(params.name)];
@@ -108,7 +108,7 @@ function createHandler(deps = {}) {
     const replies = [];
     for (const m of msgs) {
       if (m.id === undefined || m.id === null) continue; // a notification: nothing to answer
-      replies.push(await call(m, { name: bot.name, write: bot.write }, origin));
+      replies.push(await call(m, { name: bot.name, write: bot.write, tasks: bot.tasks }, origin));
     }
     if (!replies.length) { context.res = { status: 202, headers: { "Cache-Control": "no-store" } }; return; }
     context.res = out(200, batch ? replies : replies[0]);

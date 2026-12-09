@@ -31,6 +31,20 @@ const TOOLS = [
     inputSchema: SCHEMA({ list: LIST_PROP, fields: { type: "object", description: "Column values; empty string leaves a column blank" } }, ["list", "fields"]),
   },
   {
+    name: "create_task",
+    description: "Adds a task to the practice planner, filled in the way the app does it. Give a short title; optionally the client (Key or name), a due date, who it's for (a staff member's name, as shown in the planner), notes, priority and an estimate. With no client it goes to the planner's Inbox to be sorted. Pass requestId (any text unique to this request) so that asking twice never makes two tasks. Recorded on the timeline under your name.",
+    inputSchema: SCHEMA({
+      title: { type: "string", description: "What needs doing, in a few words (300 characters at most)" },
+      client: { type: "string", description: "The client's Key or name (must match one client). Leave out for a practice task." },
+      due: { type: "string", description: "Due date, e.g. 2026-12-31" },
+      assignTo: { type: "string", description: "The staff member it's for, by name. Leave out to leave it unassigned." },
+      notes: { type: "string", description: "More detail" },
+      priority: { type: "string", enum: ["high", "medium", "low"] },
+      estimateMinutes: { type: "integer", minimum: 1, maximum: 6000 },
+      requestId: { type: "string", description: "Any text unique to this request, so a retry doesn't make a second task" },
+    }, ["title"]),
+  },
+  {
     name: "update_row",
     description: "Changes columns on an existing row, found by Key. Only the columns you send change; send an empty string to clear one. Pass expectedModified (the row's Modified from get_row) to refuse the change if someone else has edited it since. Recorded on the timeline under your name.",
     inputSchema: SCHEMA({ list: LIST_PROP, key: { type: "string" }, fields: { type: "object" }, expectedModified: { type: "string" } }, ["list", "key", "fields"]),
@@ -87,6 +101,16 @@ function createTools({ planner, practiceId = "default", now = () => new Date().t
     if (!policy.canWrite(l.key)) throw new ToolError(`${l.key} can't be changed through this connection.`);
   };
 
+  async function findClient(q) {
+    const clients = await planner.rows("Clients");
+    let hits = clients.filter((c) => c.Key === q);
+    if (!hits.length) hits = clients.filter((c) => str(c.Title).toLowerCase() === q.toLowerCase());
+    if (!hits.length) hits = clients.filter((c) => str(c.Title).toLowerCase().includes(q.toLowerCase()));
+    if (!hits.length) throw new ToolError(`No client matches "${q}".`);
+    if (hits.length > 1) throw new ToolError(`More than one client matches "${q}": ${hits.slice(0, 10).map((c) => `${c.Title} (${c.Key})`).join(", ")}. Use the Key.`);
+    return hits[0];
+  }
+
   const handlers = {
     async list_lists() {
       return policy.visibleLists().map((l) => ({ list: l.key, holds: l.description, columns: visibleCols(l).length, canWrite: policy.canWrite(l.key) }));
@@ -125,13 +149,7 @@ function createTools({ planner, practiceId = "default", now = () => new Date().t
     async client_overview({ client }) {
       const q = str(client).trim();
       if (!q) throw new ToolError("Give a client Key or name.");
-      const clients = await planner.rows("Clients");
-      let hits = clients.filter((c) => c.Key === q);
-      if (!hits.length) hits = clients.filter((c) => str(c.Title).toLowerCase() === q.toLowerCase());
-      if (!hits.length) hits = clients.filter((c) => str(c.Title).toLowerCase().includes(q.toLowerCase()));
-      if (!hits.length) throw new ToolError(`No client matches "${q}".`);
-      if (hits.length > 1) throw new ToolError(`More than one client matches "${q}": ${hits.slice(0, 10).map((c) => `${c.Title} (${c.Key})`).join(", ")}. Use the Key.`);
-      const c = hits[0], k = c.Key;
+      const c = await findClient(q), k = c.Key;
       const mine = async (name, extra = (r) => true) => { const l = policy.list(name); return (await planner.rows(name)).filter((r) => r.ClientKey === k && extra(r)).map((r) => policy.redact(l, r)); };
       const acts = (await mine("Activities")).sort((a, b) => str(b.At).localeCompare(str(a.At))).slice(0, 10);
       return { client: policy.redact(policy.list("Clients"), c), services: await mine("ClientServices"), jobs: await mine("Jobs"), openActions: await mine("Actions", (r) => !/^(done|closed|complete)/i.test(str(r.Status))), latestTimeline: acts };
@@ -145,6 +163,41 @@ function createTools({ planner, practiceId = "default", now = () => new Date().t
       await planner.create(l.key, row);
       const warn = await audit(bot.name, "created", l, { ...row, ClientKey: row.ClientKey }, values);
       return { created: true, list: l.key, key, note: `Added.${warn}` };
+    },
+    // A task made the same way the app's Quick Add makes one (app/src/lib/work/model.ts newTaskRow), so it shows in the Inbox,
+    // the client's Tasks tab and the planner like any other. Allowed for write keys and for keys marked "tasks":true.
+    async create_task({ title, client, due, assignTo, notes, priority, estimateMinutes, requestId }, bot) {
+      if (!bot.write && !bot.tasks) throw new ToolError("This key can read but not create tasks.");
+      const l = listOf("Tasks");
+      const t = str(title).replace(/\s+/g, " ").trim();
+      if (!t) throw new ToolError("A task needs a title.");
+      if (t.length > 300) throw new ToolError("That title is too long (300 characters at most).");
+      const d = str(due).trim();
+      if (d && !/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new ToolError("Give the due date like 2026-12-31.");
+      const who = str(assignTo).replace(/\s+/g, " ").trim();
+      if (who.length > 100) throw new ToolError("That name is too long.");
+      if (str(notes).length > MAX_VALUE) throw new ToolError("The notes are too long.");
+      const pr = str(priority).toLowerCase();
+      if (pr && !["high", "medium", "low"].includes(pr)) throw new ToolError("Priority is high, medium or low.");
+      const mins = estimateMinutes === undefined || estimateMinutes === null || estimateMinutes === "" ? undefined : Math.round(Number(estimateMinutes));
+      if (mins !== undefined && !(mins >= 1 && mins <= 6000)) throw new ToolError("The estimate is in minutes, from 1 to 6000.");
+      const rid = str(requestId).trim().slice(0, 100);
+      const captureKey = rid ? `mcp:${bot.name}:${rid}` : "";
+      if (captureKey) {
+        const already = (await planner.rows("Tasks", true)).find((r) => r.CaptureKey === captureKey);
+        if (already) return { created: false, list: "Tasks", key: already.Key, note: "This request already made that task, so nothing new was added." };
+      }
+      const c = str(client).trim() ? await findClient(str(client).trim()) : undefined;
+      const at = now();
+      const row = {
+        Key: "T" + newKey(), Title: t, Area: c ? "client" : "inbox", Status: "Open", OwnerType: "user", AssignedUser: who, CreatedBy: `mcp:${bot.name}`,
+        Created: at, Updated: at, Version: 1, ClientKey: c ? c.Key : "", ProjectKey: "", MeetingKey: "", JobKey: "", ParentTaskKey: "",
+        DueDate: d, PrivacyLevel: "shared", CaptureKey: captureKey, PracticeId: practiceId,
+        ...(str(notes).trim() ? { Description: str(notes).trim() } : {}), ...(pr ? { Priority: pr } : {}), ...(mins ? { EstimateMinutes: mins } : {}),
+      };
+      await planner.create(l.key, row);
+      const warn = await audit(bot.name, "created", l, row, { Title: t, ...(c ? { Client: c.Title } : {}), ...(d ? { DueDate: d } : {}), ...(who ? { AssignedUser: who } : {}) });
+      return { created: true, list: "Tasks", key: row.Key, client: c ? c.Title : "", where: c ? `${c.Title}'s Tasks tab` : "the planner's Inbox", note: `Added.${warn}` };
     },
     async update_row({ list, key, fields, expectedModified }, bot) {
       const l = listOf(list);

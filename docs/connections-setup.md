@@ -292,6 +292,7 @@ Lets your own AI assistants (Claude, for example) read and, if you allow it, cha
 3. Azure settings: `MCP_GRAPH_TENANT_ID`, `MCP_GRAPH_CLIENT_ID`, `MCP_GRAPH_CLIENT_SECRET`, and `MCP_KEYS` (the JSON with every bot's entry).
 4. In the bot, add the server `https://<your site>/api/mcp` with the header `x-api-key: <the bot's key>`.
 5. **ChatGPT** (and other apps that can't send a header): make its key with `node api/mcp/make-key.js chatgpt url`. Add the printed entry to `MCP_KEYS`. In ChatGPT, add a custom MCP server with the address `https://<your site>/api/mcp/<the key>`, and set Authentication to **No authentication**. A `url` key can only read. The address contains the key, so keep it private. To revoke it, remove its entry from `MCP_KEYS`.
+6. **Letting a bot add tasks.** Every bot with a `write` key has a `create_task` tool. To let a read-only key (such as ChatGPT's) add tasks without any other write access, add `"tasks":true` to its entry in `MCP_KEYS`, for example `"chatgpt":{"sha256":"…","url":true,"tasks":true}`, or make it with `node api/mcp/make-key.js chatgpt url tasks`. Tasks a bot adds go to the client's Tasks tab, or the planner's Inbox when no client is given, and are recorded on the timeline under the bot's name.
 
 ---
 
