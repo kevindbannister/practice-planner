@@ -37,13 +37,20 @@ function createHandler(deps = {}) {
     return ++w.n > LIMIT_PER_MINUTE;
   }
 
-  async function call(msg, bot) {
+  // The dark logo on a transparent background (app/public/mcp-icon*), so apps that show a server's icon use it.
+  const icons = (origin) => origin ? [
+    { src: `${origin}/mcp-icon.svg`, mimeType: "image/svg+xml", sizes: ["any"] },
+    { src: `${origin}/mcp-icon-512.png`, mimeType: "image/png", sizes: ["512x512"] },
+    { src: `${origin}/mcp-icon.png`, mimeType: "image/png", sizes: ["64x64"] },
+  ] : undefined;
+
+  async function call(msg, bot, origin) {
     const id = msg.id;
     const params = msg.params && typeof msg.params === "object" ? msg.params : {};
     switch (msg.method) {
       case "initialize": {
         const v = VERSIONS.includes(params.protocolVersion) ? params.protocolVersion : VERSIONS[0];
-        return { jsonrpc: "2.0", id, result: { protocolVersion: v, capabilities: { tools: { listChanged: false } }, serverInfo: { name: "practice-planner", version: "1.0.0" }, instructions: INSTRUCTIONS } };
+        return { jsonrpc: "2.0", id, result: { protocolVersion: v, capabilities: { tools: { listChanged: false } }, serverInfo: { name: "practice-planner", title: "Xproflow", version: "1.0.0", icons: icons(origin), websiteUrl: origin }, instructions: INSTRUCTIONS } };
       }
       case "ping": return { jsonrpc: "2.0", id, result: {} };
       case "tools/list": return { jsonrpc: "2.0", id, result: { tools: build().TOOLS.filter((t) => bot.write || !/^(create_row|update_row)$/.test(t.name)) } };
@@ -92,13 +99,16 @@ function createHandler(deps = {}) {
     if (typeof body === "string" ? body.length > MAX_BODY : JSON.stringify(body || "").length > MAX_BODY) { context.res = out(413, rpcError(null, -32600, "Request too large")); return; }
     let data = body;
     if (typeof data === "string") { try { data = JSON.parse(data); } catch { context.res = out(400, rpcError(null, -32700, "Parse error")); return; } }
+    // The site's own address, for the icon links. Only a plain host name is used.
+    const host = (header(req, "x-forwarded-host") || header(req, "host")).split(",")[0].trim().toLowerCase();
+    const origin = /^[a-z0-9.-]+(:\d{1,5})?$/.test(host) ? `${/^(localhost|127\.0\.0\.1)(:|$)/.test(host) ? "http" : "https"}://${host}` : undefined;
     const batch = Array.isArray(data);
     const msgs = batch ? data : [data];
     if (!msgs.length || msgs.length > 20 || msgs.some((m) => !m || typeof m !== "object" || m.jsonrpc !== "2.0" || typeof m.method !== "string")) { context.res = out(400, rpcError(null, -32600, "Invalid request")); return; }
     const replies = [];
     for (const m of msgs) {
       if (m.id === undefined || m.id === null) continue; // a notification: nothing to answer
-      replies.push(await call(m, { name: bot.name, write: bot.write }));
+      replies.push(await call(m, { name: bot.name, write: bot.write }, origin));
     }
     if (!replies.length) { context.res = { status: 202, headers: { "Cache-Control": "no-store" } }; return; }
     context.res = out(200, batch ? replies : replies[0]);

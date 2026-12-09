@@ -183,3 +183,12 @@ test("opening the address in a browser says why a key is refused, without naming
   const ok = await get(URLKEY);
   assert.equal(ok.status, 405); assert.match(ok.body.why, /key works/);
 });
+
+test("initialize gives the site's dark logo as the server icon, and ignores a strange host", async () => {
+  const { rpc } = setup();
+  const init = { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } };
+  const info = (r) => JSON.parse(r.body).result.serverInfo;
+  const good = info(await rpc(READ, init, { headers: { authorization: `Bearer ${READ}`, "x-forwarded-host": "kind-smoke.azurestaticapps.net" } }));
+  assert.deepEqual(good.icons.map((i) => i.src), ["https://kind-smoke.azurestaticapps.net/mcp-icon.svg", "https://kind-smoke.azurestaticapps.net/mcp-icon-512.png", "https://kind-smoke.azurestaticapps.net/mcp-icon.png"]);
+  assert.equal(info(await rpc(READ, init, { headers: { authorization: `Bearer ${READ}`, host: "evil.com/x?" } })).icons, undefined);
+});
