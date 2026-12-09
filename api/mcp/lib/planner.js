@@ -29,7 +29,13 @@ function createPlanner({ tenantId, clientId, clientSecret, fetch = globalThis.fe
     const res = await fetch(path.startsWith("http") ? path : GRAPH + path, { ...opts, headers: { Authorization: `Bearer ${await bearer()}`, "Content-Type": "application/json", ...(opts.headers || {}) } });
     if (res.status === 204) return null;
     if (res.status === 404) return undefined;
-    if (!res.ok) throw new PlannerError(`SharePoint answered ${res.status}.`);
+    if (!res.ok) {
+      // say why, from Graph's own error code and message (never the request, the token or any record's contents)
+      let why = "";
+      try { const e = (await res.json())?.error; why = [e?.code, e?.message].filter(Boolean).map(String).join(": ").replace(/\s+/g, " ").slice(0, 200); } catch { /* no detail */ }
+      const hint = res.status === 403 ? (opts.method && opts.method !== "GET" ? " The MCP app can read but not write: check that its Sites.Selected permission is granted and that the site gives it the write role." : " Check the MCP app's Sites.Selected permission and the site's grant for it.") : "";
+      throw new PlannerError(`SharePoint answered ${res.status}${why ? ` (${why})` : ""}.${hint}`);
+    }
     return res.json();
   }
   async function site() {

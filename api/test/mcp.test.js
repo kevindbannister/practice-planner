@@ -230,3 +230,18 @@ test("create_task makes a task the way the app does, only for write or tasks key
   const sneaky = await viaUrl(call("create_row", { list: "Tasks", fields: { Title: "x" } }));
   assert.equal(sneaky.result.isError, true, "a tasks key still can't use create_row");
 });
+
+test("when SharePoint refuses a write, the bot is told SharePoint's reason and what to check", async () => {
+  const calls = [];
+  const fetch = async (url, opts = {}) => {
+    calls.push([opts.method || "GET", String(url)]);
+    const json = (status, body) => ({ ok: status < 300, status, json: async () => body });
+    if (String(url).includes("oauth2")) return json(200, { access_token: "t", expires_in: 3600 });
+    if (String(url).includes("/lists?")) return json(200, { value: [{ id: "L1", displayName: schema.lists.find((l) => l.key === "Tasks").displayName }] });
+    if (String(url).includes(":/sites/")) return json(200, { id: "S1" });
+    if ((opts.method || "GET") === "POST") return json(403, { error: { code: "accessDenied", message: "Access denied" } });
+    return json(200, { value: [] });
+  };
+  const planner = createPlanner({ tenantId: "t", clientId: "c", clientSecret: "s", fetch });
+  await assert.rejects(planner.create("Tasks", { Key: "T1", Title: "x" }), (e) => /403 \(accessDenied: Access denied\)/.test(e.message) && /write role/.test(e.message));
+});
