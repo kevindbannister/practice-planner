@@ -22,7 +22,8 @@ import { ClientPapers } from "./ClientPapers";
 import { ClientLogoMark } from "./LogoMenu";
 import { ClientWorkOverview } from "./ClientWorkOverview";
 import { ClientOverview } from "./ClientOverview";
-import { ClientPhoneMenu, ClientSideMenu, ClientTab, MenuEntry, clientMenu, useClientMenuPlace } from "./ClientMenu";
+import { ClientPhoneMenu, ClientSideMenu, ClientTab, MenuEntry, clientMenu, clientTools, useClientMenuPlace } from "./ClientMenu";
+import { readScheme } from "../lib/payroll/records";
 import { STAGE_CHIP, STAGE_LABEL, clientStage, currentOnboarding, currentOpportunity } from "../lib/clientStage";
 import { ClientNumbers } from "./ClientNumbers";
 import { ClientBadge, ClientsTabs, CopyButton, DeadlineChip, ElementsLink, Icon, PapersLink, companiesHouseUrl, href } from "./bits";
@@ -106,7 +107,7 @@ export function ClientPage({ clientKey, tab }: { clientKey: string; tab: ClientT
   const accountsWork = jobs.some((j) => String(j.ServiceKey || "").startsWith("ACCS_"))
     || allData.clientServices.some((s) => s.ClientKey === c.Key && String(s.ServiceKey || "").startsWith("ACCS_") && s.Off !== true && s.Off !== "true")
     || allData.papers.some((r) => r.ClientKey === c.Key);
-  const show = { papers: company || !!c.CompanyNumber || accountsWork, numbers: !!xero.tenantFor(c.Key), cis: hasCis, sales: sales.can("view") };
+  const show = { papers: company || !!c.CompanyNumber || accountsWork, numbers: !!xero.tenantFor(c.Key), cis: hasCis, sales: sales.can("view"), tools: clientTools(c, allData.payrollSchemes.map(readScheme)) };
   const sections = clientMenu(c, { jobs: jobs.length, tasks: openTaskCount, letters: commsCount, meetings: meetingsCount, owing: owingCount }, extra, show);
   const ch = company ? companiesHouseUrl(c.CompanyNumber) : undefined;
 
@@ -131,10 +132,6 @@ export function ClientPage({ clientKey, tab }: { clientKey: string; tab: ClientT
           </div>
         </div>
         <div className={`row-wrap client-head-actions fold${actionsOpen ? " open" : ""}`}>
-          <a className="btn" href={href("advisory", c.Key)} title="Open this client's Freedom Plan to go through with them"><Icon name="flag" size={16} /> Advisory</a>
-          {!(c.Kind === "Ltd" || c.Kind === "LLP" || c.CompanyNumber) && <a className="btn" href={href("tax", c.Key)} title="Self Assessment return and tax computation"><Icon name="calc" size={16} /> Tax return</a>}
-          {(c.Kind === "Ltd" || (!!c.CompanyNumber && c.Kind !== "LLP")) && <a className="btn" href={href("taxplan", c.Key)} title="Salary and dividend planning for the directors and shareholders"><Icon name="calc" size={16} /> Tax planning</a>}
-          {(c.Kind === "Ltd" || c.Kind === "LLP" || !!c.CompanyNumber) && <a className="btn" href="#/payroll" title="PAYE payroll run as agent"><Icon name="coins" size={16} /> Payroll</a>}
           {ch && <a className="btn" href={ch} target="_blank" rel="noreferrer"><Icon name="building" size={16} /> Companies House</a>}
           {elementsUrl(c) && <a className="btn" href={elementsUrl(c)} target="_blank" rel="noreferrer noopener" title="Open this client in Iris Elements"><Icon name="book" size={16} /> Iris Elements<span aria-hidden="true"> ↗</span><span className="sr-only"> (opens in a new tab)</span></a>}
           {c.Email && <a className="btn" href={`mailto:${c.Email}`}><Icon name="mail" size={16} /> Email</a>}

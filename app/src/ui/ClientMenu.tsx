@@ -10,7 +10,9 @@ import { usePracticeLayout, useStripSlot } from "./StripSlot";
 import { SideFavourites } from "./SideMenuExtras";
 
 export type ClientTab = "overview" | "details" | "work" | "papers" | "activity" | "comms" | "files" | "portal" | "fees" | "tax" | "numbers" | "cis" | "aml" | "engagement" | "sales";
-export type MenuEntry = { key: ClientTab | "stage"; label: string; icon: IconName; to: string; count?: number; tone?: "amber" | "blue" };
+/** Work tools that open their own page for this client: Advisory, Tax planning or Tax return, Payroll. */
+export type ToolKey = "advisory" | "taxplan" | "taxreturn" | "payroll";
+export type MenuEntry = { key: ClientTab | "stage" | ToolKey; label: string; icon: IconName; to: string; count?: number; tone?: "amber" | "blue" };
 export type MenuSection = { label: string; items: MenuEntry[] };
 
 /** Older addresses for client pages that have since been merged into another one, so saved links and bookmarks still land. */
@@ -26,8 +28,24 @@ export function clientTabOf(part?: string): ClientTab {
   return TAB_ALIAS[part] || "overview";
 }
 
+/**
+ * The work tools for a client, in the order they sit under Work. Tax planning is for companies (salary
+ * and dividends); a Tax return for everyone else. Payroll only when the client has a payroll scheme
+ * here, and it opens that scheme (several: the first, by name).
+ */
+export function clientTools(c: Client, schemes: { key: string; clientKey: string; name: string; status: string }[]): MenuEntry[] {
+  const ltd = c.Kind === "Ltd" || (!!c.CompanyNumber && c.Kind !== "LLP");
+  const incorporated = c.Kind === "Ltd" || c.Kind === "LLP" || !!c.CompanyNumber;
+  const out: MenuEntry[] = [{ key: "advisory", label: "Advisory", icon: "flag", to: href("advisory", c.Key) }];
+  if (ltd) out.push({ key: "taxplan", label: "Tax planning", icon: "calc", to: href("taxplan", c.Key) });
+  if (!incorporated) out.push({ key: "taxreturn", label: "Tax return", icon: "calc", to: href("tax", c.Key) });
+  const mine = schemes.filter((x) => x.clientKey === c.Key && x.status !== "removed").sort((a, b) => a.name.localeCompare(b.name));
+  if (mine.length) out.push({ key: "payroll", label: "Payroll", icon: "coins", to: href("payroll", mine[0].key) });
+  return out;
+}
+
 /** Pages that only apply to some clients. Working papers: a company, or anyone with accounts work or papers already started. Numbers: a Xero organisation linked to the client. CIS: in the scheme. */
-export type MenuShow = { papers?: boolean; numbers?: boolean; cis?: boolean; sales?: boolean };
+export type MenuShow = { papers?: boolean; numbers?: boolean; cis?: boolean; sales?: boolean; tools?: MenuEntry[] };
 
 export function clientMenu(c: Client, counts: { jobs: number; tasks: number; letters: number; meetings: number; owing: number }, extra?: MenuEntry, show: MenuShow = {}): MenuSection[] {
   const to = (k: ClientTab) => (k === "overview" ? href("clients", c.Key) : href("clients", c.Key, k));
@@ -36,7 +54,7 @@ export function clientMenu(c: Client, counts: { jobs: number; tasks: number; let
   if (extra) out.push({ label: "", items: [extra] });
   out.push(
     { label: "Info", items: [e("overview", "Overview", "home"), e("details", "Details", "list")] },
-    { label: "Work", items: [e("work", "Jobs & tasks", "briefcase", counts.jobs + counts.tasks), ...(show.papers ? [e("papers", "Working papers", "book")] : [])] },
+    { label: "Work", items: [e("work", "Jobs & tasks", "briefcase", counts.jobs + counts.tasks), ...(show.papers ? [e("papers", "Working papers", "book")] : []), ...(show.tools || [])] },
     { label: "Communication", items: [e("activity", "Activity", "refresh"), e("comms", "Letters & documents", "mail", counts.letters), e("files", "Files", "folder")] },
     { label: "Client portal", items: [e("portal", "Portal", "user")] },
     { label: "Finance", items: [e("fees", "Fees & invoices", "coins"), e("tax", "Tax payments", "bank", counts.owing), ...(show.numbers ? [e("numbers", "Numbers", "calc")] : []), ...(show.cis ? [e("cis", "CIS", "building")] : [])] },
