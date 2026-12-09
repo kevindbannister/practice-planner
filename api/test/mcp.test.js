@@ -155,3 +155,18 @@ test("bots can read but never write AML records or the AML and Xama columns on a
   const r = await tool(WRITE, "update_row", { list: "Clients", key: "C1", fields: { AMLReview: "2030-01-01" } });
   assert.equal(r.isError, true); assert.equal(planner.calls.length, 0);
 });
+
+test("a key in the address works only when marked url, and such a key can only read", async () => {
+  const URLKEY = "ppmcp_url-key";
+  const keys = JSON.stringify({ reader: { sha256: hash(READ) }, chatgpt: { sha256: hash(URLKEY), url: true, write: true } });
+  assert.equal(readKeys(keys).find((k) => k.name === "chatgpt").write, false);
+  const handler = createHandler({ env: { MCP_KEYS: keys }, planner: fakePlanner(), now: () => NOW });
+  const call = async (key, body = { jsonrpc: "2.0", id: 1, method: "ping" }) => { const ctx = {}; await handler(ctx, { method: "POST", headers: {}, params: { key }, body }); return ctx.res; };
+  assert.equal((await call(URLKEY)).status, 200);
+  assert.equal((await call(READ)).status, 401, "a header-only key is refused in the address");
+  assert.equal((await call("nope")).status, 401);
+  assert.equal((await call(undefined)).status, 401);
+  const r = await call(URLKEY, { jsonrpc: "2.0", id: 2, method: "tools/list" });
+  const names = JSON.parse(r.body).result.tools.map((t) => t.name);
+  assert.ok(names.includes("query_rows") && !names.includes("create_row") && !names.includes("update_row"));
+});

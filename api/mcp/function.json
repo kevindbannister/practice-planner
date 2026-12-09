@@ -6,7 +6,7 @@
       "direction": "in",
       "name": "req",
       "methods": ["get", "post"],
-      "route": "mcp"
+      "route": "mcp/{key?}"
     },
     { "type": "http", "direction": "out", "name": "res" }
   ]

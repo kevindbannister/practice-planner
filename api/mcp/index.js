@@ -73,6 +73,12 @@ function createHandler(deps = {}) {
       bot = botFor(keys, token.trim());
       if (bot) break;
     }
+    // ChatGPT can't send a header, so a key marked "url":true in MCP_KEYS may instead be the last part of the address
+    // (/api/mcp/<key>). Such a key can only read. The address is never logged.
+    if (!bot) {
+      const inUrl = botFor(keys, String((req.params && req.params.key) || "").trim());
+      if (inUrl && inUrl.url) bot = inUrl;
+    }
     if (!bot) { context.res = out(401, { error: "unauthorised" }, { "WWW-Authenticate": "Bearer" }); return; }
     if (method !== "POST") { context.res = out(405, { error: "method-not-allowed" }, { Allow: "POST" }); return; }
     if (limited(bot)) { context.res = out(429, { error: "rate-limited" }, { "Retry-After": "30" }); return; }

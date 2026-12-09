@@ -9,7 +9,7 @@ function readKeys(raw) {
   let o;
   try { o = JSON.parse(String(raw || "{}")); } catch { return []; }
   if (!o || typeof o !== "object") return [];
-  return Object.entries(o).filter(([n, v]) => /^[a-z0-9][a-z0-9_-]{0,39}$/i.test(n) && v && /^[0-9a-f]{64}$/i.test(String(v.sha256 || ""))).map(([name, v]) => ({ name, sha256: String(v.sha256).toLowerCase(), write: v.write === true }));
+  return Object.entries(o).filter(([n, v]) => /^[a-z0-9][a-z0-9_-]{0,39}$/i.test(n) && v && /^[0-9a-f]{64}$/i.test(String(v.sha256 || ""))).map(([name, v]) => ({ name, sha256: String(v.sha256).toLowerCase(), url: v.url === true, write: v.write === true && v.url !== true }));
 }
 /** The bot a presented key belongs to, or null. Every stored hash is compared so timing doesn't reveal which exists. */
 function botFor(keys, presented) {

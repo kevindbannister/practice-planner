@@ -291,6 +291,7 @@ Lets your own AI assistants (Claude, for example) read and, if you allow it, cha
 2. Make a key for each bot: on your computer, in the repository, run `node api/mcp/make-key.js <bot name>` (add `write` to let it change data). It prints the bot's key (give it to the bot) and a line for `MCP_KEYS`.
 3. Azure settings: `MCP_GRAPH_TENANT_ID`, `MCP_GRAPH_CLIENT_ID`, `MCP_GRAPH_CLIENT_SECRET`, and `MCP_KEYS` (the JSON with every bot's entry).
 4. In the bot, add the server `https://<your site>/api/mcp` with the header `x-api-key: <the bot's key>`.
+5. **ChatGPT** (and other apps that can't send a header): make its key with `node api/mcp/make-key.js chatgpt url`. Add the printed entry to `MCP_KEYS`. In ChatGPT, add a custom MCP server with the address `https://<your site>/api/mcp/<the key>`, and set Authentication to **No authentication**. A `url` key can only read. The address contains the key, so keep it private. To revoke it, remove its entry from `MCP_KEYS`.
 
 ---
 
