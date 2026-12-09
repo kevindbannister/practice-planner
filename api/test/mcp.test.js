@@ -170,3 +170,16 @@ test("a key in the address works only when marked url, and such a key can only r
   const names = JSON.parse(r.body).result.tools.map((t) => t.name);
   assert.ok(names.includes("query_rows") && !names.includes("create_row") && !names.includes("update_row"));
 });
+
+test("opening the address in a browser says why a key is refused, without naming bots or keys", async () => {
+  const URLKEY = "ppmcp_url-key";
+  const handler = createHandler({ env: { MCP_KEYS: JSON.stringify({ reader: { sha256: hash(READ) }, chatgpt: { sha256: hash(URLKEY), url: true } }) }, planner: fakePlanner(), now: () => NOW });
+  const get = async (key) => { const ctx = {}; await handler(ctx, { method: "GET", headers: {}, params: { key } }); return { status: ctx.res.status, body: JSON.parse(ctx.res.body) }; };
+  assert.match((await get(undefined)).body.why, /No key/);
+  assert.match((await get(READ)).body.why, /url/);
+  const miss = await get("wrong");
+  assert.match(miss.body.why, /2 key\(s\).*1 allowed.*5 characters.*doesn't start/);
+  assert.ok(!/reader|chatgpt/.test(miss.body.why));
+  const ok = await get(URLKEY);
+  assert.equal(ok.status, 405); assert.match(ok.body.why, /key works/);
+});

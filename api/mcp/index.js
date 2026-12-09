@@ -75,12 +75,18 @@ function createHandler(deps = {}) {
     }
     // ChatGPT can't send a header, so a key marked "url":true in MCP_KEYS may instead be the last part of the address
     // (/api/mcp/<key>). Such a key can only read. The address is never logged.
+    const urlKey = String((req.params && req.params.key) || "").trim();
+    const inUrl = bot ? null : botFor(keys, urlKey);
+    if (inUrl && inUrl.url) bot = inUrl;
     if (!bot) {
-      const inUrl = botFor(keys, String((req.params && req.params.key) || "").trim());
-      if (inUrl && inUrl.url) bot = inUrl;
+      // Opened in a browser, say why, so a key can be checked by pasting the address. Only counts and lengths, never names or keys.
+      const why = method !== "GET" ? undefined
+        : !urlKey ? "No key was given. Put the key after /api/mcp/ in the address, or send it in the x-api-key header."
+        : inUrl ? "This key is recognised but isn't allowed in the address. Add \"url\":true to its entry in MCP_KEYS."
+        : `This key isn't in MCP_KEYS. The server has ${keys.length} key(s) set up, ${keys.filter((k) => k.url).length} allowed in the address. The key given is ${urlKey.length} characters${urlKey.startsWith("ppmcp_") ? "" : " and doesn't start with ppmcp_"}; a key made by make-key is 49.`;
+      context.res = out(401, { error: "unauthorised", ...(why ? { why } : {}) }, { "WWW-Authenticate": "Bearer" }); return;
     }
-    if (!bot) { context.res = out(401, { error: "unauthorised" }, { "WWW-Authenticate": "Bearer" }); return; }
-    if (method !== "POST") { context.res = out(405, { error: "method-not-allowed" }, { Allow: "POST" }); return; }
+    if (method !== "POST") { context.res = out(405, { error: "method-not-allowed", ...(method === "GET" ? { why: "The key works. Bots send POST requests; a browser can only send GET, so this is the answer to expect here." } : {}) }, { Allow: "POST" }); return; }
     if (limited(bot)) { context.res = out(429, { error: "rate-limited" }, { "Retry-After": "30" }); return; }
     const body = req.body;
     if (typeof body === "string" ? body.length > MAX_BODY : JSON.stringify(body || "").length > MAX_BODY) { context.res = out(413, rpcError(null, -32600, "Request too large")); return; }
