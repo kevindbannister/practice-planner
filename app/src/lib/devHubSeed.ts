@@ -78,6 +78,13 @@ f("run.plan.calendar", "run.plan", "Outlook calendar", "Meetings reduce each day
 f("run.plan.routines", "run.plan", "Routine work", "Weekly and monthly routines that repeat.", ["ui:Routines", "lib:routines", "test:routines"]);
 f("run.plan.projects", "run.plan", "Business projects", "Work on the practice itself (marketing, systems, recruiting).", ["ui:ProjectsView", "lib:projects", "test:projects"]);
 f("run.plan.checks", "run.plan", "Planner checks", "Things that can be wrong in the planner itself.", ["lib:plannerChecks", "test:plannerChecks"]);
+
+mod("run.focus", "run", "Focus mode (ADHD)", "A per-person way of seeing and doing your own work, designed with ADHD in mind. Each person turns it on for themselves; nothing changes for anyone else. Points are private.", "P3");
+f("run.focus.core", "run.focus", "Now card, energy matrix and points", "Built V41.1 (9 December 2026). One next thing to do (Start runs the job timer or marks the task in progress; Done, Not now, Snooze). Open work in Urgent / Deadline / Admin / Creative by how soon it is due (from dates and flags) and the energy it takes (guessed from the type of work, changeable per item or per type). My energy (Low / Medium / High) steers Now. Points for starting and finishing, a daily target, forgiving streaks (N of the last 5 working days), optional confetti and sound.", ["ui:FocusPage", "ui:focusStore", "lib:focus", "test:focus"], { notes: "Which work is 'mine' depends on job Owner, the client's manager or partner, and task assignment; with none set it shows the practice's work." });
+f("run.focus.game", "run.focus", "Game, round two", "Boss battles (a big job split into steps, each step chips away at it), badges (e.g. Cleared 10 urgents, First tax plan done), levels from total points, and an optional team leaderboard that stays off unless the whole team opts in.", [], { n: ["Decide the badges and level thresholds", "Boss battles from the job's checklist or stages", "Leaderboard opt-in per person and per practice, off by default"] });
+f("run.focus.calm", "run.focus", "Calmer screens and kinder deadlines", "Across the app, not just the Focus page: hide badges, counts and non-urgent banners; Show more instead of long lists; turn off animation. Deadlines as working days everywhere; overdue work in a calm colour with a Re-plan button. Larger text and an optional dyslexia-friendly font.", [], { n: ["A personal Calm setting read by the shared list and badge components", "Working-days wording in deadline chips and tables", "Re-plan button that offers new dates without moving statutory deadlines", "Text size and font in Settings, Appearance"] });
+f("run.focus.start", "run.focus", "Getting started", "A focus timer (for example 25 on, 5 off) linked to time recording, a gentle nudge when a timer runs well past plan (hyperfocus), a pick-your-top-3 prompt on the first visit each day, and quick capture: one box to dump a thought into an inbox to sort later.", [], { n: ["Focus timer on the existing job timer, with tasks too", "Top 3 kept with the person's Focus settings", "Quick capture through the existing Quick Add inbox"] });
+f("run.focus.breakdown", "run.focus", "Breaking work down and coming back", "A Break it down button that splits a job or task into 5–15 minute steps (from checklist templates where they exist), a welcome-back prompt after a break (You were working on X for Acme. Carry on?), and an optional end-of-day what-got-done summary.", [], { n: ["Steps as smaller tasks under the task, using checklist templates for jobs", "Welcome back from the last started item and timer", "End-of-day summary from points, finished tasks and recorded time"] });
 f("run.plan.waiting", "run.plan", "Waiting for the client", "Stages where the work is with the client.", ["lib:waiting", "test:waiting"]);
 
 mod("run.actions", "run", "Action Centre", "Everything needing someone to act.", "P3");
@@ -322,6 +329,7 @@ export const SEED_ROADMAP: RoadmapPriority[] = [
     { name: "Approval workflows", features: ids("deliver.cosec.approval") },
     { name: "Task automation", features: ids("run.plan.auto", "run.plan.routines") },
     { name: "Recurring work", features: ids("run.jobs.roll", "run.jobs.recurring", "run.plan.routines") },
+    { name: "Focus mode (ADHD)", features: ids("run.focus.core", "run.focus.game", "run.focus.calm", "run.focus.start", "run.focus.breakdown") },
   ] },
   { id: "P4", title: "Priority 4: Reporting & Advisory", issue: 8, items: [
     { name: "Financial reporting", features: ids("grow.report.centre", "grow.report.analysis", "grow.report.aged") },
@@ -357,6 +365,15 @@ export const SEED_MILESTONES: Milestone[] = [
     { text: "All existing pages reachable by mouse, keyboard and mobile", done: false },
   ] },
 ];
+
+// a separate milestone so the Focus mode parts can be ticked off one at a time
+SEED_MILESTONES.push({ id: "ms.focus", title: "Focus mode (ADHD) complete", priority: "P3", done: false, issues: [], notes: "Agreed 9 December 2026. Part 1 (Now card, energy matrix, points) built in V41.1. No target date agreed; order to be chosen.", items: [
+  { text: "Now card, energy matrix and points (V41.1)", done: true },
+  { text: "Game, round two: boss battles, badges, levels, optional leaderboard", done: false },
+  { text: "Calmer screens and kinder deadlines across the app", done: false },
+  { text: "Getting started: focus timer, hyperfocus nudge, top 3, quick capture", done: false },
+  { text: "Breaking work down, welcome back, end-of-day summary", done: false },
+] });
 
 // =================================================================== EXTERNAL APPROVALS
 

@@ -69,6 +69,16 @@ For each issue include: objective; user journey; acceptance criteria; test/verif
 
 Do not store credentials, client data, authentication codes or secrets in GitHub issues.
 
+## Focus mode (ADHD) — part of Priority 3, Practice Workflow
+
+A per-person way of seeing and doing your own work, designed with ADHD in mind. Each person turns it on for themselves; nothing changes for anyone else, and points are private. Tracked in the Development Hub under Practice › Focus mode (ADHD), with the milestone "Focus mode (ADHD) complete". No order or target date agreed yet for parts 2–5.
+
+1. **Now card, energy matrix and points** — built (V41.1, Ready for testing). One next thing to do with Start / Done / Not now / Snooze; work in Urgent / Deadline / Admin / Creative by how soon and how much energy; My energy steers Now; points for starting and finishing, a daily target and forgiving streaks.
+2. **Game, round two** — planned. Boss battles for big jobs, badges, levels, and an optional team leaderboard that is off unless the team opts in.
+3. **Calmer screens and kinder deadlines** — planned. App-wide: hide badges and non-urgent banners, Show more instead of long lists, no animation; deadlines as working days everywhere; overdue in a calm colour with a Re-plan button (statutory deadlines never moved); larger text and a dyslexia-friendly font.
+4. **Getting started** — planned. Focus timer linked to time recording, a nudge when a timer runs well past plan, pick-your-top-3 each day, quick capture to an inbox.
+5. **Breaking work down and coming back** — planned. Break it down into 5–15 minute steps, a welcome-back prompt after a break, an optional end-of-day summary.
+
 ## Operating rhythm
 
 - Track active tasks in GitHub Issues. Use issue titles with [P1] … [P5] and [Access] for parallel applications.
@@ -88,4 +98,4 @@ Codebase includes substantial modules for planning, client lifecycle, accounts, 
 - 2026-11-06: Keep SharePoint for development; migrate after database structure is proven.
 - 2026-11-06: Priorities set to reliability → accounts/working papers → practice workflows → reporting/advisory → tax/filing.
 - 2026-11-06: Start third-party API applications now as a parallel workstream.
-
+- 2026-12-09: Add **Focus mode (ADHD)** as a per-person option under Practice Workflow; points stay private and are never used to judge performance.
