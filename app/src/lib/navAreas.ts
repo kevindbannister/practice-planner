@@ -12,14 +12,14 @@ export const AREAS: NavArea[] = [
 
 export const MODULE_LABELS: Record<string, string> = {
   home: "Home", plan: "Plan", clients: "Clients", sales: "Sales", comms: "Email", files: "Files", practice: "Practice view", aml: "AML", papers: "Papers", tax: "Tax",
-  payroll: "Payroll", cosec: "Co Sec", reporting: "Reporting", advisory: "Advisory", taxplan: "Tax planning", settings: "Settings", tasks: "Tasks", compliance: "Compliance", reports: "Reports",
+  payroll: "Payroll", cosec: "Co Sec", reporting: "Reporting", advisory: "Advisory", taxplan: "Tax planning", settings: "Settings", tasks: "Tasks", compliance: "Compliance", reports: "Reports", focus: "Focus",
 };
 
 /** The menu item a page belongs to: some screens sit under another item. */
 export function navKeyOf(section: string): string {
   if (section === "groups") return "clients";
   if (section === "compliance" || section === "aml") return "practice";
-  if (section === "chase") return "plan";
+  if (section === "chase" || section === "focus") return "plan";
   if (section === "checklists" || section === "portal") return "settings";
   return section;
 }

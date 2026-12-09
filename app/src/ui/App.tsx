@@ -42,6 +42,7 @@ import { PageBoundary } from "./ErrorBoundary";
 import { setPayrollDemo } from "./payrollDemo";
 import { CoSecSync, setCoSecDemo } from "./cosecKit";
 import { TimerChip } from "./JobTime";
+import { FocusSync, useFocusOn } from "./focusStore";
 import { AdfinKeepAlive } from "./adfinKit";
 import { DesignSync } from "./DesignSync";
 import { useSales } from "./salesKit";
@@ -78,6 +79,7 @@ const DependencyTemplatesPage = page(() => import("./DependencyTemplates").then(
 const ChecklistsPage = page(() => import("./Checklists").then((m) => m.ChecklistsPage));
 const PortalPage = page(() => import("./PortalAdmin").then((m) => m.PortalPage));
 const DevHubPage = page(() => import("./DevHub").then((m) => m.DevHubPage));
+const FocusPage = page(() => import("./FocusPage").then((m) => m.FocusPage));
 const ClientPage = page(() => import("./ClientPage").then((m) => m.ClientPage));
 const ClientsPage = page(() => import("./ClientsPage").then((m) => m.ClientsPage));
 const SetupPage = page(() => import("./SetupPage").then((m) => m.SetupPage));
@@ -197,6 +199,8 @@ export function App({ demo }: { demo: boolean }) {
     body = <SettingsTabs current="dependencies"><DependencyTemplatesPage /></SettingsTabs>;
   } else if (section === "checklists") {
     body = <SettingsTabs current="checklists"><ChecklistsPage /></SettingsTabs>;
+  } else if (section === "focus") {
+    body = <FocusPage />;
   } else if (section === "portal") {
     body = <SettingsTabs current="portal"><PortalPage /></SettingsTabs>;
   } else {
@@ -211,6 +215,7 @@ export function App({ demo }: { demo: boolean }) {
           <EditorProvider>
             <QuickAddProvider ready={status === "ready"}>
             <NavPrefsSync />
+            <FocusSync />
             <AssistantProvider>
               <>
                 <AppearanceSync />
@@ -245,6 +250,7 @@ function TopBar({ section, routeKey, demo, ready, scrolls = false }: { section: 
   const pick = menuKind === "pick";
   const toggle = isModeKind(menuKind);
   const nav = useNavState();
+  const focusOn = useFocusOn();
   // boot.js paints a bar-coloured band from the first frame; once the bar is drawn in its own colours the band goes
   useEffect(() => { if (nav.ready) document.documentElement.removeAttribute("data-boot"); }, [nav.ready]);
   const mode = useMode(section);
@@ -383,6 +389,7 @@ function TopBar({ section, routeKey, demo, ready, scrolls = false }: { section: 
           {ready && <Alerts />}
           {ready && (
             <>
+              {focusOn && <a className="btn small" href="#/focus" title="Focus mode: your next thing to do"><Icon name="star" size={16} /><span className="hide-phone"> Focus</span></a>}
               <button type="button" className="btn small hide-phone" onClick={assistant.toggle} aria-expanded={assistant.open}><Icon name="spark" size={16} /> Ask</button>
               <button type="button" className="btn topbar-icon only-phone" aria-label="Ask the assistant" onClick={assistant.toggle}><Icon name="spark" size={20} /></button>
               <button type="button" className="btn primary topbar-icon" aria-label="New task" title="New task (Alt+N)" onClick={() => quick.open()}>
@@ -441,6 +448,7 @@ function ProfileMenu({ user, demo, waiting = 0 }: { user?: string; demo: boolean
   // the two quick switches here are saved to your account too, like the rest of Settings, Appearance
   const keep = (change: { tips?: boolean; theme?: "light" | "dark" }) => { const p = devicePersonal(); void savePersonal({ layout: p.layout, workView: p.workView, tips: p.tips, theme: p.theme, palette: p.palette, sideMenu: p.sideMenu, railColour: p.railColour, jobCard: p.jobCard, ...change }); };
   const navError = useNavState().error;
+  const focusOn = useFocusOn();
   const [shown, setShown] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -479,6 +487,7 @@ function ProfileMenu({ user, demo, waiting = 0 }: { user?: string; demo: boolean
           )}
           <a role="menuitem" href="#/settings" onClick={() => setShown(false)}><Icon name="settings" size={16} /> Settings{waiting > 0 && <span className="nav-count" aria-label={`${waiting} waiting in the portal`}>{waiting}</span>}</a>
           <a role="menuitem" href="#/settings/appearance" onClick={() => setShown(false)}><Icon name="layout" size={16} /> Appearance and menu…</a>
+          <a role="menuitem" href="#/focus" onClick={() => setShown(false)}><Icon name="star" size={16} /> Focus mode{focusOn ? " (on)" : "…"}</a>
           {navError && <p className="profile-note" role="alert">{navError}</p>}
           {!demo && <button type="button" role="menuitem" onClick={signOut}><Icon name="left" size={16} /> Sign out</button>}
         </div>
