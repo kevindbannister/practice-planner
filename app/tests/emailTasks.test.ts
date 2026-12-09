@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Mail, applyVerdicts, aiPayload, clientOf, pruneHandled, scoreMail, suggest, taskFromSuggestion } from "../src/lib/emailTasks";
+import { Mail, applyVerdicts, aiPayload, clientOf, pruneHandled, scoreMail, splitByKind, suggest, taskFromSuggestion } from "../src/lib/emailTasks";
 
 const clients: any[] = [{ Key: "C1", Title: "Acme Ltd", Email: "bob@acme.example" }];
 const contacts: any[] = [{ Key: "P1", Email: "sue@acme.example" }];
@@ -51,4 +51,33 @@ test("a colleague at the client's company counts; gmail and shared domains don't
   assert.equal(matchClient("someone@gmail.com", cs), undefined);
   assert.equal(matchClient("x@shared.example", cs), undefined);
   assert.deepEqual(matchClient("jo@gmail.com", cs), { key: "C2", by: "address" });
+});
+
+test("client tasks and other tasks are told apart", () => {
+  const list = suggest([
+    m({ id: "a", address: "bob@acme.example", subject: "VAT query", preview: "Can you let me know by Friday" }),
+    m({ id: "b", address: "maya@broker.example", from: "Maya", subject: "PI renewal", preview: "Could you send the form back by Friday?" }),
+    m({ id: "c", address: "pal@mail.example", subject: "Lunch?", preview: "fancy a bite" }),
+    m({ id: "d", address: "noreply@shop.example", subject: "Order", preview: "please confirm" }),
+    m({ id: "e", address: "sam@supplier.example", subject: "Re: Contract", preview: "Signed and attached, thanks." }),
+  ], clients, contacts, {}, links);
+  const { client, other } = splitByKind(list);
+  assert.deepEqual(client.map((s) => s.mail.id), ["a"]);
+  assert.deepEqual(other.map((s) => s.mail.id), ["b"]);
+  assert.match(other[0].title, /Reply to Maya: PI renewal/);
+});
+test("each kind can be switched off", () => {
+  const mails = [m({ id: "a", address: "bob@acme.example", flagged: true }), m({ id: "b", flagged: true })];
+  assert.deepEqual(suggest(mails, clients, contacts, {}, links, { client: false, other: true }).map((s) => s.mail.id), ["b"]);
+  assert.deepEqual(suggest(mails, clients, contacts, {}, links, { client: true, other: false }).map((s) => s.mail.id), ["a"]);
+});
+test("other tasks are filed where you choose, or given a client", () => {
+  const [s] = suggest([m({ id: "b", flagged: true })], clients, contacts, {});
+  assert.equal(s.kind, "other");
+  assert.equal(taskFromSuggestion(s, clients, "2026-10-26", "T1").Area, "practice");
+  assert.equal(taskFromSuggestion(s, clients, "2026-10-26", "T1", { area: "personal" }).Area, "personal");
+  const t = taskFromSuggestion(s, clients, "2026-10-26", "T1", { clientKey: "C1" });
+  assert.equal(t.Area, "client"); assert.equal(t.ClientKey, "C1"); assert.equal(t.ClientName, "Acme Ltd");
+  const [c] = suggest([m({ id: "a", address: "bob@acme.example", flagged: true })], clients, contacts, {});
+  assert.equal(c.kind, "client"); assert.equal(taskFromSuggestion(c, clients, "2026-10-26", "T2").Area, "client");
 });

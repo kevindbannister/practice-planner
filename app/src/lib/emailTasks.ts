@@ -1,6 +1,7 @@
 // Email suggestions: looks at your recent inbox and picks out emails that probably need action,
-// by plain rules (from a client, flagged, wording that asks for something). Each one is offered
-// on the Today screen to add as a task or dismiss; nothing is made without you. Optionally the
+// by plain rules (from a client, flagged, wording that asks for something). They come in two kinds:
+// client tasks (the sender is one of your clients) and other tasks (suppliers, colleagues, anyone
+// else). Each one is offered on the Today screen to add as a task or dismiss; nothing is made without you. Optionally the
 // AI can look at the subject and a short preview to judge better (a separate switch, off by default).
 import { Client } from "./domain";
 import { Graph } from "./graph";
@@ -19,13 +20,20 @@ export type Mail = {
   link?: string;
 };
 
-export type EmailPrefs = { enabled: boolean; ai: boolean; days: number };
-export const DEFAULT_EMAIL_PREFS: EmailPrefs = { enabled: false, ai: false, days: 3 };
+/** client: suggest tasks from clients' emails. other: suggest tasks from everyone else's. */
+export type EmailPrefs = { enabled: boolean; ai: boolean; days: number; client: boolean; other: boolean };
+export const DEFAULT_EMAIL_PREFS: EmailPrefs = { enabled: false, ai: false, days: 3, client: true, other: true };
+
+/** A client task is from one of your clients; an other task is from anyone else. */
+export type SuggestionKind = "client" | "other";
+/** Where an other task can be filed (or it can be given a client instead). */
+export type OtherArea = "practice" | "personal" | "inbox";
 
 export type Handled = Record<string, { how: "added" | "dismissed"; on: string }>;
 
 export type Suggestion = {
   mail: Mail;
+  kind: SuggestionKind;
   clientKey?: string;
   title: string;
   why: string;
@@ -92,9 +100,16 @@ export function clientOf(address: string, clients: Client[], contacts: Row[], li
 const NOISE_SENDER = /(no-?reply|do-?not-?reply|notifications?@|newsletter|mailer|marketing|updates?@|bounce|alerts?@)/i;
 const NOISE_SUBJECT = /(newsletter|unsubscribe|webinar|invoice from|your receipt|order confirmation|delivered|out of office|automatic reply|undeliverable)/i;
 const ASKS = /(can you|could you|would you|please (?:can|could|let|send|confirm|advise|call|review|check)|let me know|need (?:you|to)|urgent|asap|deadline|by (?:monday|tuesday|wednesday|thursday|friday|tomorrow|today|the \d)|chasing|reminder|query|question|following up|waiting (?:for|on)|attached)/i;
+/** A real request, not just "attached": what an other email needs (unless flagged) to be suggested. */
+const REQUESTS = new RegExp(ASKS.source.replace("|attached)", ")"), "i");
 const TAXY = /(hmrc|companies house|vat|self assessment|payroll|accounts|tax return|corporation tax|p11d|cis|bank statement|confirmation statement)/i;
-/** Emails scoring at least this are suggested. */
+/** Client emails scoring at least this are suggested. */
 export const THRESHOLD = 2;
+/**
+ * Other emails need less, because they can't score for being from a client: a real person (never
+ * automatic mail) asking for something is enough. Chatter that asks for nothing still isn't.
+ */
+export const OTHER_THRESHOLD = 1.5;
 
 /** Score one email by the rules, with the reasons it gives. Exposed so the rules can be tested. */
 export function scoreMail(m: Mail, clientKey?: string, byDomain = false): { score: number; reasons: string[] } {
@@ -111,16 +126,18 @@ export function scoreMail(m: Mail, clientKey?: string, byDomain = false): { scor
 }
 
 /** Suggestions from the inbox, best first, leaving out ones already added or dismissed. */
-export function suggest(mails: Mail[], clients: Client[], contacts: Row[], handled: Handled, links: Row[] = []): Suggestion[] {
+export function suggest(mails: Mail[], clients: Client[], contacts: Row[], handled: Handled, links: Row[] = [], kinds: { client: boolean; other: boolean } = { client: true, other: true }): Suggestion[] {
   const out: Suggestion[] = [];
   for (const m of mails) {
     if (handled[m.id]) continue;
     const clientKey = clientOf(m.address, clients, contacts, links);
+    const kind: SuggestionKind = clientKey ? "client" : "other";
+    if (!kinds[kind]) continue;
     const byDomain = !!clientKey && matchClient(m.address, clients)?.by === "domain";
     const { score, reasons } = scoreMail(m, clientKey, byDomain);
-    if (score < THRESHOLD) continue;
+    if (kind === "client" ? score < THRESHOLD : score < OTHER_THRESHOLD || !(m.flagged || REQUESTS.test(`${m.subject} ${m.preview}`))) continue;
     const who = clientKey ? clients.find((c) => c.Key === clientKey)?.Title : m.from;
-    out.push({ mail: m, clientKey, score, why: reasons.join(" · "), title: `Reply to ${who || "email"}: ${m.subject}`.slice(0, 120) });
+    out.push({ mail: m, kind, clientKey, score, why: reasons.join(" · "), title: `Reply to ${who || "email"}: ${m.subject}`.slice(0, 120) });
   }
   return out.sort((a, b) => b.score - a.score || b.mail.received.localeCompare(a.mail.received));
 }
@@ -148,11 +165,21 @@ export function aiPayload(list: Suggestion[], clients: Client[], names: boolean)
   }));
 }
 
-/** The task to make from a suggestion. */
-export function taskFromSuggestion(s: Suggestion, clients: Client[], planned: string, key: string): Row {
-  const c = s.clientKey ? clients.find((x) => x.Key === s.clientKey) : undefined;
+/** Split suggestions into client tasks and other tasks, keeping their order. */
+export function splitByKind(list: Suggestion[]): Record<SuggestionKind, Suggestion[]> {
+  return { client: list.filter((s) => s.kind === "client"), other: list.filter((s) => s.kind === "other") };
+}
+
+/**
+ * The task to make from a suggestion. A client task is filed as client work for that client. An other
+ * task goes where you choose (practice admin by default), or to a client you pick if it's really about one.
+ */
+export function taskFromSuggestion(s: Suggestion, clients: Client[], planned: string, key: string, file: { clientKey?: string; area?: OtherArea } = {}): Row {
+  const ck = s.clientKey || file.clientKey;
+  const c = ck ? clients.find((x) => x.Key === ck) : undefined;
   return {
     Key: key, Title: s.title, ClientKey: c?.Key || "", ClientName: c?.Title || "", PlannedDate: planned, DueDate: s.due || "",
+    Area: c ? "client" : file.area || "practice",
     EstimateHours: s.hours || 0.5, Status: "Open", Type: "Email",
     Notes: `From an email by ${s.mail.from || s.mail.address} on ${s.mail.received.slice(0, 10)}: ${s.mail.subject}${s.mail.link ? `\n${s.mail.link}` : ""}`,
   };

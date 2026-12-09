@@ -157,7 +157,7 @@ export function MailPage() {
     let d = todayIso();
     while (weekday(d) > 5) d = addDays(d, 1);
     try {
-      await create("Tasks", taskFromSuggestion({ mail: m, clientKey: o?.clientKey, title: `Reply to ${who || "email"}: ${m.subject}`.slice(0, 120), why: "", score: 0 }, data.clients, d, newKey("T")));
+      await create("Tasks", taskFromSuggestion({ mail: m, kind: o?.clientKey ? "client" : "other", clientKey: o?.clientKey, title: `Reply to ${who || "email"}: ${m.subject}`.slice(0, 120), why: "", score: 0 }, data.clients, d, newKey("T"), { area: "inbox" }));
       setAdded((s) => new Set(s).add(m.id));
       setNote("Task added for today. Find it on the plan.");
     } catch {

@@ -144,6 +144,7 @@ export class FakeGraph implements Graph {
       m("in-7", "inbox", "Jo Bright", "jo@brightbakes.example", "Re: Engagement letter", "<p>Signed and attached, thanks.</p>", 50, { read: true, attach: true }),
       m("in-8", "inbox", "Companies House", "noreply@companieshouse.example", "Confirmation statement reminder", "<p>Your confirmation statement is due soon.</p>", 60, { read: true }),
       m("in-9", "inbox", "Elm Street Software", "sales@elmstreet.example", "Your invoice from Elm Street", "<p>Invoice 2291 is attached.</p>", 90, { read: true, attach: true }),
+      m("in-11", "inbox", "Maya Patel", "maya@pinebrokers.example", "Professional indemnity renewal", "<p>Hi,</p><p>Your PI cover renews on 1 December. Could you send the signed proposal form back by Friday?</p><p>Maya</p>", 12),
       m("in-10", "inbox", "Dan Lee", "dan@leeplumbing.example", "Van tax question", "<p>Sam asked me to check: is the van tax deductible?</p>", 100),
       out("dr-1", "drafts", { name: "Jo Bright", address: "jo@brightbakes.example" }, "Year-end accounts: what I need", "<p>Hi Jo, to finish your accounts I need your bank statements and sales summary.</p>", 6),
       out("se-1", "sent", { name: "Jo Bright", address: "jo@brightbakes.example" }, "Re: VAT return question", "<p>Hi Jo, yes, it goes through the return. I'll confirm the figures on Friday.</p>", 52),
