@@ -94,5 +94,23 @@ export function FocusSync() {
     }
   }, [data.tasks, s.prefs.on, me, status]);
 
+  // Calm settings apply across the whole app while Focus mode is on
+  const calm = s.prefs.on ? s.prefs.calm : undefined;
+  useEffect(() => { applyCalm(calm); }, [calm?.counts, calm?.motion, calm?.overdue, calm?.text, calm?.font]); // eslint-disable-line react-hooks/exhaustive-deps
+
   return null;
 }
+
+const READING_FONT = "https://fonts.googleapis.com/css2?family=Lexend:wght@400;600;700&display=swap";
+/** Put the calm settings on the page: attributes the stylesheet reads, and the reading font when it's chosen. */
+export function applyCalm(c?: { counts: boolean; motion: boolean; overdue: boolean; text: string; font: string }) {
+  const h = document.documentElement;
+  const flag = (name: string, on: boolean, value = "") => (on ? h.setAttribute(name, value) : h.removeAttribute(name));
+  flag("data-calm-counts", !!c?.counts); flag("data-calm-motion", !!c?.motion); flag("data-calm-overdue", !!c?.overdue);
+  flag("data-text", !!c && c.text !== "normal", c?.text || ""); flag("data-font", c?.font === "reading", "reading");
+  if (c?.font === "reading" && !document.getElementById("pp-reading-font")) {
+    const l = document.createElement("link"); l.id = "pp-reading-font"; l.rel = "stylesheet"; l.href = READING_FONT; document.head.appendChild(l);
+  }
+}
+/** Whether overdue work should be shown calmly, in working days (Focus mode's calm setting). */
+export const useCalmOverdue = () => { const p = useState_().prefs; return p.on && p.calm.overdue; };

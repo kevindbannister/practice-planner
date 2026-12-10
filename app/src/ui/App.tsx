@@ -43,6 +43,7 @@ import { setPayrollDemo } from "./payrollDemo";
 import { CoSecSync, setCoSecDemo } from "./cosecKit";
 import { TimerChip } from "./JobTime";
 import { FocusSync, useFocusOn } from "./focusStore";
+import { FocusNudge } from "./FocusNudge";
 import { AdfinKeepAlive } from "./adfinKit";
 import { DesignSync } from "./DesignSync";
 import { useSales } from "./salesKit";
@@ -216,6 +217,7 @@ export function App({ demo }: { demo: boolean }) {
             <QuickAddProvider ready={status === "ready"}>
             <NavPrefsSync />
             <FocusSync />
+            <FocusNudge />
             <AssistantProvider>
               <>
                 <AppearanceSync />

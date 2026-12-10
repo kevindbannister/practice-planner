@@ -71,13 +71,14 @@ Do not store credentials, client data, authentication codes or secrets in GitHub
 
 ## Focus mode (ADHD) — part of Priority 3, Practice Workflow
 
-A per-person way of seeing and doing your own work, designed with ADHD in mind. Each person turns it on for themselves; nothing changes for anyone else, and points are private. Tracked in the Development Hub under Practice › Focus mode (ADHD), with the milestone "Focus mode (ADHD) complete". No order or target date agreed yet for parts 2–5.
+A per-person way of seeing and doing your own work, designed with ADHD in mind. Each person turns it on for themselves; nothing changes for anyone else, and points are private. Tracked in the Development Hub under Practice › Focus mode (ADHD), with the milestone "Focus mode (ADHD) complete". All five parts are built and ready for testing.
 
 1. **Now card, energy matrix and points** — built (V41.1, Ready for testing). One next thing to do with Start / Done / Not now / Snooze; work in Urgent / Deadline / Admin / Creative by how soon and how much energy; My energy steers Now; points for starting and finishing, a daily target and forgiving streaks.
-2. **Game, round two** — planned. Boss battles for big jobs, badges, levels, and an optional team leaderboard that is off unless the team opts in.
-3. **Calmer screens and kinder deadlines** — planned. App-wide: hide badges and non-urgent banners, Show more instead of long lists, no animation; deadlines as working days everywhere; overdue in a calm colour with a Re-plan button (statutory deadlines never moved); larger text and a dyslexia-friendly font.
-4. **Getting started** — planned. Focus timer linked to time recording, a nudge when a timer runs well past plan, pick-your-top-3 each day, quick capture to an inbox.
-5. **Breaking work down and coming back** — planned. Break it down into 5–15 minute steps, a welcome-back prompt after a break, an optional end-of-day summary.
+2. **Game, round two** — built (V41.9, Ready for testing). Levels from total points, 12 badges, boss battles for big jobs (3+ stages or 6+ hours; a hit for each stage moved on, a bonus for finishing), and a team leaderboard of this week's points that each person joins for themselves (off by default; shows only once two people have joined).
+3. **Calmer screens and kinder deadlines** — built (V41.9, Ready for testing). Personal settings applied across the app while Focus mode is on: hide counts and number badges, no animation, overdue work in a calm colour counted in working days (plan cards and Focus), a Re-plan button on overdue work in Focus (jobs get a planned date; the statutory deadline never moves), larger text and a reading-friendly font (Lexend). Not yet: Show more instead of long lists outside Focus, and hiding non-urgent banners.
+4. **Getting started** — built (V41.9, Ready for testing). Focus timer (minutes on and off of your choosing) that runs the job timer for jobs and adds the time to the task for tasks; a nudge anywhere in the app when a timer has run longer than you set (default 90 minutes); pick your top 3 on the first visit each day (they come first on Now, with a bonus for finishing all three); quick capture to the Inbox.
+5. **Breaking work down and coming back** — built (V41.9, Ready for testing). Break it down into 5–15 minute steps (the job's remaining stages, then steps for the type of work; each becomes a task on the job or under the task); welcome back after 30 minutes away (carry on with what you started today); an optional end-of-day summary (points, tasks finished, time recorded, focus sessions, top 3).
+6. **Your own four boxes** — built (V41.9). Each person names their boxes (three starting sets or their own names), what the two columns mean, and words that put work in each column. Saving warns that all work will be re-sorted and energy choices cleared, then asks them to review.
 
 ## Operating rhythm
 
@@ -98,4 +99,5 @@ Codebase includes substantial modules for planning, client lifecycle, accounts, 
 - 2026-11-06: Keep SharePoint for development; migrate after database structure is proven.
 - 2026-11-06: Priorities set to reliability → accounts/working papers → practice workflows → reporting/advisory → tax/filing.
 - 2026-11-06: Start third-party API applications now as a parallel workstream.
+- 2026-12-10: Build Focus mode parts 2–5 and personal box names; the leaderboard is opt-in per person and shows only this week's points.
 - 2026-12-09: Add **Focus mode (ADHD)** as a per-person option under Practice Workflow; points stay private and are never used to judge performance.

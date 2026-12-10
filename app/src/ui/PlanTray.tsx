@@ -14,6 +14,8 @@ import { progress, readSubtasks } from "../lib/subtasks";
 import { inFinalise, planHours, waitState, waitingForClient } from "../lib/waiting";
 import { CardField } from "./CardOptions";
 import { Horizon, inHorizon } from "../lib/trayFilter";
+import { useCalmOverdue } from "./focusStore";
+import { workingDaysUntil } from "../lib/focus";
 
 export type { Horizon };
 
@@ -74,6 +76,8 @@ export function PlanCard({
   const flags = on("flags") && !i.done && (i.urgent || (!i.held && (st.state === "overdue" || st.state === "tight")) || (i.planned && i.planned < today));
   const late = !i.done ? plannedLate(i.row) : null; // planned for a day after its deadline
   const showDeadline = on("deadline") && !!i.deadline;
+  const calm = useCalmOverdue();
+  const lateBy = calm && i.deadline ? -workingDaysUntil(today, String(i.deadline).slice(0, 10)) : -st.days!;
   return (
     <button
       type="button"
@@ -150,7 +154,7 @@ export function PlanCard({
         <span className="pcard-foot">
           {showDeadline && <span className="mono" style={{ fontSize: 13 }}>Due {fmtDate(i.deadline!, { year: i.deadline!.slice(0, 4) !== today.slice(0, 4) })}</span>}
           {on("flags") && i.urgent && <span className="chip red">Urgent</span>}
-          {on("flags") && !i.held && st.state === "overdue" && <span className="chip red">{-st.days!}d late</span>}
+          {on("flags") && !i.held && st.state === "overdue" && <span className="chip red">{calm ? `${lateBy} working day${lateBy === 1 ? "" : "s"} over` : `${-st.days!}d late`}</span>}
           {on("flags") && !i.held && st.state === "tight" && <span className="chip amber">Tight · {st.days}d</span>}
           {on("flags") && i.planned && i.planned < today && <span className="chip amber">Planned {fmtDate(i.planned, { year: false })}</span>}
         </span>

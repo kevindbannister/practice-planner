@@ -8,19 +8,52 @@
 // - Points: for starting as well as finishing. Streaks forgive a missed day ("4 of the last 5"). Points are your own: they are
 //   never shown to anyone else or used to judge performance.
 //
+// - Your own four boxes: rename them and say which words mean routine or thinking work (changing them re-sorts everything).
+// - Game: levels, badges and boss battles (a big job worn down stage by stage); an opt-in team leaderboard.
+// - Calm: fewer counts and no animation app-wide, larger text, a reading-friendly font, overdue work in a calm colour.
+// - Getting started: a focus timer that records time, a nudge when a timer runs long, top 3 for the day, quick capture.
+// - Breaking work down and coming back: small steps, welcome back after a break, an end-of-day summary.
+//
 // Everything is kept in one setting per person (focusKey), so it follows them between computers.
 
 export type Energy = "low" | "high";
 export type Quadrant = "urgent" | "deadline" | "admin" | "creative";
 export type Mood = "low" | "medium" | "high";
 
-export const QUADRANTS: { key: Quadrant; label: string; icon: string; soon: boolean; energy: Energy; blurb: string }[] = [
-  { key: "urgent", label: "Urgent", icon: "⚡", soon: true, energy: "low", blurb: "Quick and needed soon" },
-  { key: "deadline", label: "Deadline", icon: "🎯", soon: true, energy: "high", blurb: "Thinking work with a date coming" },
-  { key: "admin", label: "Admin", icon: "📋", soon: false, energy: "low", blurb: "Routine, no rush" },
-  { key: "creative", label: "Creative", icon: "💡", soon: false, energy: "high", blurb: "Thinking work, no rush" },
+export type BoxText = { label: string; icon: string; blurb: string };
+export type Boxes = {
+  preset: string;
+  names: Record<Quadrant, BoxText>;
+  /** What the two columns mean (left is routine / low energy, right is thinking / high energy). */
+  left: string; right: string;
+  /** Extra words (comma separated) that put work in the left or right column, checked before the built-in guess. */
+  leftWords: string; rightWords: string;
+};
+export const BOX_PRESETS: { key: string; name: string; boxes: Omit<Boxes, "preset" | "leftWords" | "rightWords"> }[] = [
+  { key: "standard", name: "Urgent, Deadline, Admin, Creative", boxes: { left: "Low energy · routine", right: "High energy · thinking", names: {
+    urgent: { label: "Urgent", icon: "⚡", blurb: "Quick and needed soon" }, deadline: { label: "Deadline", icon: "🎯", blurb: "Thinking work with a date coming" },
+    admin: { label: "Admin", icon: "📋", blurb: "Routine, no rush" }, creative: { label: "Creative", icon: "💡", blurb: "Thinking work, no rush" } } } },
+  { key: "wins", name: "Quick wins, Deep work, Routine, Ideas", boxes: { left: "Quick and easy", right: "Needs a clear head", names: {
+    urgent: { label: "Quick wins", icon: "✅", blurb: "Easy, and needed soon" }, deadline: { label: "Deep work", icon: "🧠", blurb: "Hard thinking with a date coming" },
+    admin: { label: "Routine", icon: "🔁", blurb: "Easy, whenever" }, creative: { label: "Ideas", icon: "🌱", blurb: "Hard thinking, whenever" } } } },
+  { key: "batch", name: "Do now, Schedule, Batch, Explore", boxes: { left: "Can do on autopilot", right: "Needs focus time", names: {
+    urgent: { label: "Do now", icon: "🔥", blurb: "Small and pressing" }, deadline: { label: "Schedule", icon: "📅", blurb: "Book focus time before the date" },
+    admin: { label: "Batch", icon: "📦", blurb: "Group these and do them together" }, creative: { label: "Explore", icon: "🧭", blurb: "When you have the headspace" } } } },
 ];
+export const defaultBoxes = (): Boxes => ({ preset: "standard", ...JSON.parse(JSON.stringify(BOX_PRESETS[0].boxes)), leftWords: "", rightWords: "" });
+const QPOS: { key: Quadrant; soon: boolean; energy: Energy }[] = [
+  { key: "urgent", soon: true, energy: "low" }, { key: "deadline", soon: true, energy: "high" },
+  { key: "admin", soon: false, energy: "low" }, { key: "creative", soon: false, energy: "high" },
+];
+export type BoxDef = { key: Quadrant; label: string; icon: string; soon: boolean; energy: Energy; blurb: string };
+/** The four boxes as this person has named them, in screen order (top row first, left column first). */
+export const boxesOf = (b: Boxes = defaultBoxes()): BoxDef[] => QPOS.map((q) => ({ ...q, ...b.names[q.key] }));
+export const QUADRANTS: BoxDef[] = boxesOf();
 export const quadrantOf = (soon: boolean, energy: Energy): Quadrant => (soon ? (energy === "low" ? "urgent" : "deadline") : energy === "low" ? "admin" : "creative");
+/** Whether a change to the boxes changes how work is sorted or named, so the person is warned and asked to review. */
+export const boxesDiffer = (a: Boxes, b: Boxes) => JSON.stringify({ ...a, preset: "" }) !== JSON.stringify({ ...b, preset: "" });
+const wordList = (t: string) => t.split(/[,\n]/).map((w) => w.trim().toLowerCase()).filter((w) => w.length >= 2).slice(0, 60);
+const hasWord = (name: string, words: string[]) => { const t = ` ${name.toLowerCase().replace(/[^a-z0-9&]+/g, " ")} `; return words.some((w) => t.includes(` ${w.replace(/[^a-z0-9&]+/g, " ").trim()} `)); };
 
 export type FocusPrefs = {
   on: boolean;
@@ -45,12 +78,36 @@ export type FocusPrefs = {
   days: Record<string, number>;
   /** The points already given, so nothing scores twice (e.g. "done:T12", "start:J4:2026-12-09"). */
   awarded: string[];
+  /** Your four boxes; after a change, review is true until you say you've looked them over. */
+  boxes: Boxes; review: boolean;
+  /** Counts for badges. */
+  stats: Stats;
+  /** Big jobs being fought as bosses: the stage each was at when last seen. */
+  bosses: Record<string, number>;
+  /** Show my weekly points to others who have also opted in. */
+  leaderboard: boolean;
+  calm: Calm;
+  /** Focus timer: minutes on, minutes off; nudge when any timer has run this many minutes. */
+  sessionMinutes: number; breakMinutes: number; nudgeMinutes: number;
+  timer?: FocusTimer;
+  top3?: { date: string; keys: string[] };
+  /** The last thing you started, for "welcome back". */
+  last?: { key: string; title: string; client: string; at: string };
+  /** End-of-day summary: shown after this time (hh:mm), once a day. */
+  summary: boolean; summaryAt: string; summaryDate: string;
 };
+export type Stats = { starts: number; done: number; urgent: number; sessions: number; focus: number; bosses: number; steps: number; comeback: number; top3: number };
+export type Calm = { counts: boolean; motion: boolean; overdue: boolean; text: "normal" | "large" | "larger"; font: "standard" | "reading" };
+export type FocusTimer = { key: string; kind: "job" | "task"; title: string; started: string; minutes: number; phase: "focus" | "break" };
 
 export const defaultFocus = (): FocusPrefs => ({
   on: false, updated: "", soonDays: 10, target: 50, celebrate: true, sound: false, mineOnly: true,
   energyByItem: {}, energyByType: {}, snoozed: {}, snoozes: {}, days: {}, awarded: [],
+  boxes: defaultBoxes(), review: false, stats: emptyStats(), bosses: {}, leaderboard: false,
+  calm: { counts: false, motion: false, overdue: false, text: "normal", font: "standard" },
+  sessionMinutes: 25, breakMinutes: 5, nudgeMinutes: 90, summary: false, summaryAt: "16:30", summaryDate: "",
 });
+export const emptyStats = (): Stats => ({ starts: 0, done: 0, urgent: 0, sessions: 0, focus: 0, bosses: 0, steps: 0, comeback: 0, top3: 0 });
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const strMap = <T extends string>(v: unknown, ok: (x: unknown) => x is T): Record<string, T> => {
@@ -75,7 +132,36 @@ export function readFocus(raw: unknown): FocusPrefs | undefined {
     energyByItem: strMap(raw.energyByItem, isEnergy), energyByType: strMap(raw.energyByType, isEnergy),
     snoozed: strMap(raw.snoozed, isDate), snoozes: counts, days: nums,
     awarded: Array.isArray(raw.awarded) ? raw.awarded.filter((x): x is string => typeof x === "string").slice(-KEEP_AWARDS) : [],
+    boxes: readBoxes(raw.boxes), review: raw.review === true, stats: readStats(raw.stats), bosses: numMap(raw.bosses), leaderboard: raw.leaderboard === true,
+    calm: readCalm(raw.calm),
+    sessionMinutes: clampInt(raw.sessionMinutes, 5, 120, d.sessionMinutes), breakMinutes: clampInt(raw.breakMinutes, 1, 60, d.breakMinutes), nudgeMinutes: clampInt(raw.nudgeMinutes, 20, 480, d.nudgeMinutes),
+    timer: readTimer(raw.timer),
+    top3: isObj(raw.top3) && isDate(raw.top3.date) && Array.isArray(raw.top3.keys) ? { date: raw.top3.date, keys: raw.top3.keys.filter((x): x is string => typeof x === "string").slice(0, 3) } : undefined,
+    last: isObj(raw.last) && typeof raw.last.key === "string" && typeof raw.last.at === "string" ? { key: raw.last.key, title: String(raw.last.title || ""), client: String(raw.last.client || ""), at: raw.last.at } : undefined,
+    summary: raw.summary === true, summaryAt: typeof raw.summaryAt === "string" && /^\d{2}:\d{2}$/.test(raw.summaryAt) ? raw.summaryAt : d.summaryAt,
+    summaryDate: isDate(raw.summaryDate) ? raw.summaryDate : "",
   };
+}
+const str = (v: unknown, d: string, max = 80) => (typeof v === "string" ? v.slice(0, max) : d);
+function readBoxes(v: unknown): Boxes {
+  const d = defaultBoxes();
+  if (!isObj(v)) return d;
+  const names = { ...d.names };
+  if (isObj(v.names)) for (const q of Object.keys(names) as Quadrant[]) {
+    const x = v.names[q];
+    if (isObj(x)) names[q] = { label: str(x.label, d.names[q].label, 30).trim() || d.names[q].label, icon: str(x.icon, d.names[q].icon, 8), blurb: str(x.blurb, d.names[q].blurb, 80) };
+  }
+  return { preset: str(v.preset, "custom", 20), names, left: str(v.left, d.left, 40), right: str(v.right, d.right, 40), leftWords: str(v.leftWords, "", 600), rightWords: str(v.rightWords, "", 600) };
+}
+function readStats(v: unknown): Stats { const d = emptyStats(); if (!isObj(v)) return d; for (const k of Object.keys(d) as (keyof Stats)[]) d[k] = clampInt(v[k], 0, 1e7, 0); return d; }
+const numMap = (v: unknown): Record<string, number> => { const o: Record<string, number> = {}; if (isObj(v)) for (const [k, x] of Object.entries(v)) if (Number.isFinite(Number(x))) o[k] = Number(x); return o; };
+function readCalm(v: unknown): Calm {
+  const o = isObj(v) ? v : {};
+  return { counts: o.counts === true, motion: o.motion === true, overdue: o.overdue === true, text: o.text === "large" || o.text === "larger" ? o.text : "normal", font: o.font === "reading" ? "reading" : "standard" };
+}
+function readTimer(v: unknown): FocusTimer | undefined {
+  if (!isObj(v) || typeof v.key !== "string" || typeof v.started !== "string" || Number.isNaN(Date.parse(v.started))) return undefined;
+  return { key: v.key, kind: v.kind === "job" ? "job" : "task", title: String(v.title || ""), started: v.started, minutes: clampInt(v.minutes, 1, 120, 25), phase: v.phase === "break" ? "break" : "focus" };
 }
 
 /** Two copies (this device's and the account's) made one: settings from whichever changed last, points from both. */
@@ -84,7 +170,8 @@ export function mergeFocus(a: FocusPrefs, b: FocusPrefs): FocusPrefs {
   const days: Record<string, number> = { ...old.days };
   for (const [k, v] of Object.entries(neu.days)) days[k] = Math.max(days[k] || 0, v);
   const awarded = [...new Set([...old.awarded, ...neu.awarded])].slice(-KEEP_AWARDS);
-  return { ...neu, days: trimDays(days), awarded };
+  const stats = { ...neu.stats }; for (const k of Object.keys(stats) as (keyof Stats)[]) stats[k] = Math.max(old.stats[k] || 0, neu.stats[k] || 0);
+  return { ...neu, days: trimDays(days), awarded, stats };
 }
 const trimDays = (d: Record<string, number>) => Object.fromEntries(Object.entries(d).sort(([x], [y]) => x.localeCompare(y)).slice(-KEEP_DAYS));
 export const sameFocus = (a: FocusPrefs, b: FocusPrefs) => JSON.stringify(a) === JSON.stringify(b);
@@ -132,13 +219,17 @@ export type FocusItem = {
 const LOW = /\b(chas\w*|remind\w*|email\w*|call|calls|calling|phone|post|send|file|filing|upload\w*|scan\w*|tidy|update\w*|renew\w*|invoice\w*|payroll|rti|p60|p11d|pension\w*|confirmation statement|cs01|book-?keeping|bank rec\w*|reconcil\w*|cis|admin\w*|sign\w*|book\w*|chase|onboard\w*|id check|aml check|engagement letter|letter|forward|request\w*)\b/i;
 const HIGH = /\b(accounts?|year.?end|tax return|self.?assessment|sa100|sa800|corporation tax|ct600|tax plan\w*|planning|advis\w*|review\w*|forecast\w*|budget\w*|management accounts|r ?& ?d|valuation|restructur\w*|proposal\w*|strategy|analys\w*|report\w*|vat return|vat)\b/i;
 /** A first guess at the energy a piece of work takes, from its name. Jobs default to thinking work, tasks to routine. */
-export function guessEnergy(name: string, kind: "job" | "task"): Energy {
+export function guessEnergy(name: string, kind: "job" | "task", boxes?: Boxes): Energy {
+  if (boxes) {
+    if (hasWord(name, wordList(boxes.leftWords))) return "low";
+    if (hasWord(name, wordList(boxes.rightWords))) return "high";
+  }
   if (LOW.test(name)) return "low";
   if (HIGH.test(name)) return "high";
   return kind === "job" ? "high" : "low";
 }
 export const energyOf = (it: FocusItem, p: FocusPrefs): Energy =>
-  p.energyByItem[it.key] || (it.typeKey && p.energyByType[it.typeKey]) || guessEnergy(it.typeName || it.title, it.kind);
+  p.energyByItem[it.key] || (it.typeKey && p.energyByType[it.typeKey]) || guessEnergy(it.typeName || it.title, it.kind, p.boxes);
 export const isSoon = (it: FocusItem, today: string, soonDays: number) => it.flagged || (!!it.due && workingDaysUntil(today, it.due) <= soonDays);
 export const isSnoozed = (it: FocusItem, p: FocusPrefs, today: string) => !!p.snoozed[it.key] && p.snoozed[it.key] > today;
 
@@ -167,7 +258,10 @@ export const ORDER: Record<Mood, Quadrant[]> = {
 };
 /** The one thing to do now: not blocked, not snoozed, not skipped this visit. */
 export function nextUp(placed: Placed[], mood: Mood, p: FocusPrefs, today: string, skipped: ReadonlySet<string> = new Set()): Placed | undefined {
-  const m = matrix(placed.filter((it) => !it.blocked && !isSnoozed(it, p, today) && !skipped.has(it.key)));
+  const ready = placed.filter((it) => !it.blocked && !isSnoozed(it, p, today) && !skipped.has(it.key));
+  // your top 3 for today come first, in the order you picked them
+  if (p.top3?.date === today) for (const k of p.top3.keys) { const hit = ready.find((it) => it.key === k); if (hit) return hit; }
+  const m = matrix(ready);
   for (const q of ORDER[mood]) if (m[q].length) return m[q][0];
   return undefined;
 }
@@ -208,3 +302,107 @@ export function streak(p: FocusPrefs, today: string, of = 5): { hit: number; of:
   return { hit: days.filter((x) => x.hit).length, of, days };
 }
 export const totalPoints = (p: FocusPrefs) => Object.values(p.days).reduce((a, b) => a + b, 0);
+
+/** Count something towards badges. */
+export const bump = (p: FocusPrefs, k: keyof Stats, by = 1): FocusPrefs => ({ ...p, stats: { ...p.stats, [k]: (p.stats[k] || 0) + by } });
+
+/* ---------------------------------------------------------------- your own boxes */
+
+/** New boxes: everything is re-sorted, so the energy you chose for items and types is cleared and you're asked to review. */
+export function applyBoxes(p: FocusPrefs, boxes: Boxes, now: string): FocusPrefs {
+  return { ...p, updated: now, boxes, review: true, energyByItem: {}, energyByType: {} };
+}
+/** How many choices a change to the boxes would clear. */
+export const choicesCleared = (p: FocusPrefs) => Object.keys(p.energyByItem).length + Object.keys(p.energyByType).length;
+
+/* ---------------------------------------------------------------- game: levels, badges, bosses */
+
+export const LEVELS: { at: number; name: string }[] = [
+  { at: 0, name: "Getting going" }, { at: 100, name: "Warming up" }, { at: 250, name: "Steady" }, { at: 500, name: "On a roll" },
+  { at: 900, name: "In the flow" }, { at: 1500, name: "Unstoppable" }, { at: 2400, name: "Calm and in control" }, { at: 3600, name: "Focus master" },
+];
+/** Your level from all the points you've earned, and how far to the next one. */
+export function levelOf(total: number): { level: number; name: string; from: number; to?: number; pct: number } {
+  let i = 0; while (i + 1 < LEVELS.length && total >= LEVELS[i + 1].at) i++;
+  const from = LEVELS[i].at, to = LEVELS[i + 1]?.at;
+  return { level: i + 1, name: LEVELS[i].name, from, to, pct: to ? Math.round(((total - from) / (to - from)) * 100) : 100 };
+}
+export type Badge = { key: string; icon: string; name: string; how: string; got: boolean; progress?: string };
+export function badges(p: FocusPrefs, today: string): Badge[] {
+  const s = p.stats, st = streak(p, today), total = totalPoints(p);
+  const b = (key: string, icon: string, name: string, how: string, have: number, need: number): Badge => ({ key, icon, name, how, got: have >= need, progress: have >= need ? undefined : `${Math.min(have, need)} of ${need}` });
+  return [
+    b("first-start", "🚀", "Off the blocks", "Start something from Focus", s.starts, 1),
+    b("urgent-10", "⚡", "Firefighter", "Clear 10 urgent items", s.urgent, 10),
+    b("done-25", "✅", "Ticker", "Finish 25 tasks", s.done, 25),
+    b("done-100", "🏅", "Centurion", "Finish 100 tasks", s.done, 100),
+    b("focus-10", "⏱️", "In the zone", "Complete 10 focus timer sessions", s.focus, 10),
+    b("boss-1", "🐉", "Boss slayer", "Finish a boss job", s.bosses, 1),
+    b("boss-5", "👑", "Dragon tamer", "Finish 5 boss jobs", s.bosses, 5),
+    b("steps-5", "🪜", "Step by step", "Break 5 things down into steps", s.steps, 5),
+    b("comeback", "🔄", "Came back to it", "Finish something you'd snoozed twice", s.comeback, 1),
+    b("top3-5", "🥉", "Top of the list", "Finish all your top 3 on 5 days", s.top3, 5),
+    b("streak", "🔥", "Five for five", "Hit your target 5 working days running", st.hit, 5),
+    b("points-1000", "💎", "Thousand club", "Earn 1,000 points", total, 1000),
+  ];
+}
+export const BOSS_POINTS = { hit: 5, slain: 25 } as const;
+export type Boss = { key: string; title: string; client: string; clientKey: string; due: string; hp: number; max: number; stage: string };
+/**
+ * Bosses: your big jobs (three or more stages, or six hours or more), each worn down a stage at a time. The ones due soonest
+ * come first.
+ */
+export function bossesOf(jobs: { key: string; title: string; client: string; clientKey: string; due: string; stageNo: number; stages: string[]; hours: number }[], limit = 3): Boss[] {
+  return jobs.filter((j) => j.stages.length >= 3 || j.hours >= 6)
+    .map((j) => {
+      const max = Math.max(1, j.stages.length || 1);
+      const at = Math.min(Math.max(1, j.stageNo || 1), max);
+      return { key: j.key, title: j.title, client: j.client, clientKey: j.clientKey, due: j.due, hp: max - at + 1, max, stage: j.stages[at - 1] || "" };
+    })
+    .sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999")).slice(0, limit);
+}
+
+/** Points by person for the week (Monday to today) from the settings of those who opted in to the leaderboard. */
+export function leaderboard(entries: { user: string; prefs: FocusPrefs }[], today: string): { user: string; points: number }[] {
+  const d = dayNo(today), dow = (new Date(d * DAY).getUTCDay() + 6) % 7, monday = new Date((d - dow) * DAY).toISOString().slice(0, 10);
+  return entries.filter((e) => e.prefs.on && e.prefs.leaderboard)
+    .map((e) => ({ user: e.user, points: Object.entries(e.prefs.days).filter(([k]) => k >= monday && k <= today).reduce((t, [, v]) => t + v, 0) }))
+    .sort((a, b) => b.points - a.points || a.user.localeCompare(b.user));
+}
+
+/* ---------------------------------------------------------------- getting started: the focus timer */
+
+/** Minutes left on the timer (negative once it has run over). */
+export const timerLeft = (t: FocusTimer, now: Date) => t.minutes - (now.getTime() - Date.parse(t.started)) / 60000;
+export const mmss = (min: number) => { const s = Math.max(0, Math.round(min * 60)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+/** Whether a timer has run long enough to nudge about a break (hyperfocus). */
+export const runningLong = (startedIso: string, now: Date, nudgeMinutes: number) => (now.getTime() - Date.parse(startedIso)) / 60000 >= nudgeMinutes;
+/** Hours to add to a task's recorded time for a finished focus session. */
+export const sessionHours = (t: FocusTimer, now: Date) => Math.round(Math.min(t.minutes * 2, Math.max(0, (now.getTime() - Date.parse(t.started)) / 60000)) / 60 * 100) / 100;
+
+/* ---------------------------------------------------------------- breaking work down */
+
+const STEPS: [RegExp, string[]][] = [
+  [/accounts|year.?end/i, ["Check the records we have and list what's missing", "Bank reconciliation", "Post the year-end adjustments", "Draft the accounts", "Write up the queries for the client"]],
+  [/vat/i, ["Check the bookkeeping is up to date for the quarter", "Reconcile the bank", "Review the VAT report for odd items", "Prepare the return for approval"]],
+  [/self.?assessment|tax return|sa100/i, ["List the income sources from last year", "Check what the client has sent", "Enter the figures", "Review and note the questions"]],
+  [/payroll/i, ["Collect the changes (starters, leavers, hours)", "Run the payroll", "Check the payslips", "Send the RTI and payslips"]],
+  [/tax plan|planning|advis/i, ["Read the notes from the last meeting", "Write the three options", "Work out the figures for each", "Draft the email"]],
+  [/email|reply|letter/i, ["Read it properly and note what's being asked", "Find what you need to answer", "Write a rough reply", "Tidy it and send"]],
+];
+/** Suggested 5–15 minute steps for a piece of work: the job's remaining stages, then steps for the type of work. */
+export function suggestSteps(title: string, typeName: string, remainingStages: string[] = []): string[] {
+  const words = `${typeName} ${title}`;
+  const typed = STEPS.find(([re]) => re.test(words))?.[1] || ["Open it and read what's needed", "Write down the very first step", "Do that first step", "Check it and decide what's next"];
+  const out: string[] = [];
+  for (const x of [...remainingStages.map((st) => `${st}: get it started`), ...typed]) if (!out.some((o) => o.toLowerCase() === x.toLowerCase())) out.push(x);
+  return out.slice(0, 8);
+}
+
+/* ---------------------------------------------------------------- coming back */
+
+/** Whether to offer "welcome back": you started something today and have been away a while. */
+export const welcomeBack = (p: FocusPrefs, now: Date, awaySince: number | undefined, minAway = 30) =>
+  !!p.last && p.last.at.slice(0, 10) === now.toISOString().slice(0, 10) && !!awaySince && (now.getTime() - awaySince) / 60000 >= minAway;
+/** Whether the end-of-day summary is due: switched on, past the time, not shown today. */
+export const summaryDue = (p: FocusPrefs, today: string, hhmm: string) => p.summary && hhmm >= p.summaryAt && p.summaryDate !== today;

@@ -99,3 +99,87 @@ test("a saved copy is checked, and odd values fall back to the defaults", () => 
   assert.deepEqual(p.energyByItem, { a: "low" }); assert.deepEqual(p.days, { "2026-12-09": 12 }); assert.deepEqual(p.snoozed, { b: "2026-12-10" });
   assert.equal(readFocus("x"), undefined);
 });
+
+import { BOX_PRESETS, applyBoxes, badges, bossesOf, boxesDiffer, boxesOf, defaultBoxes, guessEnergy, leaderboard, levelOf, mmss, readFocus as readF, runningLong, sessionHours, suggestSteps, summaryDue, timerLeft, welcomeBack, nextUp as next2, place as place2, defaultFocus as df2 } from "../src/lib/focus";
+
+test("your own boxes: names and column words change the sort, and saving clears choices and asks for a review", () => {
+  const b = defaultBoxes();
+  assert.equal(boxesOf(b)[0].label, "Urgent");
+  const wins = { ...b, ...JSON.parse(JSON.stringify(BOX_PRESETS[1].boxes)), preset: "wins" };
+  assert.equal(boxesOf(wins)[1].label, "Deep work");
+  assert.ok(boxesDiffer(b, wins));
+  assert.ok(!boxesDiffer(b, { ...b, preset: "x" }), "the preset's name alone isn't a change");
+  // custom words win over the built-in guess
+  assert.equal(guessEnergy("Accounts review", "job"), "high");
+  assert.equal(guessEnergy("Accounts review", "job", { ...b, leftWords: "accounts review, bank" }), "low");
+  assert.equal(guessEnergy("Chase records", "task", { ...b, rightWords: "chase records" }), "high");
+  const p = { ...df2(), energyByItem: { J1: "low" as const }, energyByType: { "svc:VAT": "high" as const } };
+  const after = applyBoxes(p, wins, "2026-12-10T10:00:00Z");
+  assert.deepEqual(after.energyByItem, {}); assert.deepEqual(after.energyByType, {}); assert.equal(after.review, true); assert.equal(after.boxes.names.urgent.label, "Quick wins");
+  // saved and read back
+  const back = readF(JSON.parse(JSON.stringify(after)))!;
+  assert.equal(back.boxes.names.creative.label, "Ideas"); assert.equal(back.review, true);
+  assert.equal(readF({ boxes: { names: { urgent: { label: "" } } } })!.boxes.names.urgent.label, "Urgent", "a blank name falls back");
+});
+
+test("levels, badges and bosses", () => {
+  assert.equal(levelOf(0).level, 1); assert.equal(levelOf(99).level, 1); assert.equal(levelOf(100).level, 2); assert.equal(levelOf(100).to, 250);
+  assert.equal(levelOf(99999).pct, 100);
+  const p = { ...df2(), stats: { ...df2().stats, urgent: 10, done: 3 } };
+  const bs = badges(p, "2026-12-10");
+  assert.ok(bs.find((b) => b.key === "urgent-10")!.got);
+  assert.equal(bs.find((b) => b.key === "done-25")!.progress, "3 of 25");
+  const list = bossesOf([
+    { key: "J1", title: "Accounts", client: "Acme", clientKey: "C1", due: "2027-01-31", stageNo: 2, stages: ["Records", "Prepare", "Review", "Sign"], hours: 0 },
+    { key: "J2", title: "VAT", client: "Acme", clientKey: "C1", due: "2027-01-07", stageNo: 1, stages: ["Records", "Done"], hours: 2 },
+    { key: "J3", title: "Big job", client: "Brown", clientKey: "C2", due: "2027-01-10", stageNo: 1, stages: [], hours: 8 },
+  ]);
+  assert.deepEqual(list.map((b) => b.key), ["J3", "J1"], "small jobs aren't bosses; soonest first");
+  assert.equal(list[1].hp, 3); assert.equal(list[1].max, 4); assert.equal(list[1].stage, "Prepare");
+});
+
+test("the leaderboard only shows people who joined, with this week's points", () => {
+  const mk = (on: boolean, join: boolean, days: Record<string, number>) => ({ ...df2(), on, leaderboard: join, days });
+  const rows = leaderboard([
+    { user: "a", prefs: mk(true, true, { "2026-12-07": 20, "2026-12-10": 30, "2026-12-04": 99 }) },
+    { user: "b", prefs: mk(true, false, { "2026-12-10": 500 }) },
+    { user: "c", prefs: mk(true, true, { "2026-12-08": 60 }) },
+  ], "2026-12-10");
+  assert.deepEqual(rows, [{ user: "c", points: 60 }, { user: "a", points: 50 }]);
+});
+
+test("the focus timer, the nudge, welcome back and the day's summary", () => {
+  const t = { key: "T1", kind: "task" as const, title: "x", started: "2026-12-10T10:00:00Z", minutes: 25, phase: "focus" as const };
+  assert.equal(Math.round(timerLeft(t, new Date("2026-12-10T10:10:00Z"))), 15);
+  assert.equal(mmss(1.5), "1:30"); assert.equal(mmss(-3), "0:00");
+  assert.equal(sessionHours(t, new Date("2026-12-10T10:30:00Z")), 0.5);
+  assert.equal(sessionHours(t, new Date("2026-12-10T14:00:00Z")), round(50 / 60), "a forgotten timer counts at most twice the session");
+  assert.ok(runningLong("2026-12-10T08:00:00Z", new Date("2026-12-10T09:31:00Z"), 90));
+  assert.ok(!runningLong("2026-12-10T08:00:00Z", new Date("2026-12-10T09:00:00Z"), 90));
+  const p = { ...df2(), last: { key: "T1", title: "x", client: "", at: "2026-12-10T09:00:00Z" } };
+  const now = new Date("2026-12-10T11:00:00Z");
+  assert.ok(welcomeBack(p, now, now.getTime() - 45 * 60000));
+  assert.ok(!welcomeBack(p, now, now.getTime() - 5 * 60000));
+  assert.ok(!welcomeBack({ ...p, last: { ...p.last, at: "2026-12-09T09:00:00Z" } }, now, now.getTime() - 45 * 60000), "only for something started today");
+  assert.ok(summaryDue({ ...df2(), summary: true }, "2026-12-10", "17:00"));
+  assert.ok(!summaryDue({ ...df2(), summary: true }, "2026-12-10", "12:00"));
+  assert.ok(!summaryDue({ ...df2(), summary: true, summaryDate: "2026-12-10" }, "2026-12-10", "17:00"));
+  assert.ok(!summaryDue(df2(), "2026-12-10", "17:00"), "off unless switched on");
+});
+const round = (h: number) => Math.round(h * 100) / 100;
+
+test("break it down suggests small steps, the job's remaining stages first", () => {
+  const s = suggestSteps("Year-end accounts 2026", "Annual accounts", ["Prepare", "Review"]);
+  assert.equal(s[0], "Prepare: get it started"); assert.ok(s.some((x) => /bank reconciliation/i.test(x)));
+  assert.ok(suggestSteps("Mystery", "").length >= 3);
+});
+
+test("your top 3 come first on the Now card", () => {
+  const items = [
+    { key: "A", kind: "task" as const, title: "A", client: "", clientKey: "", typeKey: "", typeName: "", due: "2026-12-11", flagged: true, blocked: false, mine: true, importance: "normal" },
+    { key: "B", kind: "task" as const, title: "B", client: "", clientKey: "", typeKey: "", typeName: "", due: "", flagged: false, blocked: false, mine: true, importance: "normal" },
+  ];
+  const p = { ...df2(), top3: { date: "2026-12-10", keys: ["B"] } };
+  assert.equal(next2(place2(items, p, "2026-12-10"), "medium", p, "2026-12-10")!.key, "B");
+  assert.equal(next2(place2(items, df2(), "2026-12-10"), "medium", df2(), "2026-12-10")!.key, "A");
+});
