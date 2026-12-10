@@ -95,7 +95,39 @@ export type FocusPrefs = {
   last?: { key: string; title: string; client: string; at: string };
   /** End-of-day summary: shown after this time (hh:mm), once a day. */
   summary: boolean; summaryAt: string; summaryDate: string;
+  filters: FocusFilters;
 };
+/** What the Focus page shows. Waiting and snoozed work is shown in the boxes when asked for, but never picked for Now. */
+export type FocusFilters = { kinds: "all" | "jobs" | "tasks"; waiting: boolean; snoozed: boolean; steps: boolean; due: "any" | "overdue" | "week" | "month" | "nodate"; client: string };
+export const defaultFilters = (): FocusFilters => ({ kinds: "all", waiting: false, snoozed: false, steps: true, due: "any", client: "" });
+export const filtersOn = (f: FocusFilters) => { const d = defaultFilters(); return (Object.keys(d) as (keyof FocusFilters)[]).filter((k) => f[k] !== d[k]).length; };
+function readFilters(v: unknown): FocusFilters {
+  const d = defaultFilters(); if (!isObj(v)) return d;
+  return {
+    kinds: v.kinds === "jobs" || v.kinds === "tasks" ? v.kinds : "all", waiting: v.waiting === true, snoozed: v.snoozed === true, steps: v.steps !== false,
+    due: v.due === "overdue" || v.due === "week" || v.due === "month" || v.due === "nodate" ? v.due : "any", client: typeof v.client === "string" ? v.client.slice(0, 80) : "",
+  };
+}
+/**
+ * The work the filters let through. Waiting (can't be started yet) and snoozed work only when asked for. "This week" is due
+ * within 5 working days (or overdue), "this month" within 20.
+ */
+export function applyFilters<T extends FocusItem & { overdue?: boolean }>(list: T[], f: FocusFilters, p: FocusPrefs, today: string): T[] {
+  return list.filter((it) => {
+    if (f.kinds === "jobs" && it.kind !== "job") return false;
+    if (f.kinds === "tasks" && it.kind !== "task") return false;
+    if (!f.waiting && it.blocked) return false;
+    if (!f.snoozed && isSnoozed(it, p, today)) return false;
+    if (!f.steps && it.step) return false;
+    if (f.client && it.clientKey !== f.client) return false;
+    const days = it.due ? workingDaysUntil(today, it.due) : null;
+    if (f.due === "overdue" && !(it.due && it.due < today)) return false;
+    if (f.due === "week" && (days === null || days > 5)) return false;
+    if (f.due === "month" && (days === null || days > 20)) return false;
+    if (f.due === "nodate" && it.due) return false;
+    return true;
+  });
+}
 export type Stats = { starts: number; done: number; urgent: number; sessions: number; focus: number; bosses: number; steps: number; comeback: number; top3: number };
 export type Calm = { counts: boolean; motion: boolean; overdue: boolean; text: "normal" | "large" | "larger"; font: "standard" | "reading" };
 export type FocusTimer = { key: string; kind: "job" | "task"; title: string; started: string; minutes: number; phase: "focus" | "break" };
@@ -105,7 +137,7 @@ export const defaultFocus = (): FocusPrefs => ({
   energyByItem: {}, energyByType: {}, snoozed: {}, snoozes: {}, days: {}, awarded: [],
   boxes: defaultBoxes(), review: false, stats: emptyStats(), bosses: {}, leaderboard: false,
   calm: { counts: false, motion: false, overdue: false, text: "normal", font: "standard" },
-  sessionMinutes: 25, breakMinutes: 5, nudgeMinutes: 90, summary: false, summaryAt: "16:30", summaryDate: "",
+  sessionMinutes: 25, breakMinutes: 5, nudgeMinutes: 90, summary: false, summaryAt: "16:30", summaryDate: "", filters: defaultFilters(),
 });
 export const emptyStats = (): Stats => ({ starts: 0, done: 0, urgent: 0, sessions: 0, focus: 0, bosses: 0, steps: 0, comeback: 0, top3: 0 });
 
@@ -140,6 +172,7 @@ export function readFocus(raw: unknown): FocusPrefs | undefined {
     last: isObj(raw.last) && typeof raw.last.key === "string" && typeof raw.last.at === "string" ? { key: raw.last.key, title: String(raw.last.title || ""), client: String(raw.last.client || ""), at: raw.last.at } : undefined,
     summary: raw.summary === true, summaryAt: typeof raw.summaryAt === "string" && /^\d{2}:\d{2}$/.test(raw.summaryAt) ? raw.summaryAt : d.summaryAt,
     summaryDate: isDate(raw.summaryDate) ? raw.summaryDate : "",
+    filters: readFilters(raw.filters),
   };
 }
 const str = (v: unknown, d: string, max = 80) => (typeof v === "string" ? v.slice(0, max) : d);
@@ -212,6 +245,10 @@ export type FocusItem = {
   typeName: string;
   due: string; flagged: boolean; blocked: boolean; mine: boolean;
   importance: string;
+  /** Why it can't be started yet, when blocked (e.g. "Waiting for the client's records"). */
+  waitWhy?: string;
+  /** A step made by Break it down. */
+  step?: boolean;
 };
 
 // Words that suggest routine (low energy) or thinking (high energy) work. Routine is checked first, so "chase accounts"

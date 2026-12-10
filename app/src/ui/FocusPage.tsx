@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Job, isOnHold, todayIso } from "../lib/domain";
 import {
-  BOSS_POINTS, BOX_PRESETS, Boxes, BoxDef, Calm, Energy, FocusItem, FocusPrefs, FocusTimer, Mood, POINTS, Placed, Stats,
+  BOSS_POINTS, BOX_PRESETS, Boxes, BoxDef, Calm, Energy, FocusFilters, FocusItem, FocusPrefs, FocusTimer, Mood, POINTS, Placed, Stats, applyFilters, defaultFilters, filtersOn,
   addDays, applyBoxes, badges, bossesOf, boxesDiffer, boxesOf, bump, choicesCleared, defaultBoxes, donePoints, dueText, isSnoozed,
   leaderboard, levelOf, matrix, mmss, nextUp, nextWorkingDay, place, readFocus, sessionHours, snooze, streak, suggestSteps,
   summaryDue, tidySnoozes, timerLeft, totalPoints, welcomeBack, byPressure,
@@ -19,6 +19,7 @@ import { Icon, href } from "./bits";
 import { useData, useIndex } from "./data";
 import { QuickAdd, useTaskChanges } from "./taskKit";
 import { awardFocus, changeFocus, focusKey, useFocus } from "./focusStore";
+import { useEditor } from "./Editors";
 
 const MOODS: [Mood, string][] = [["low", "Low"], ["medium", "Medium"], ["high", "High"]];
 const MOOD_KEY = "pp.focus.mood";
@@ -53,12 +54,13 @@ function useFocusItems(): { items: FocusItem[]; showingAll: boolean; jobInfo: Ma
     for (const j of idx.openJobs as Job[]) {
       const c = idx.clientByKey.get(j.ClientKey);
       const stages = idx.stagesByService.get(j.ServiceKey || "") || [];
-      const blocked = isOnHold(j) || waitingForClient(j, stages) || (!inFinalise(j) && waitingForRecords(j, data.services, data.stageTemplates));
+      const waitWhy = isOnHold(j) ? "On hold" : waitingForClient(j, stages) ? "With the client" : !inFinalise(j) && waitingForRecords(j, data.services, data.stageTemplates) ? "Waiting for records" : "";
+      const blocked = !!waitWhy;
       jobInfo.set(j.Key, { stageNo: Number(j.StageNo) || 1, stages: stages.map((s) => String(s.Title || "")), hours: Number(j.EstimateHours) || 0 });
       items.push({
         key: j.Key, kind: "job", title: j.Title, client: String(c?.Title || j.ClientName || ""), clientKey: j.ClientKey,
         typeKey: j.ServiceKey ? `svc:${j.ServiceKey}` : "", typeName: svc.get(j.ServiceKey || "") || j.Title,
-        due: String(j.Deadline || "").slice(0, 10), flagged: j.Priority === "urgent", blocked,
+        due: String(j.Deadline || "").slice(0, 10), flagged: j.Priority === "urgent", blocked, waitWhy,
         mine: same(j.Owner) || (!String(j.Owner || "").trim() && (same(c?.Manager) || same(c?.Partner))), importance: String(c?.Importance || "normal"),
       });
     }
@@ -71,6 +73,7 @@ function useFocusItems(): { items: FocusItem[]; showingAll: boolean; jobInfo: Ma
         key: t.key, kind: "task", title: t.title, client: String(c?.Title || ""), clientKey: t.clientKey,
         typeKey: type ? `type:${type.toLowerCase()}` : "", typeName: `${type} ${t.title}`.trim(),
         due: t.dueDate || t.internalTarget, flagged: t.priority === "high", blocked: t.status === "On hold" || !!t.blockedReason,
+        waitWhy: t.status === "On hold" ? "On hold" : t.blockedReason ? `Blocked: ${t.blockedReason}` : "", step: type.toLowerCase() === "step",
         mine: same(t.owner) || (!t.owner && same(t.createdBy)), importance: String(c?.Importance || "normal"),
       });
     }
@@ -146,7 +149,10 @@ function FocusOn({ prefs, error }: { prefs: FocusPrefs; error: string }) {
   const { items, showingAll, jobInfo } = useFocusItems();
   const [everyone, setEveryone] = useState(false);
   const shown = useMemo(() => (prefs.mineOnly && !showingAll && !everyone ? items.filter((i) => i.mine) : items), [items, prefs.mineOnly, showingAll, everyone]);
-  const placed = useMemo(() => place(shown, prefs, today), [shown, prefs, today]);
+  const all = useMemo(() => place(shown, prefs, today), [shown, prefs, today]);
+  const placed = useMemo(() => applyFilters(all, prefs.filters, prefs, today), [all, prefs, today]);
+  const { open } = useEditor();
+  const openIt = (it: { kind: "job" | "task"; key: string }) => open(it.kind === "job" ? { kind: "job", key: it.key } : { kind: "task", key: it.key });
   const [skipped, setSkipped] = useState<Set<string>>(new Set());
   const now = nextUp(placed, mood, prefs, today, skipped);
   const [toast, setToast] = useState<{ text: string; id: number }>();
@@ -302,6 +308,9 @@ function FocusOn({ prefs, error }: { prefs: FocusPrefs; error: string }) {
   }, [top3Done, top3?.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const m = matrix(placed);
+  // what the filters are hiding, so it's never a mystery
+  const hiddenWaiting = prefs.filters.waiting ? 0 : applyFilters(all, { ...prefs.filters, waiting: true }, prefs, today).filter((i) => i.blocked).length;
+  const hiddenSnoozed = prefs.filters.snoozed ? 0 : applyFilters(all, { ...prefs.filters, snoozed: true }, prefs, today).filter((i) => isSnoozed(i, prefs, today)).length;
   const level = levelOf(totalPoints(prefs));
   const hm = hhmm(tick);
   const titleOf = (k: string) => items.find((i) => i.key === k);
@@ -325,7 +334,7 @@ function FocusOn({ prefs, error }: { prefs: FocusPrefs; error: string }) {
       )}
       <WelcomeBack prefs={prefs} onCarryOn={(k) => { const it = items.find((i) => i.key === k); if (it) void startFocus(it); }} />
       {summaryDue(prefs, today, hm) && <DaySummary prefs={prefs} today={today} top3={top3} top3Done={top3Done} />}
-      {!top3 && <Top3Pick placed={placed.filter((i) => !i.blocked && !isSnoozed(i, prefs, today)).sort(byPressure).slice(0, 12)} today={today} />}
+      {!top3 && <Top3Pick placed={all.filter((i) => !i.blocked && !isSnoozed(i, prefs, today)).sort(byPressure).slice(0, 12)} today={today} />}
 
       <div className="card pad fo-capture">
         <strong>Quick capture</strong>
@@ -345,7 +354,7 @@ function FocusOn({ prefs, error }: { prefs: FocusPrefs; error: string }) {
 
       {prefs.timer && <TimerCard t={prefs.timer} now={tick} busy={busy} sound={prefs.sound} onEnd={(c, then) => act(() => endTimer(c, then))} onAgain={() => { const t = prefs.timer!; void startFocus({ key: t.key, kind: t.kind, title: t.title, client: titleOf(t.key)?.client || "" }); }} />}
 
-      <NowCard it={now} boxes={boxes} running={!!now && running?.jobKey === now.key} timing={!!prefs.timer} busy={busy} today={today} onStart={start} onFocus={(it) => void startFocus(it)} onDone={done} onNotNow={notNow} onSnooze={snoozeIt} onReplan={replan} onBreak={setBreaking} skipped={skipped.size} onReset={() => setSkipped(new Set())} minutes={prefs.sessionMinutes} />
+      <NowCard it={now} boxes={boxes} running={!!now && running?.jobKey === now.key} timing={!!prefs.timer} busy={busy} today={today} onStart={start} onFocus={(it) => void startFocus(it)} onDone={done} onNotNow={notNow} onSnooze={snoozeIt} onReplan={replan} onBreak={setBreaking} onOpen={openIt} skipped={skipped.size} onReset={() => setSkipped(new Set())} minutes={prefs.sessionMinutes} />
       {breaking && <BreakDown it={breaking} remaining={(() => { const ji = jobInfo.get(breaking.key); return ji ? ji.stages.slice(Math.max(0, ji.stageNo - 1)) : []; })()} onClose={() => setBreaking(undefined)} onMade={(n) => { const got = awardFocus(`steps:${breaking.key}`, POINTS.start); count("steps"); if (got) gained(got, `${n} steps made`); setBreaking(undefined); }} />}
 
       {offer && (
@@ -356,9 +365,10 @@ function FocusOn({ prefs, error }: { prefs: FocusPrefs; error: string }) {
         </div>
       )}
 
+      <FilterBar f={prefs.filters} items={all} hiddenWaiting={hiddenWaiting} hiddenSnoozed={hiddenSnoozed} showing={placed.length} total={all.length} />
       <div className="fo-matrix">
         <div className="fo-axis fo-axis-top" aria-hidden="true"><span>{prefs.boxes.left}</span><span>{prefs.boxes.right}</span></div>
-        {boxes.map((q) => <Box key={q.key} q={q} prefs={prefs} list={m[q.key]} mood={mood} today={today} nowKey={now?.key} onEnergy={setEnergy} onReplan={replan} />)}
+        {boxes.map((q) => <Box key={q.key} q={q} prefs={prefs} list={m[q.key]} mood={mood} today={today} nowKey={now?.key} onEnergy={setEnergy} onReplan={replan} onOpen={openIt} />)}
       </div>
       <p className="muted fo-note">Rows come from the dates: anything due within {prefs.soonDays} working days, overdue or flagged urgent is in the top row. Drag a card left or right, or use its arrow, if it's in the wrong column.</p>
 
@@ -391,15 +401,15 @@ function PointsBar({ prefs, today, level }: { prefs: FocusPrefs; today: string; 
   );
 }
 
-function NowCard({ it, boxes, running, timing, busy, today, minutes, onStart, onFocus, onDone, onNotNow, onSnooze, onReplan, onBreak, skipped, onReset }: {
+function NowCard({ it, boxes, running, timing, busy, today, minutes, onStart, onFocus, onDone, onNotNow, onSnooze, onReplan, onBreak, onOpen, skipped, onReset }: {
   it?: Placed; boxes: BoxDef[]; running: boolean; timing: boolean; busy: boolean; today: string; minutes: number; skipped: number; onReset: () => void;
   onStart: (it: Placed) => void; onFocus: (it: Placed) => void; onDone: (it: Placed) => void; onNotNow: (it: Placed) => void; onSnooze: (it: Placed, until: string) => void;
-  onReplan: (it: Placed, date: string) => void; onBreak: (it: Placed) => void;
+  onReplan: (it: Placed, date: string) => void; onBreak: (it: Placed) => void; onOpen: (it: Placed) => void;
 }) {
   if (!it) return (
     <div className="card pad fo-now fo-now-empty">
       <h2>Nothing to pick right now</h2>
-      <p className="muted">{skipped ? `You've put ${skipped} aside for now.` : "Everything is done, snoozed or waiting on a client or someone else."}</p>
+      <p className="muted">{skipped ? `You've put ${skipped} aside for now.` : "Everything is done, snoozed, waiting on a client or someone else, or hidden by your filters."}</p>
       {skipped > 0 && <button type="button" className="btn small" onClick={onReset}>Show them again</button>}
     </div>
   );
@@ -407,7 +417,7 @@ function NowCard({ it, boxes, running, timing, busy, today, minutes, onStart, on
   return (
     <div className={`card pad fo-now fo-q-${it.quadrant}`}>
       <div className="fo-now-label"><span>{q.icon} Now · {q.label}</span><span className="muted">{it.kind === "job" ? "Job" : "Task"}</span></div>
-      <h2>{it.title}</h2>
+      <h2><button type="button" className="fo-open" onClick={() => onOpen(it)} title={`Open the ${it.kind}`}>{it.title}</button></h2>
       <p className="fo-now-meta">{it.client && <>{it.clientKey ? <a href={href("clients", it.clientKey, "work")}>{it.client}</a> : it.client} · </>}<span className={it.overdue ? "fo-late" : ""}>{dueText(today, it.due)}</span>{it.flagged && " · flagged urgent"}</p>
       <p className="muted fo-now-step">{it.kind === "job" ? "Done here means you've finished a stint on it for now. Start runs the job's timer, so your time is recorded." : "Start marks it in progress. The focus timer adds the time to the task. Done ticks it off."}</p>
       <div className="fo-now-actions">
@@ -456,41 +466,67 @@ function ReplanButton({ it, today, onPick, small }: { it: Placed; today: string;
   );
 }
 
-function Box({ q, list, mood, prefs, today, nowKey, onEnergy, onReplan }: { q: BoxDef; list: Placed[]; mood: Mood; prefs: FocusPrefs; today: string; nowKey?: string; onEnergy: (it: Placed, e: Energy) => void; onReplan: (it: Placed, d: string) => void }) {
+function Box({ q, list, mood, prefs, today, nowKey, onEnergy, onReplan, onOpen }: { q: BoxDef; list: Placed[]; mood: Mood; prefs: FocusPrefs; today: string; nowKey?: string; onEnergy: (it: Placed, e: Energy) => void; onReplan: (it: Placed, d: string) => void; onOpen: (it: Placed) => void }) {
   const [all, setAll] = useState(false);
-  const [showWaiting, setShowWaiting] = useState(false);
   const [over, setOver] = useState(false);
   const faded = (mood === "low" && q.energy === "high") || (mood === "high" && q.energy === "low");
-  const notSnoozed = list.filter((x) => !(prefs.snoozed[x.key] && prefs.snoozed[x.key] > today));
-  const snoozed = list.length - notSnoozed.length;
-  // work waiting on a client or someone else can't be done now, so it is kept out of the way
-  const waiting = notSnoozed.filter((x) => x.blocked);
-  const live = [...notSnoozed.filter((x) => !x.blocked), ...(showWaiting ? waiting : [])];
+  // work you can start comes first; waiting and snoozed (when the filters show them) after
+  const later = (x: Placed) => x.blocked || isSnoozed(x, prefs, today);
+  const live = [...list.filter((x) => !later(x)), ...list.filter(later)];
+  const ready = list.filter((x) => !later(x)).length;
   const shown = all ? live : live.slice(0, 6);
   const byKey = new Map(list.map((x) => [x.key, x]));
   const other = q.energy === "low" ? prefs.boxes.right : prefs.boxes.left;
   return (
-    <section className={`card fo-box fo-q-${q.key}${faded ? " fo-faded" : ""}${over ? " fo-over" : ""}`} aria-label={`${q.label}: ${live.length}`}
+    <section className={`card fo-box fo-q-${q.key}${faded ? " fo-faded" : ""}${over ? " fo-over" : ""}`} aria-label={`${q.label}: ${ready}`}
       onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
       onDrop={(e) => { e.preventDefault(); setOver(false); const raw = e.dataTransfer.getData("application/x-focus"); try { const it = JSON.parse(raw) as Placed; onEnergy(it, q.energy); } catch { /* not ours */ } }}>
-      <header><h3>{q.icon} {q.label} <span className="fo-count">{live.length - (showWaiting ? waiting.length : 0)}</span></h3><span className="muted">{q.blurb}</span></header>
+      <header><h3>{q.icon} {q.label} <span className="fo-count">{ready}{live.length > ready ? ` + ${live.length - ready} later` : ""}</span></h3><span className="muted">{q.blurb}</span></header>
       {shown.length ? (
         <ul>
-          {shown.map((it) => (
-            <li key={it.key} draggable className={it.key === nowKey ? "fo-is-now" : ""} onDragStart={(e) => { e.dataTransfer.setData("application/x-focus", JSON.stringify(byKey.get(it.key))); e.dataTransfer.effectAllowed = "move"; }}>
-              <div className="fo-item">
-                <span className="fo-title">{it.title}{it.blocked && <span className="chip"> waiting</span>}</span>
-                <span className="muted fo-sub">{it.client ? `${it.client} · ` : ""}<span className={it.overdue ? "fo-late" : ""}>{dueText(today, it.due)}</span>{it.overdue && <> · <ReplanButton small it={it} today={today} onPick={(d) => onReplan(it, d)} /></>}</span>
-              </div>
-              <button type="button" className="fo-energy" title={`Move to ${other}`} aria-label={`Move ${it.title} to ${other}`} onClick={() => onEnergy(it, it.energy === "low" ? "high" : "low")}>{q.energy === "low" ? "→" : "←"}</button>
-            </li>
-          ))}
+          {shown.map((it) => {
+            const snoozedTo = isSnoozed(it, prefs, today) ? prefs.snoozed[it.key] : "";
+            return (
+              <li key={it.key} draggable className={`${it.key === nowKey ? "fo-is-now" : ""}${later(it) ? " fo-later" : ""}`} onDragStart={(e) => { e.dataTransfer.setData("application/x-focus", JSON.stringify(byKey.get(it.key))); e.dataTransfer.effectAllowed = "move"; }}>
+                <div className="fo-item">
+                  <button type="button" className="fo-open fo-title" onClick={() => onOpen(it)} title={`Open the ${it.kind}`}>{it.title}</button>
+                  <span className="muted fo-sub">
+                    <span className="fo-kind">{it.kind === "job" ? "Job" : it.step ? "Step" : "Task"}</span>
+                    {it.client ? ` · ${it.client}` : ""} · <span className={it.overdue ? "fo-late" : ""}>{dueText(today, it.due)}</span>
+                    {it.overdue && <> · <ReplanButton small it={it} today={today} onPick={(d) => onReplan(it, d)} /></>}
+                  </span>
+                  {(it.blocked || snoozedTo) && <span className="fo-why">{it.blocked ? `Can't start yet: ${it.waitWhy || "waiting on someone else"}` : `Snoozed until ${snoozedTo}`}</span>}
+                </div>
+                <button type="button" className="fo-energy" title={`Move to ${other}`} aria-label={`Move ${it.title} to ${other}`} onClick={() => onEnergy(it, it.energy === "low" ? "high" : "low")}>{q.energy === "low" ? "→" : "←"}</button>
+              </li>
+            );
+          })}
         </ul>
       ) : <p className="muted fo-empty">Nothing here.</p>}
       {live.length > 6 && <button type="button" className="linkbtn" onClick={() => setAll((v) => !v)}>{all ? "Show fewer" : `Show all ${live.length}`}</button>}
-      {waiting.length > 0 && <button type="button" className="linkbtn fo-waiting" onClick={() => setShowWaiting((v) => !v)}>{showWaiting ? "Hide" : "Show"} {waiting.length} waiting on someone else</button>}
-      {snoozed > 0 && <p className="muted fo-empty">{snoozed} snoozed</p>}
     </section>
+  );
+}
+
+/** Choose what the page shows. Kept with your Focus settings, so it's the same next time and on other computers. */
+function FilterBar({ f, items, hiddenWaiting, hiddenSnoozed, showing, total }: { f: FocusFilters; items: Placed[]; hiddenWaiting: number; hiddenSnoozed: number; showing: number; total: number }) {
+  const set = (patch: Partial<FocusFilters>) => changeFocus((p) => ({ ...p, filters: { ...p.filters, ...patch }, updated: stamp() }));
+  const clients = useMemo(() => [...new Map(items.filter((i) => i.clientKey).map((i) => [i.clientKey, i.client || i.clientKey])).entries()].sort((a, b) => a[1].localeCompare(b[1])), [items]);
+  const on = filtersOn(f);
+  return (
+    <div className="fo-filters" role="group" aria-label="Filters">
+      <div className="fo-seg" role="group" aria-label="Jobs or tasks">
+        {([["all", "Jobs and tasks"], ["jobs", "Jobs"], ["tasks", "Tasks"]] as const).map(([k, l]) => <button key={k} type="button" className={f.kinds === k ? "on" : ""} aria-pressed={f.kinds === k} onClick={() => set({ kinds: k })}>{l}</button>)}
+      </div>
+      <label>Due <select value={f.due} onChange={(e) => set({ due: e.target.value as FocusFilters["due"] })}>
+        <option value="any">Any time</option><option value="overdue">Overdue</option><option value="week">Within a week</option><option value="month">Within a month</option><option value="nodate">No date</option>
+      </select></label>
+      {clients.length > 0 && <label>Client <select value={f.client} onChange={(e) => set({ client: e.target.value })}><option value="">All clients</option>{clients.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>}
+      <label className="fo-check"><input type="checkbox" checked={f.waiting} onChange={(e) => set({ waiting: e.target.checked })} /> Show work that can't be started yet{!f.waiting && hiddenWaiting ? ` (${hiddenWaiting})` : ""}</label>
+      <label className="fo-check"><input type="checkbox" checked={f.snoozed} onChange={(e) => set({ snoozed: e.target.checked })} /> Show snoozed{!f.snoozed && hiddenSnoozed ? ` (${hiddenSnoozed})` : ""}</label>
+      <label className="fo-check"><input type="checkbox" checked={f.steps} onChange={(e) => set({ steps: e.target.checked })} /> Show steps</label>
+      <span className="muted fo-showing">Showing {showing} of {total}{on ? <> · <button type="button" className="linkbtn" onClick={() => set(defaultFilters())}>Clear filters</button></> : ""}</span>
+    </div>
   );
 }
 

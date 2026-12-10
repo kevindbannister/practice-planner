@@ -183,3 +183,28 @@ test("your top 3 come first on the Now card", () => {
   assert.equal(next2(place2(items, p, "2026-12-10"), "medium", p, "2026-12-10")!.key, "B");
   assert.equal(next2(place2(items, df2(), "2026-12-10"), "medium", df2(), "2026-12-10")!.key, "A");
 });
+
+import { applyFilters, defaultFilters, filtersOn, readFocus as rf3 } from "../src/lib/focus";
+test("filters: jobs or tasks, can't-start-yet and snoozed work, steps, due and client", () => {
+  const T = "2026-12-10";
+  const mk = (o: Partial<FocusItem>): FocusItem => ({ key: "K", kind: "task", title: "x", client: "", clientKey: "", typeKey: "", typeName: "", due: "", flagged: false, blocked: false, mine: true, importance: "normal", ...o });
+  const list = [
+    mk({ key: "J1", kind: "job", due: "2026-12-01", clientKey: "C1" }),
+    mk({ key: "J2", kind: "job", blocked: true, waitWhy: "With the client", due: "2026-12-14", clientKey: "C2" }),
+    mk({ key: "T1", due: "2027-02-01", clientKey: "C1" }),
+    mk({ key: "T2", step: true }),
+    mk({ key: "T3", due: "2026-12-29" }),
+  ];
+  const p = { ...defaultFocus(), snoozed: { T3: "2026-12-20" } };
+  const keys = (f: Partial<ReturnType<typeof defaultFilters>>) => applyFilters(list, { ...defaultFilters(), ...f }, p, T).map((i) => i.key);
+  assert.deepEqual(keys({}), ["J1", "T1", "T2"], "waiting and snoozed are hidden by default");
+  assert.deepEqual(keys({ waiting: true, snoozed: true }), ["J1", "J2", "T1", "T2", "T3"]);
+  assert.deepEqual(keys({ kinds: "jobs", waiting: true }), ["J1", "J2"]);
+  assert.deepEqual(keys({ kinds: "tasks", steps: false }), ["T1"]);
+  assert.deepEqual(keys({ due: "overdue" }), ["J1"]);
+  assert.deepEqual(keys({ due: "week", waiting: true }), ["J1", "J2"]);
+  assert.deepEqual(keys({ due: "nodate" }), ["T2"]);
+  assert.deepEqual(keys({ client: "C1" }), ["J1", "T1"]);
+  assert.equal(filtersOn(defaultFilters()), 0); assert.equal(filtersOn({ ...defaultFilters(), kinds: "jobs", waiting: true }), 2);
+  assert.deepEqual(rf3({ filters: { kinds: "jobs", due: "nope", waiting: true } })!.filters, { ...defaultFilters(), kinds: "jobs", waiting: true });
+});
