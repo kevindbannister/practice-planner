@@ -195,8 +195,17 @@ export function HoursView(p: Props) {
       const foot = root.querySelector<HTMLElement>(".hours-foot");
       const legend = root.querySelector<HTMLElement>(".hours-legend");
       const docTop = body.getBoundingClientRect().top + window.scrollY; // where the grid starts with the page scrolled to the top
-      const below = (foot ? foot.offsetHeight + 8 : 0) + (legend && getComputedStyle(legend).display !== "none" ? legend.offsetHeight + 10 : 0);
-      const room = window.innerHeight - docTop - below - 16;
+      // on a fold or small tablet the unplanned cards sit in a row under the days: leave room for the heading and that row
+      const pb = root.parentElement;
+      const tray = pb && getComputedStyle(pb).flexDirection === "column" ? pb.querySelector<HTMLElement>(":scope > .tray") : null;
+      const trayRow = tray?.querySelector<HTMLElement>(".tray-list");
+      const trayRoom = tray && trayRow ? Math.min(trayRow.getBoundingClientRect().bottom - tray.getBoundingClientRect().top, 260) + 16 : 0;
+      const below = (foot ? foot.offsetHeight + 8 : 0) + (legend && getComputedStyle(legend).display !== "none" ? legend.offsetHeight + 10 : 0) + trayRoom;
+      // with the cards row underneath, stop above the recent-pages bar too, so the row is in view
+      const frame = tray ? document.querySelector<HTMLElement>(".page-frame") : null;
+      const frameBottom = frame ? frame.getBoundingClientRect().bottom : 0;
+      const bottom = frameBottom > 0 ? Math.min(window.innerHeight, frameBottom) : window.innerHeight;
+      const room = bottom - docTop - below - 16;
       const next = Math.round(Math.min(PPM, Math.max(PPM_MIN, room / (range[1] - range[0]))) * 100) / 100;
       setFitPpm((cur) => (cur !== null && Math.abs(cur - next) < 0.01 ? cur : next));
     };
