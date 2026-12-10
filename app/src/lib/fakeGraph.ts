@@ -140,7 +140,7 @@ export class FakeGraph implements Graph {
       m("in-3", "inbox", "Sam Lee", "sam@leeplumbing.example", "Bank statements", "<p>Attached are the statements for September. Please confirm you have them.</p>", 20, { read: true, flagged: true, attach: true }),
       m("in-4", "inbox", "Accounting Weekly", "newsletter@accweekly.example", "This week's newsletter", "<p>Ten tips for your practice.</p>", 30),
       m("in-5", "inbox", "A friend", "pal@mail.example", "Lunch on Thursday?", "<p>Fancy a bite at 1?</p>", 3),
-      m("in-6", "inbox", "Priya Nair", "priya@orchardphysio.example", "Payroll changes for November", "<p>Hello,</p><p>Two new starters join on 2 November. Can you add them to payroll?</p><ul><li>A. Clarke</li><li>M. Evans</li></ul>", 26, { attach: true }),
+      m("in-6", "inbox", "Priya Nair", "priya@orchardphysio.example", "Payroll changes for November", "<p>Hello,</p><p>Two new starters join on 2 November. Can you add them to payroll?</p><ul><li>A. Clarke</li><li>M. Evans</li></ul>", 26, { attach: true, flagged: true }),
       m("in-7", "inbox", "Jo Bright", "jo@brightbakes.example", "Re: Engagement letter", "<p>Signed and attached, thanks.</p>", 50, { read: true, attach: true }),
       m("in-8", "inbox", "Companies House", "noreply@companieshouse.example", "Confirmation statement reminder", "<p>Your confirmation statement is due soon.</p>", 60, { read: true }),
       m("in-9", "inbox", "Elm Street Software", "sales@elmstreet.example", "Your invoice from Elm Street", "<p>Invoice 2291 is attached.</p>", 90, { read: true, attach: true }),
@@ -175,7 +175,7 @@ export class FakeGraph implements Graph {
   }
   private mailItem(x: FakeMail): any {
     return {
-      id: x.id, parentFolderId: `fld-${x.folder}`, subject: x.subject, bodyPreview: x.body.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(), receivedDateTime: x.at, sentDateTime: x.at,
+      id: x.id, internetMessageId: `<${x.id}@demo.example>`, parentFolderId: `fld-${x.folder}`, subject: x.subject, bodyPreview: x.body.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(), receivedDateTime: x.at, sentDateTime: x.at,
       isRead: x.read, flag: { flagStatus: x.flagged ? "flagged" : "notFlagged" }, hasAttachments: x.attach,
       from: { emailAddress: { name: x.name, address: x.address } }, toRecipients: x.to.map((t) => ({ emailAddress: t })), ccRecipients: [],
       body: { contentType: x.html ? "html" : "text", content: x.body }, webLink: `https://outlook.office.com/mail/${x.folder}/id/${x.id}`,
@@ -197,6 +197,18 @@ export class FakeGraph implements Graph {
       const want = (/participants:([^"\s]+)/.exec(q.get("$search") || "")?.[1] || "").toLowerCase();
       const mine = all.filter((x) => x.address.toLowerCase() === want || x.to.some((t) => t.address.toLowerCase() === want)).sort((a, b) => b.at.localeCompare(a.at));
       return { value: mine.slice(0, Number(q.get("$top")) || 50).map((x) => ({ ...this.mailItem(x), isDraft: x.folder === "drafts" })) };
+    }
+    if (method === "GET" && path === "/me/messages" && /flagStatus eq 'flagged'/.test(q.get("$filter") || "")) {
+      // flagged emails in any folder
+      return { value: all.filter((x) => x.flagged && x.folder !== "deleted").map((x) => this.mailItem(x)) };
+    }
+    const move = path.match(/^\/me\/messages\/([^/]+)\/move$/);
+    if (move && method === "POST") {
+      const x = all.find((y) => y.id === move[1]);
+      if (!x) return undefined;
+      x.folder = String(body?.destinationId || "archive").replace(/^fld-/, "");
+      this.save();
+      return this.mailItem(x);
     }
     if (method === "GET" && path === "/me/messages") {
       // every folder at once, newest first, paged with $top and $skip

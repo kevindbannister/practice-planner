@@ -11,6 +11,7 @@ import { CommsTabs, MAIL_SCOPE, downloadFile, isDemo, mailAllowed, useAi, useCom
 import { MeetingPage, MeetingsList } from "./Meetings";
 import { ReceiptRequestPage } from "./ReceiptRequest";
 import { MailPage } from "./MailPage";
+import { FlaggedMailPage } from "./FlaggedMail";
 import { DocumentsPage } from "./Documents";
 import { PaymentReminders } from "./TaxPayments";
 import { paymentsForAi, TaxPayment } from "../lib/taxPayments";
@@ -45,6 +46,7 @@ const kindName = (k: CommKind) => (k === "letter" ? "Letter" : "Email");
 export function CommsPage() {
   const { parts, query } = useRoute();
   if (parts[1] === "payments") return <PaymentReminders />;
+  if (parts[1] === "flagged") return <FlaggedMailPage />;
   if (parts[1] === "mail" || !parts[1]) return <MailPage />;
   if (parts[1] === "documents") return <DocumentsPage />;
   if (parts[1] === "files") return <FilesPage />;

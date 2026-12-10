@@ -7281,3 +7281,22 @@ tr.sc-bad td { background: var(--amber-soft); }
 @media (max-width: 720px) { .fo-matrix, .fo-axis { grid-template-columns: 1fr; } .fo-axis { display: none; } }
 @media (prefers-reduced-motion: reduce) { .fo-toast { animation: none; } .fo-bar i { transition: none; } }
 .fo-waiting { display: block; margin-top: 8px; font-size: 13px; }
+
+/* Flagged emails (ui/FlaggedMail.tsx) */
+.fm-list { display: grid; gap: 12px; max-width: 980px; }
+.fm-card { display: grid; gap: 8px; border-left: 4px solid var(--amber-line); }
+.fm-card.fm-done { border-left-color: var(--green); }
+.fm-head { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; flex-wrap: wrap; }
+.fm-subject { font-size: 16px; overflow-wrap: anywhere; }
+.fm-meta { font-size: 13px; margin-top: 2px; }
+.fm-preview { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+.fm-job, .fm-task { margin: 0; display: flex; gap: 6px; align-items: flex-start; padding: 6px 10px; border-radius: var(--radius-sm); font-size: 14px; }
+.fm-job svg, .fm-task svg { flex: none; margin-top: 2px; }
+.fm-yes, .fm-task { background: var(--green-soft); }
+.fm-maybe { background: var(--amber-soft); }
+.fm-none { background: var(--blue-soft); }
+.fm-form { display: grid; grid-template-columns: 2fr 1.4fr 1.4fr 1fr; gap: 8px; align-items: end; }
+.fm-form label { display: grid; gap: 3px; font-size: 13px; min-width: 0; }
+.fm-form input, .fm-form select { width: 100%; min-width: 0; }
+.fm-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 760px) { .fm-form { grid-template-columns: 1fr; } }
