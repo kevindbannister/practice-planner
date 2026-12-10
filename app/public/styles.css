@@ -7292,6 +7292,7 @@ tr.sc-bad td { background: var(--amber-soft); }
 .fm-preview { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
 .fm-job, .fm-task { margin: 0; display: flex; gap: 6px; align-items: flex-start; padding: 6px 10px; border-radius: var(--radius-sm); font-size: 14px; }
 .fm-job svg, .fm-task svg { flex: none; margin-top: 2px; }
+.fm-alt { display: block; margin-top: 2px; font-size: 13px; }
 .fm-yes, .fm-task { background: var(--green-soft); }
 .fm-maybe { background: var(--amber-soft); }
 .fm-none { background: var(--blue-soft); }

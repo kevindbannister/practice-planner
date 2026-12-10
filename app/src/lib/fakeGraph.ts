@@ -141,6 +141,7 @@ export class FakeGraph implements Graph {
       m("in-4", "inbox", "Accounting Weekly", "newsletter@accweekly.example", "This week's newsletter", "<p>Ten tips for your practice.</p>", 30),
       m("in-5", "inbox", "A friend", "pal@mail.example", "Lunch on Thursday?", "<p>Fancy a bite at 1?</p>", 3),
       m("in-6", "inbox", "Priya Nair", "priya@orchardphysio.example", "Payroll changes for November", "<p>Hello,</p><p>Two new starters join on 2 November. Can you add them to payroll?</p><ul><li>A. Clarke</li><li>M. Evans</li></ul>", 26, { attach: true, flagged: true }),
+      m("in-12", "inbox", me.name, me.address, "FW: Your accounts filing deadline is approaching", "<p>---------- Forwarded message ---------<br>From: Priya Nair [mailto:priya@orchardphysio.example]</p><p>Hi Kevin, I got this from Companies House. Our accounts for the period ending 31 October 2026 are due by 31 July 2027. Is this in hand?</p>", 2, { flagged: true }),
       m("in-7", "inbox", "Jo Bright", "jo@brightbakes.example", "Re: Engagement letter", "<p>Signed and attached, thanks.</p>", 50, { read: true, attach: true }),
       m("in-8", "inbox", "Companies House", "noreply@companieshouse.example", "Confirmation statement reminder", "<p>Your confirmation statement is due soon.</p>", 60, { read: true }),
       m("in-9", "inbox", "Elm Street Software", "sales@elmstreet.example", "Your invoice from Elm Street", "<p>Invoice 2291 is attached.</p>", 90, { read: true, attach: true }),

@@ -3,7 +3,7 @@
 // off, marks it read and moves it to your Outlook Archive folder.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Client, fmtDate, todayIso } from "../lib/domain";
-import { FlaggedMail, JobCheck, archiveMail, captureKeyOf, checkJobs, clientFor, defaultTitle, fetchFlagged, relink, taskFor, taskFromFlagged } from "../lib/flaggedMail";
+import { FlaggedMail, JobCheck, TOPIC_LABEL, archiveMail, captureKeyOf, checkJobs, defaultTitle, fetchFlagged, findClient, relink, similarTasks, taskFor, taskFromFlagged } from "../lib/flaggedMail";
 import { Area } from "../lib/work/model";
 import { newKey } from "../lib/planning";
 import { Row } from "../lib/schema";
@@ -72,23 +72,33 @@ export function FlaggedMailPage() {
   );
 }
 
+const jobText = (j: Row) => `${String(j.Title)}${j.StageName ? ` · ${String(j.StageName)}` : ""}${j.Deadline ? ` · due ${fmtDate(String(j.Deadline))}` : ""}`;
+const jobLink = (j: Row) => <a href={href("clients", String(j.ClientKey), "work")}>{jobText(j)}</a>;
+
 function JobLine({ check, client }: { check: JobCheck; client?: Client }) {
   if (check.kind === "no-client") return <p className="fm-job fm-none"><Icon name="user" size={15} /> Not from a client the planner knows. File it under a client below if it's about one.</p>;
   const name = client?.Title || "this client";
-  const jobText = (j: Row) => `${String(j.Title)}${j.StageName ? ` · ${String(j.StageName)}` : ""}${j.Deadline ? ` · due ${fmtDate(String(j.Deadline))}` : ""}`;
   if (check.kind === "match") return (
-    <p className="fm-job fm-yes"><Icon name="check" size={15} /> <span><strong>Job already set up:</strong> <a href={href("clients", String(check.job.ClientKey), "work")}>{jobText(check.job)}</a></span></p>
+    <div className="fm-job fm-yes"><Icon name="check" size={15} /> <span>
+      <strong>{TOPIC_LABEL[check.topic][0].toUpperCase() + TOPIC_LABEL[check.topic].slice(1)} job already set up:</strong> {jobLink(check.job)}
+      {check.why && <span className="muted"> (picked as {check.why})</span>}
+      {check.alternatives.length > 0 && <span className="fm-alt">Also open: {check.alternatives.slice(0, 2).map((j, i) => <span key={String(j.Key)}>{i ? ", " : ""}{jobLink(j)}</span>)}</span>}
+    </span></div>
   );
-  const about = check.topics.length ? `No ${check.topics.join(" or ")} job is set up for ${name}.` : `No job for this is set up for ${name}.`;
+  const what = check.topics.map((t) => TOPIC_LABEL[t]).join(" or ");
+  const about = what ? `No ${what} job is set up for ${name}.` : `Not sure which job this is about.`;
   if (check.kind === "other-jobs") return (
-    <p className="fm-job fm-maybe"><Icon name="alert" size={15} /> <span>{about} Open jobs: {check.jobs.slice(0, 3).map((j, i) => <span key={String(j.Key)}>{i ? ", " : ""}<a href={href("clients", String(j.ClientKey), "work")}>{String(j.Title)}</a></span>)}{check.jobs.length > 3 ? ` and ${check.jobs.length - 3} more` : ""}.</span></p>
+    <p className="fm-job fm-maybe"><Icon name="alert" size={15} /> <span>{about} Other open jobs: {check.jobs.slice(0, 3).map((j, i) => <span key={String(j.Key)}>{i ? ", " : ""}<a href={href("clients", String(j.ClientKey), "work")}>{String(j.Title)}</a></span>)}{check.jobs.length > 3 ? ` and ${check.jobs.length - 3} more` : ""}.</span></p>
   );
-  return <p className="fm-job fm-maybe"><Icon name="alert" size={15} /> <span>{check.topics.length ? about : `${name} has no open jobs.`}</span></p>;
+  return <p className="fm-job fm-maybe"><Icon name="alert" size={15} /> <span>{what ? about : `${name} has no open jobs.`}</span></p>;
 }
+
+const HOW: Record<string, string> = { forwarded: "from the forwarded sender", name: "named in the email" };
 
 function FlaggedCard({ m, clients, onGone }: { m: FlaggedMail; clients: Client[]; onGone: (id: string) => void }) {
   const { data, store, create, update, user } = useData();
-  const found = useMemo(() => clientFor(m, data.clients, data.contacts), [m, data.clients, data.contacts]);
+  const how = useMemo(() => findClient(m, data.clients, data.contacts), [m, data.clients, data.contacts]);
+  const found = how?.key;
   const [file, setFile] = useState<string>(found ? `c:${found}` : "a:practice");
   const clientKey = file.startsWith("c:") ? file.slice(2) : undefined;
   const client = clientKey ? data.clients.find((c) => c.Key === clientKey) : undefined;
@@ -100,6 +110,7 @@ function FlaggedCard({ m, clients, onGone }: { m: FlaggedMail; clients: Client[]
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const existing = taskFor(m, data.tasks as Row[]);
+  const similar = useMemo(() => (existing ? [] : similarTasks(m, clientKey, data.tasks as Row[])), [m, clientKey, data.tasks, existing]);
   // the job a task joins: the one this email is about, unless you pick another
   useEffect(() => { setJobKey(check.kind === "match" ? String(check.job.Key) : ""); }, [check.kind === "match" ? String(check.job.Key) : "", clientKey]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setTitle(defaultTitle(m, client)); }, [clientKey]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -130,12 +141,13 @@ function FlaggedCard({ m, clients, onGone }: { m: FlaggedMail; clients: Client[]
       <div className="fm-head">
         <div>
           <strong className="fm-subject">{m.subject}</strong>
-          <div className="muted fm-meta">{m.from || m.address}{found ? <> · <a href={href("clients", found)}>{data.clients.find((c) => c.Key === found)?.Title}</a></> : ""} · {when(m.received)}</div>
+          <div className="muted fm-meta">{m.from || m.address}{found ? <> · <a href={href("clients", found)}>{data.clients.find((c) => c.Key === found)?.Title}</a>{how && HOW[how.by] ? <span> ({HOW[how.by]})</span> : ""}</> : ""} · {when(m.received)}</div>
         </div>
         {m.link && <a className="btn small" href={m.link} target="_blank" rel="noreferrer noopener">Open in Outlook</a>}
       </div>
       {m.preview && <p className="muted fm-preview">{m.preview}</p>}
       <JobLine check={check} client={client} />
+      {similar.length > 0 && <p className="fm-job fm-maybe"><Icon name="alert" size={15} /> <span><strong>Similar open task{similar.length > 1 ? "s" : ""}:</strong> {similar.map((t, i) => <span key={String(t.Key)}>{i ? ", " : ""}<a href={href("clients", String(t.ClientKey), "work")}>{String(t.Title)}</a>{t.DueDate ? ` (due ${fmtDate(String(t.DueDate))})` : ""}</span>)}. Check it isn't the same thing before making another.</span></p>}
       {existing ? (
         <p className="fm-task"><Icon name="check" size={15} /> Task made: <strong>{String(existing.Title)}</strong> ({String(existing.Status || "Open")}){existing.ClientKey ? <> · <a href={href("clients", String(existing.ClientKey), "work")}>open</a></> : ""}</p>
       ) : (
