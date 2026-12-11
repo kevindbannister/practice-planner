@@ -16,6 +16,8 @@ import { addScope } from "../lib/auth";
 import { CommsTabs, MAIL_SCOPE, mailAllowed } from "./commsKit";
 import { useData } from "./data";
 import { Icon } from "./bits";
+import { useMailPrefs } from "./MailSettings";
+import { dayLabel, folderIcon, initials, startFolder, visibleFolders } from "../lib/mailPrefs";
 
 type Pane = "folders" | "list" | "read";
 
@@ -49,6 +51,10 @@ export function MailPage() {
   const [added, setAdded] = useState<Set<string>>(new Set());
   const [scanned, setScanned] = useState(0);
   const [onlyClient, setOnlyClient] = useState("");
+  const [showHidden, setShowHidden] = useState(false);
+  const { prefs } = useMailPrefs();
+  const prefsRef = useRef(prefs);
+  prefsRef.current = prefs;
   const run = useRef(0);
   const { query } = useRoute();
   const startClients = query.get("view") === "clients";
@@ -73,7 +79,7 @@ export function MailPage() {
   const loadFolders = useCallback(async () => {
     const f = await fetchFolders(store.graph);
     setFolders(f);
-    setFolderId((cur) => cur && (cur === CLIENT_VIEW || f.some((x) => x.id === cur)) ? cur : startClients ? CLIENT_VIEW : (f.find((x) => isInboxName(x.name)) || f[0])?.id);
+    setFolderId((cur) => cur && (cur === CLIENT_VIEW || f.some((x) => x.id === cur)) ? cur : startFolder(f, prefsRef.current, CLIENT_VIEW, startClients));
   }, [store]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadPage = useCallback(async (id: string, more?: string) => {
@@ -182,129 +188,184 @@ export function MailPage() {
     );
   }
 
+
   const bodyFor = body && selected && body.id === selected.id ? body : undefined;
   const so = selected ? origins.get(selected.id) : undefined;
   const person = (m: MailItem) => (outgoing ? `To: ${m.toNames.join(", ") || m.to.join(", ") || "no recipient"}` : m.from || m.address);
+  const visible = folders ? visibleFolders(folders, prefs) : [];
+  const hiddenCount = folders ? folders.length - visible.length : 0;
+  const shownFolders = showHidden && folders ? folders : visible;
+  const hiddenIds = new Set(showHidden && folders ? folders.filter((f) => !visible.includes(f)).map((f) => f.id) : []);
+  const title = clientView ? "From clients" : folder?.name || "Mail";
+  const unreadShown = shown.filter((m) => !m.isRead).length;
+  const pick = (id: string) => { setFolderId(id); setPane("list"); setText(""); };
+  let lastDay = "";
 
   return (
     <div className="page mail-page">
       <CommsTabs current="mail" />
-      <div className="page-head">
-        <div>
-          <h1 className="sr-only">Email</h1>
-          <p className="muted" style={{ margin: 0, fontSize: 13 }}>
-            {clientView
-              ? `From clients: ${items.length} email${items.length === 1 ? "" : "s"} from clients in every folder except Sent, Drafts, Deleted and Junk${scanned ? ` (newest ${scanned} emails checked${next ? "; load older for more" : ""})` : ""}`
-              : <>{folder ? `${folder.name}: ${folder.total} message${folder.total === 1 ? "" : "s"}${folder.unread ? `, ${folder.unread} unread` : ""}` : "Loading your folders…"}
-            {items.length ? ` · ${clientCount} from clients${next ? " so far" : ""}` : ""}</>}
-          </p>
-        </div>
-        <button type="button" className="btn small" onClick={refresh} disabled={busy}><Icon name="refresh" size={16} /> Refresh</button>
-      </div>
+      <h1 className="sr-only">Email</h1>
 
-      <div className="mail" data-pane={pane}>
+      <div className="mail" data-pane={pane} data-preview={prefs.preview ? undefined : "off"}>
         <nav className="mail-folders card" aria-label="Mail folders">
+          <div className="mail-pane-head">
+            <strong>Folders</strong>
+            <span className="row-wrap" style={{ gap: 2 }}>
+              <button type="button" className="mail-ib" onClick={refresh} disabled={busy} aria-label="Refresh" title="Refresh"><Icon name="refresh" size={15} /></button>
+              <a className="mail-ib" href="#/comms/settings" aria-label="Email settings" title="Choose which folders show"><Icon name="cog" size={15} /></a>
+            </span>
+          </div>
           <ul>
-            <li className="mail-clients-view">
-              <button type="button" aria-current={clientView ? "page" : undefined} disabled={!folders} onClick={() => { setFolderId(CLIENT_VIEW); setPane("list"); }}>
-                <span className="ellipsis"><Icon name="user" size={14} /> From clients</span>
-              </button>
-            </li>
-            {(folders || []).map((f) => (
-              <li key={f.id}>
-                <button type="button" aria-current={f.id === folderId ? "page" : undefined} style={{ paddingLeft: 12 + f.depth * 16 }} onClick={() => { setFolderId(f.id); setPane("list"); }}>
-                  <span className="ellipsis">{f.name}</span>
-                  {f.unread > 0 && <span className="mail-count">{f.unread}</span>}
+            {prefs.clientsView && (
+              <li className="mail-clients-view">
+                <button type="button" aria-current={clientView ? "page" : undefined} disabled={!folders} onClick={() => pick(CLIENT_VIEW)}>
+                  <span className="mail-fname"><span className="mail-fico client"><Icon name="user" size={14} /></span><span className="ellipsis">From clients</span></span>
+                </button>
+              </li>
+            )}
+            {!folders && !error && <li className="muted mail-folders-note">Loading your folders…</li>}
+            {shownFolders.map((f) => (
+              <li key={f.id} className={hiddenIds.has(f.id) ? "mail-hidden-folder" : undefined}>
+                <button type="button" aria-current={f.id === folderId ? "page" : undefined} style={{ paddingLeft: 10 + f.depth * 14 }} onClick={() => pick(f.id)}>
+                  <span className="mail-fname"><span className="mail-fico"><Icon name={folderIcon(f.name)} size={14} /></span><span className="ellipsis">{f.name}</span></span>
+                  {prefs.counts && f.unread > 0 && <span className="mail-count">{f.unread}</span>}
                 </button>
               </li>
             ))}
           </ul>
+          {hiddenCount > 0 && (
+            <button type="button" className="mail-more" aria-expanded={showHidden} onClick={() => setShowHidden((v) => !v)}>
+              <Icon name={showHidden ? "up" : "down"} size={13} /> {showHidden ? "Hide" : "Show"} {hiddenCount} hidden folder{hiddenCount === 1 ? "" : "s"}
+            </button>
+          )}
         </nav>
 
         <section className="mail-list card" aria-label="Messages">
           <div className="mail-tools">
-            <button type="button" className="btn small only-phone" onClick={() => setPane("folders")}>Folders</button>
-            <input className="input" type="search" placeholder={clientView ? "Search client emails" : "Search this folder"} aria-label={clientView ? "Search client emails" : "Search this folder"} value={text} onChange={(e) => setText(e.target.value)} />
+            <div className="mail-list-head">
+              <button type="button" className="mail-ib only-phone" onClick={() => setPane("folders")} aria-label="Folders"><Icon name="left" size={16} /></button>
+              <div className="mail-list-title">
+                <h2 className="ellipsis">{title}</h2>
+                <span className="muted">
+                  {clientView
+                    ? `${items.length} in every folder except Sent, Drafts, Deleted and Junk${scanned ? ` · newest ${scanned} checked${next ? "; load older for more" : ""}` : ""}`
+                    : folder ? `${folder.total} message${folder.total === 1 ? "" : "s"}${folder.unread ? ` · ${folder.unread} unread` : ""}${items.length && clientCount ? ` · ${clientCount} from clients${next ? " so far" : ""}` : ""}` : ""}
+                </span>
+              </div>
+              <button type="button" className="mail-ib only-phone" onClick={refresh} disabled={busy} aria-label="Refresh"><Icon name="refresh" size={15} /></button>
+            </div>
+            <div className="mail-search">
+              <Icon name="search" size={14} />
+              <input type="search" placeholder={clientView ? "Search client emails" : `Search ${folder?.name || "this folder"}`} aria-label={clientView ? "Search client emails" : "Search this folder"} value={text} onChange={(e) => setText(e.target.value)} />
+            </div>
             {clientView ? (
               <select className="input mail-client-pick" aria-label="Which client" value={onlyClient} onChange={(e) => setOnlyClient(e.target.value)}>
                 <option value="">All {listedClients.length || ""} clients</option>
                 {listedClients.map((c) => <option key={c.Key} value={c.Key}>{c.Title} ({items.filter((m) => origins.get(m.id)?.clientKey === c.Key).length})</option>)}
               </select>
             ) : (
-            <div className="subtabs" role="group" aria-label="Show">
-              {([["all", "All"], ["clients", `Clients only${items.length ? ` (${clientCount})` : ""}`], ["unread", "Unread"], ["flagged", "Flagged"]] as [Filter, string][]).map(([k, label]) => (
-                <button key={k} type="button" className="subtab" aria-pressed={filter === k} onClick={() => setFilter(k)}>{label}</button>
-              ))}
-            </div>
+              <div className="mail-filters" role="group" aria-label="Show">
+                {([["all", "All"], ["clients", `Clients${items.length ? ` ${clientCount}` : ""}`], ["unread", "Unread"], ["flagged", "Flagged"]] as [Filter, string][]).map(([k, label]) => (
+                  <button key={k} type="button" className="mail-filter" aria-pressed={filter === k} onClick={() => setFilter(k)}>{label}</button>
+                ))}
+              </div>
             )}
             {toFlag.length > 0 && (
-              <button type="button" className="btn small" onClick={() => void flagClients()}>
-                <Icon name="flag" size={15} /> Flag {toFlag.length} client email{toFlag.length === 1 ? "" : "s"} in Outlook
+              <button type="button" className="btn small mail-flag-all" onClick={() => void flagClients()}>
+                <Icon name="flag" size={14} /> Flag {toFlag.length} client email{toFlag.length === 1 ? "" : "s"} in Outlook
               </button>
             )}
           </div>
-          {error && <p className="error-text" role="alert" style={{ margin: "8px 16px" }}>{error}</p>}
-          {note && !selected && <p className="muted" role="status" style={{ margin: "8px 16px", fontSize: 13 }}>{note}</p>}
-          {!error && !busy && !shown.length && <p className="muted" style={{ margin: 16 }}>{items.length ? "No messages match." : clientView ? `No emails from clients in the newest ${scanned || "few hundred"} emails.${next ? " Load older messages to look further back." : ""}` : "This folder is empty."}</p>}
+          {error && <p className="error-text" role="alert" style={{ margin: "8px 14px" }}>{error}</p>}
+          {note && !selected && <p className="muted" role="status" style={{ margin: "8px 14px", fontSize: 13 }}>{note}</p>}
           <ul className="mail-rows">
             {shown.map((m) => {
               const o = origins.get(m.id);
-              return (
+              const day = dayLabel(m.received);
+              const head = day !== lastDay;
+              lastDay = day;
+              const who = person(m);
+              return [
+                head && <li key={`d-${day}-${m.id}`} className="mail-day" aria-hidden="true">{day}</li>,
                 <li key={m.id}>
                   <button type="button" className={`mail-row${m.isRead ? "" : " unread"}${o?.clientKey ? " client" : ""}`} aria-current={m.id === selId ? "true" : undefined} onClick={() => void open(m)}>
-                    <span className="mail-top">
-                      <span className="mail-from ellipsis">{person(m)}</span>
-                      <span className="mail-when mono">{when(m.received)}</span>
-                    </span>
-                    <span className="mail-subject ellipsis">{m.subject}</span>
-                    <span className="mail-preview ellipsis">{m.preview}</span>
-                    {(o?.clientKey || m.flagged || m.hasAttachments || clientView) && (
-                      <span className="row-wrap" style={{ gap: 6 }}>
-                        {o?.clientKey && <span className="chip blue">Client: {clientName(o.clientKey)}</span>}
-                        {clientView && folderName(m.folderId) && !isInboxName(folderName(m.folderId)) && <span className="chip">In {folderName(m.folderId)}</span>}
-                        {m.flagged && <span className="chip amber">Flagged</span>}
-                        {m.hasAttachments && <span className="chip">Attachment</span>}
+                    <span className={`mail-av${o?.clientKey ? " client" : ""}`} aria-hidden="true">{initials(outgoing ? m.toNames[0] || m.to[0] || "" : m.from || m.address)}</span>
+                    <span className="mail-main">
+                      <span className="mail-top">
+                        <span className="mail-from ellipsis">{who}</span>
+                        <span className="mail-marks">
+                          {m.hasAttachments && <span className="mail-clip" title="Attachment" aria-label="Attachment"><Icon name="file" size={12} /></span>}
+                          {m.flagged && <span className="mail-flag" title="Flagged" aria-label="Flagged"><Icon name="flag" size={12} /></span>}
+                          <span className="mail-when mono">{when(m.received)}</span>
+                        </span>
                       </span>
-                    )}
+                      <span className="mail-subject ellipsis">{m.subject}</span>
+                      {prefs.preview && m.preview && <span className="mail-preview">{m.preview}</span>}
+                      {(o?.clientKey || (clientView && folderName(m.folderId) && !isInboxName(folderName(m.folderId)))) && (
+                        <span className="mail-tags">
+                          {o?.clientKey && <span className="chip blue">{clientName(o.clientKey)}</span>}
+                          {clientView && folderName(m.folderId) && !isInboxName(folderName(m.folderId)) && <span className="chip">In {folderName(m.folderId)}</span>}
+                        </span>
+                      )}
+                    </span>
                   </button>
-                </li>
-              );
+                </li>,
+              ];
             })}
           </ul>
-          {next && <div style={{ padding: 12 }}><button type="button" className="btn small" disabled={busy} onClick={() => folderId && void loadPage(folderId, next)}>{busy ? "Loading…" : "Load older messages"}</button></div>}
-          {busy && !items.length && <p className="muted" style={{ margin: 16 }}>Loading…</p>}
+          {!error && !busy && !shown.length && (
+            <div className="mail-empty">
+              <Icon name="mail" size={28} />
+              <p>{items.length ? "No messages match." : clientView ? `No emails from clients in the newest ${scanned || "few hundred"} emails.` : "This folder is empty."}</p>
+              {items.length > 0 && (text || filter !== "all") && <button type="button" className="btn small" onClick={() => { setText(""); setFilter("all"); }}>Clear search and filter</button>}
+            </div>
+          )}
+          {busy && !items.length && <div className="mail-skel" aria-label="Loading">{[0, 1, 2, 3, 4].map((i) => <span key={i} />)}</div>}
+          {next && <div className="mail-older"><button type="button" className="btn small" disabled={busy} onClick={() => folderId && void loadPage(folderId, next)}>{busy ? "Loading…" : "Load older messages"}</button></div>}
+          {shown.length > 0 && <p className="mail-foot muted">{shown.length} shown{unreadShown ? ` · ${unreadShown} unread` : ""}</p>}
         </section>
 
         <section className="mail-read card" aria-label="Message">
           {!selected ? (
-            <p className="muted" style={{ margin: 16 }}>Choose a message to read it.</p>
+            <div className="mail-empty mail-empty-read">
+              <Icon name="letter" size={34} />
+              <p>Choose a message to read it.</p>
+              <span className="muted">Client emails have a blue edge. Flag them in Outlook or turn one into a task from here.</span>
+            </div>
           ) : (
             <>
               <div className="mail-read-head">
-                <button type="button" className="btn small only-phone" onClick={() => setPane("list")}>Back</button>
+                <div className="mail-read-bar">
+                  <button type="button" className="mail-ib only-phone" onClick={() => setPane("list")} aria-label="Back to the list"><Icon name="left" size={16} /></button>
+                  <div className="mail-actions" role="toolbar" aria-label="Message actions">
+                    <button type="button" className="btn small" aria-pressed={selected.flagged} onClick={() => void toggleFlag(selected)}><Icon name="flag" size={14} /> {selected.flagged ? "Remove flag" : "Flag"}</button>
+                    <button type="button" className="btn small" onClick={() => void toggleRead(selected)}><Icon name="mail" size={14} /> {selected.isRead ? "Mark unread" : "Mark read"}</button>
+                    <button type="button" className="btn small" disabled={added.has(selected.id)} onClick={() => void addTask(selected)}><Icon name={added.has(selected.id) ? "check" : "plus"} size={14} /> {added.has(selected.id) ? "Task added" : "Add as a task"}</button>
+                    {selected.link && <a className="btn small" href={selected.link} target="_blank" rel="noreferrer">Open in Outlook</a>}
+                  </div>
+                </div>
                 <h2>{selected.subject}</h2>
-                <div className="muted" style={{ fontSize: 13 }}>
-                  {outgoing ? <>To {selected.toNames.join(", ") || selected.to.join(", ") || "nobody yet"}</> : <>From {selected.from}{selected.from !== selected.address && selected.address ? ` <${selected.address}>` : ""}</>} · {whenLong(selected.received)}
-                  {bodyFor?.body?.cc.length ? <> · Cc {bodyFor.body.cc.join(", ")}</> : null}
+                <div className="mail-sender">
+                  <span className={`mail-av big${so?.clientKey ? " client" : ""}`} aria-hidden="true">{initials(outgoing ? selected.toNames[0] || selected.to[0] || "" : selected.from || selected.address)}</span>
+                  <div className="mail-sender-text">
+                    {outgoing
+                      ? <strong>To {selected.toNames.join(", ") || selected.to.join(", ") || "nobody yet"}</strong>
+                      : <><strong>{selected.from || selected.address}</strong>{selected.from !== selected.address && selected.address ? <span className="muted"> &lt;{selected.address}&gt;</span> : null}</>}
+                    <span className="muted">{whenLong(selected.received)}{bodyFor?.body?.cc.length ? ` · Cc ${bodyFor.body.cc.join(", ")}` : ""}</span>
+                  </div>
                 </div>
                 {so?.clientKey && (
-                  <div className="row-wrap" style={{ gap: 8 }}>
-                    <a className="chip blue" href={`#/clients/${so.clientKey}`}>Client: {clientName(so.clientKey)}</a>
-                    <span className="muted" style={{ fontSize: 13 }}>Matched by {WHY[so.by || "address"]}</span>
+                  <div className="mail-client-line">
+                    <a className="chip blue" href={`#/clients/${so.clientKey}`}><Icon name="user" size={12} /> {clientName(so.clientKey)}</a>
+                    <span className="muted">Matched by {WHY[so.by || "address"]}</span>
                   </div>
                 )}
-                <div className="row-wrap" style={{ gap: 8 }}>
-                  <button type="button" className="btn small" aria-pressed={selected.flagged} onClick={() => void toggleFlag(selected)}><Icon name="flag" size={15} /> {selected.flagged ? "Remove flag" : "Flag in Outlook"}</button>
-                  <button type="button" className="btn small" onClick={() => void toggleRead(selected)}>{selected.isRead ? "Mark unread" : "Mark read"}</button>
-                  <button type="button" className="btn small" disabled={added.has(selected.id)} onClick={() => void addTask(selected)}>{added.has(selected.id) ? "Task added" : "Add as a task"}</button>
-                  {selected.link && <a className="btn small" href={selected.link} target="_blank" rel="noreferrer">Open in Outlook</a>}
-                </div>
                 {note && <p className="muted" role="status" style={{ margin: 0, fontSize: 13 }}>{note}</p>}
               </div>
               {!bodyFor ? null : bodyFor.error ? (
                 <p className="error-text" role="alert" style={{ margin: 16 }}>Couldn't load the message. Use Open in Outlook.</p>
               ) : !bodyFor.body ? (
-                <p className="muted" style={{ margin: 16 }}>Loading…</p>
+                <div className="mail-skel" aria-label="Loading">{[0, 1, 2].map((i) => <span key={i} />)}</div>
               ) : (
                 <iframe className="mail-frame" title={`Message: ${selected.subject}`} sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={bodyDoc(bodyFor.body)} />
               )}

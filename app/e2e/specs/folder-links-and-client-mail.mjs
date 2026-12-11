@@ -50,7 +50,7 @@ await page.getByRole('button', { name: 'From clients' }).click(); await page.wai
 const rows = await page.locator('.mail-rows .mail-row').count();
 const chips = await page.locator('.mail-rows .mail-row .chip.blue').count();
 check('From clients lists only client emails', rows > 0 && rows === chips, `${rows} rows, inbox page had ${inboxClients} client emails`);
-const head = await page.locator('.page-head p').innerText();
+const head = await page.locator('.mail-list-title .muted').innerText();
 check('says where it looked', /every folder except Sent, Drafts, Deleted and Junk/.test(head), head);
 const opts = await page.locator('select.mail-client-pick option').allInnerTexts();
 check('client filter lists the clients', opts.length >= 2, opts.join(' | '));

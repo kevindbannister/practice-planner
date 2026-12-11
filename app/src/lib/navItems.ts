@@ -34,7 +34,7 @@ export const PRACTICE_ITEMS: NavItem[] = [
   ] },
   { key: "comms", label: "Email", to: "#/comms", views: [
     one("mail", "Mailbox", "#/comms"), one("flagged", "Flagged emails", "#/comms/flagged"), one("letters", "Letters", "#/comms/letters"), one("documents", "Documents", "#/comms/documents"),
-    one("meetings", "Meetings", "#/comms/meetings"), one("payments", "Payment reminders", "#/comms/payments"),
+    one("meetings", "Meetings", "#/comms/meetings"), one("payments", "Payment reminders", "#/comms/payments"), one("mailsettings", "Email settings", "#/comms/settings"),
   ] },
   { key: "files", label: "Files", to: "#/files", views: [
     one("clients", "Client folders", "#/files"), one("drive", "OneDrive", "#/files/drive"), one("filing", "Scan filing", "#/files/filing"),
