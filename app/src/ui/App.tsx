@@ -73,6 +73,7 @@ function page<P extends object>(load: () => Promise<ComponentType<P>>) {
     }
   });
 }
+const RegistrationsPage = page(() => import("./Registrations").then((m) => m.RegistrationsPage));
 const ChasePage = page(() => import("./ChasePage").then((m) => m.ChasePage));
 const PayrollPage = page(() => import("./Payroll").then((m) => m.PayrollPage));
 const SettingsPage = page(() => import("./SettingsPage").then((m) => m.SettingsPage));
@@ -200,6 +201,8 @@ export function App({ demo }: { demo: boolean }) {
     body = <SettingsTabs current="dependencies"><DependencyTemplatesPage /></SettingsTabs>;
   } else if (section === "checklists") {
     body = <SettingsTabs current="checklists"><ChecklistsPage /></SettingsTabs>;
+  } else if (section === "registrations") {
+    body = <RegistrationsPage />;
   } else if (section === "focus") {
     body = <FocusPage />;
   } else if (section === "portal") {

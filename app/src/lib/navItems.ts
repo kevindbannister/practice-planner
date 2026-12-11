@@ -25,6 +25,7 @@ export const PRACTICE_ITEMS: NavItem[] = [
   { key: "clients", label: "Clients", to: "#/clients", views: [
     one("groups", "Groups", "#/clients"), one("all", "All clients", "#/clients/all"), one("active", "Active clients", "#/clients/active"),
     one("prospects", "Prospects", "#/clients/prospects"), one("archived", "Archived clients", "#/clients/archived"),
+    one("registrations", "Registrations", "#/registrations"),
   ] },
   { key: "sales", label: "Sales", to: "#/sales", views: [
     one("overview", "Overview", "#/sales"),
@@ -61,13 +62,13 @@ const ALIAS: [string, string][] = [
   ["practice/overview", "practice"], ["practice/notes", "practice/notes"],
   ["sales/reports", "sales"], ["sales/onboarding", "sales/engagements"], ["sales/onboard", "sales/engagements"], ["sales/engagement", "sales/engagements"],
   ["sales/lead", "sales/leads"], ["sales/opp", "sales/pipeline"], ["sales/proposal", "sales/proposals"],
-  ["comms/mail", "comms"], ["comms/files", "files/drive"], ["groups", "clients"], ["aml", "aml/overview"], ["compliance/overview", "compliance"],
+  ["comms/mail", "comms"], ["registrations", "registrations"], ["comms/files", "files/drive"], ["groups", "clients"], ["aml", "aml/overview"], ["compliance/overview", "compliance"],
 ];
 const pathOf = (to: string) => to.replace(/^#\/?/, "").split("?")[0].replace(/\/$/, "");
 const INDEX = new Map<string, { item: string; key: string }>();
 for (const it of PRACTICE_ITEMS) for (const v of it.views) for (const o of v.items) if (!INDEX.has(pathOf(o.to))) INDEX.set(pathOf(o.to), { item: it.key, key: o.key });
 /** Sections whose other pages (a client's own page, a note) still count as that item. */
-const SECTION_ITEM: Record<string, string> = { plan: "plan", clients: "clients", groups: "clients", sales: "sales", comms: "comms", files: "files", compliance: "compliance", aml: "compliance", practice: "reports", chase: "plan" };
+const SECTION_ITEM: Record<string, string> = { plan: "plan", clients: "clients", groups: "clients", registrations: "clients", sales: "sales", comms: "comms", files: "files", compliance: "compliance", aml: "compliance", practice: "reports", chase: "plan" };
 
 /** The menu item and view a route is: `key` is "" when the route belongs to the item without being one of its tabs. */
 export function locate(parts: string[]): { item: string; key: string } | undefined {

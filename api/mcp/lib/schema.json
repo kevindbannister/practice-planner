@@ -4859,6 +4859,81 @@
    ]
   },
   {
+   "key": "Registrations",
+   "displayName": "PP Registrations",
+   "description": "new registrations for clients (VAT, CIS, PAYE, Self Assessment and others)",
+   "columns": [
+    {
+     "name": "Key",
+     "type": "text"
+    },
+    {
+     "name": "PracticeId",
+     "type": "text"
+    },
+    {
+     "name": "ClientKey",
+     "type": "text"
+    },
+    {
+     "name": "Type",
+     "type": "text"
+    },
+    {
+     "name": "Status",
+     "type": "text"
+    },
+    {
+     "name": "Answers",
+     "type": "note"
+    },
+    {
+     "name": "Docs",
+     "type": "note"
+    },
+    {
+     "name": "Results",
+     "type": "note"
+    },
+    {
+     "name": "Notes",
+     "type": "note"
+    },
+    {
+     "name": "DueDate",
+     "type": "text"
+    },
+    {
+     "name": "SubmittedOn",
+     "type": "text"
+    },
+    {
+     "name": "SubmittedBy",
+     "type": "text"
+    },
+    {
+     "name": "SubmissionRef",
+     "type": "text"
+    },
+    {
+     "name": "RequestKey",
+     "type": "text"
+    },
+    {
+     "name": "Created",
+     "type": "text"
+    },
+    {
+     "name": "CreatedBy",
+     "type": "text"
+    },
+    {
+     "name": "Updated",
+     "type": "text"
+    }
+   ]
+  },
+  {
    "key": "AmlRecords",
    "displayName": "PP AML Records",
    "description": "AML registers and records, one row per record",

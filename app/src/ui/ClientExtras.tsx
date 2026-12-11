@@ -13,10 +13,12 @@ export function ComplianceExtras({ client }: { client: Client }) {
   const eng = data.engagements.filter((e) => e.ClientKey === client.Key);
   const signed = eng.filter((e) => e.Status === "signed").sort((a, b) => String(b.SignedAt).localeCompare(String(a.SignedAt)));
   const out = eng.filter((e) => e.Status === "out");
+  const regs = data.registrations.filter((r) => r.ClientKey === client.Key && r.Status !== "done" && r.Status !== "cancelled").length;
   return (
     <>
       {clr.status !== "none" && <div className="kv"><span>Previous accountant</span><span><a href={href("clients", client.Key, "engagement")}>{clr.status === "received" ? "Cleared" : STATUS_LABEL[clr.status]}</a></span></div>}
       <div className="kv"><span>Signed letters</span><span>{signed.length ? `${signed.length}, latest ${fmtDate(String(signed[0].SignedAt).slice(0, 10))}` : "None"}</span></div>
+      <div className="kv"><span>Registrations</span><span>{regs ? <a href={`#/registrations?client=${encodeURIComponent(client.Key)}`}>{regs} in progress</a> : <a href={`#/registrations/new?client=${encodeURIComponent(client.Key)}`}>Start one</a>}</span></div>
       {out.length > 0 && <div className="kv"><span>Waiting to sign</span><span style={{ color: "var(--amber-ink)", fontWeight: 600 }}><a href={href("clients", client.Key, "portal")}>{out.length} letter{out.length === 1 ? "" : "s"}</a></span></div>}
     </>
   );
