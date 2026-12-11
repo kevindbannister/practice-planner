@@ -1,6 +1,6 @@
 // With the left rail: the handle that widens or narrows the page list beside it (dragged right down, the list folds
 // away until a menu item is clicked again), and the strip of recently opened pages along the bottom.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Icon, useRoute } from "./bits";
 import { useData } from "./data";
 import { endPageDrag, startPageDrag } from "./SideMenuExtras";
@@ -18,10 +18,28 @@ function readWidth(): number {
   try { const n = Number(localStorage.getItem(SIDE_KEY)); return n >= SIDE_MIN && n <= SIDE_MAX ? n : SIDE_W; } catch { return SIDE_W; }
 }
 
+// Whether the page list is folded away. Shared, so the main menu can offer an arrow to bring it back.
+let foldedNow = false;
+const foldSubs = new Set<() => void>();
+const setFolded = (v: boolean) => { if (foldedNow === v) return; foldedNow = v; foldSubs.forEach((f) => f()); };
+export const unfoldSide = () => setFolded(false);
+export const useSideFolded = () => useSyncExternalStore((f) => { foldSubs.add(f); return () => { foldSubs.delete(f); }; }, () => foldedNow, () => false);
+
+/** The arrow on the main menu that brings the folded page list back. Shows only while it's folded and there's a list. */
+export function UnfoldSide({ where }: { where: "rail" | "bar" }) {
+  const folded = useSideFolded();
+  if (!folded) return null;
+  return (
+    <button type="button" className={`side-unfold side-unfold-${where}`} onClick={unfoldSide} aria-label="Show the page list again" title="Show the page list again">
+      <Icon name="right" size={where === "rail" ? 18 : 16} />
+    </button>
+  );
+}
+
 export function SideResizer() {
   const { parts } = useRoute();
   const [width, setWidth] = useState(readWidth);
-  const [folded, setFolded] = useState(false);
+  const folded = useSideFolded();
   const drag = useRef(false);
   const item = locate(parts)?.item || parts[0] || "home";
   // a different page, or any click on the left menu, brings the list back
@@ -36,7 +54,7 @@ export function SideResizer() {
     root.style.setProperty("--side-w", `${width}px`);
     root.toggleAttribute("data-side-folded", folded);
   }, [width, folded]);
-  useEffect(() => () => { document.documentElement.style.removeProperty("--side-w"); document.documentElement.removeAttribute("data-side-folded"); }, []);
+  useEffect(() => () => { document.documentElement.style.removeProperty("--side-w"); document.documentElement.removeAttribute("data-side-folded"); setFolded(false); }, []);
   const save = (w: number) => { try { localStorage.setItem(SIDE_KEY, String(w)); } catch { /* fine */ } };
   const start = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();

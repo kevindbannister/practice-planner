@@ -29,7 +29,7 @@ import { EditorProvider, useEditor } from "./Editors";
 import { useChaseCount } from "./chaseCount";
 import { SettingsTabs } from "./SettingsTabs";
 import { setBandSlot, setStripSlot, usePracticeLayout } from "./StripSlot";
-import { RecentBar, SideResizer } from "./RailExtras";
+import { RecentBar, SideResizer, UnfoldSide } from "./RailExtras";
 import { AdvisoryLine } from "./AdvisoryLine";
 import { AppearanceSync, devicePersonal, useSavePersonal } from "./appearanceKit";
 import { InvoiceStageTidy } from "./InvoiceStageTidy";
@@ -335,6 +335,7 @@ function TopBar({ section, routeKey, demo, ready, scrolls = false }: { section: 
     {frame && <SideDrop />}
     <header className={`topbar${two ? " two" : ""}${toggle ? " mode-bar" : ""}${work || advisory ? " mode-work" : ""}${advisory ? " mode-advisory" : ""}${scrolls ? " scrolls" : ""}`}>
       <div className="topbar-left">
+        {horiz && <UnfoldSide where="bar" />}
         <Brand />
         {/* until the account's menu style is known (first visit on this device), no menu is drawn rather than the wrong one */}
         <div className="hide-phone">{!nav.ready ? null : toggle ? <ModeMenu section={section} mode={mode} kind={menuKind} chase={ready ? chase : 0} /> : two ? <TwoLineAreas section={section} area={area} onPick={pickArea} /> : pick ? <AreaPicker section={section} area={area} onPick={pickArea} chase={ready ? chase : 0} /> : <AreaMenu section={section} rename={menuKind === "named"} chase={ready ? chase : 0} />}</div>

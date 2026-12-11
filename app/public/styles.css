@@ -7455,3 +7455,13 @@ html[data-text] .dtype-pick, html[data-text] .dtype-pick select { max-width: 100
 .qa-voice { display: flex; gap: 8px; align-items: stretch; min-width: 0; }
 .qa-mic { flex: none; min-height: 44px; white-space: nowrap; }
 .qa-mic.on { background: var(--red-soft, #fde8e6); border-color: var(--red-line, #e88a7a); color: var(--red-ink); }
+
+/* V42.2: an arrow on the main menu brings the folded page list back */
+.side-unfold { display: none; }
+@media (min-width: 721px) {
+  html[data-rail][data-side-folded] body:has(.rail-slot:not(:empty)) .side-unfold { display: inline-flex; align-items: center; justify-content: center; flex: none; cursor: pointer; border: 0; padding: 0; font: inherit; }
+  .side-unfold-rail { width: 40px; height: 32px; margin: 0 auto 6px; border-radius: 10px; background: rgba(255, 255, 255, 0.12); color: #fff; }
+  .side-unfold-rail:hover, .side-unfold-rail:focus-visible { background: rgba(255, 255, 255, 0.24); }
+  .side-unfold-bar { width: 30px; height: 30px; margin-right: 8px; border-radius: 8px; background: var(--blue-soft); color: var(--blue-ink); border: 1px solid var(--line-strong) !important; }
+  .side-unfold-bar:hover, .side-unfold-bar:focus-visible { background: var(--surface); border-color: var(--blue) !important; }
+}

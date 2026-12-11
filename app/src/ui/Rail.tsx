@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { itemHref, locate, navItem } from "../lib/navItems";
 import { useRailLook, useRailModesAt, type RailLook, type RailModesAt } from "../lib/railPref";
+import { UnfoldSide } from "./RailExtras";
 
 const ICONS: Record<string, IconName> = { tasks: "check", compliance: "scale", reports: "chart", plan: "plan", clients: "clients", sales: "chart", comms: "mail", files: "folder", practice: "layout", aml: "scale", papers: "list", tax: "calc", payroll: "coins", cosec: "building", reporting: "chart", advisory: "flag", taxplan: "calc" };
 const SHORT: Record<string, string> = { papers: "Papers", advisory: "Plans", practice: "Practice", taxplan: "Tax plan", reporting: "Reports", comms: "Email", compliance: "Comply" };
@@ -51,6 +52,7 @@ export function Rail({ section, mode, kind, chase, at, look }: { section: string
   return (
     <>
     <nav className={`lrail lrail-${mode} lrail-modes-${modesAt} lrail-look-${shows}`} aria-label={`${w.name} menu`}>
+      <UnfoldSide where="rail" />
       {modesAt === "top" && switcher}
       <a className="lrail-item" href={w.home} aria-current={section === w.homeSection ? "page" : undefined}><span className="lrail-ic"><Icon name="home" size={18} /></span><span>{mode === "advisory" ? "Overview" : "Home"}</span></a>
       {modules.map((k) => {
