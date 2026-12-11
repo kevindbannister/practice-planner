@@ -118,3 +118,19 @@ export function initials(name: string): string {
   const last = words.length > 1 ? words[words.length - 1][0] : words[0][1] || "";
   return (first + last).toUpperCase();
 }
+
+// ------------------------------------------------------------------ folding sub-folders away
+
+/** Folders that have sub-folders (in this list). */
+export const parentIds = (folders: MailFolder[]): Set<string> => new Set(folders.map((f) => f.parentId).filter((x): x is string => !!x));
+
+/** The folders still in view once the folded ones' sub-folders are tucked away. */
+export function unfolded(folders: MailFolder[], folded: Set<string>): MailFolder[] {
+  if (!folded.size) return folders;
+  return folders.filter((f) => !hiddenByParent(folders, f.parentId || "", folded));
+}
+
+/** Unread in a folder and everything under it (shown on a folded parent, so nothing unread goes unseen). */
+export function unreadWithin(folders: MailFolder[], id: string): number {
+  return folders.filter((f) => f.id === id || hiddenByParent(folders, f.parentId || "", new Set([id]))).reduce((n, f) => n + f.unread, 0);
+}

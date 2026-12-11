@@ -51,3 +51,13 @@ test("mail list: icons, day groups and initials", () => {
   assert.equal(initials("Sam"), "SA");
   assert.equal(initials(""), "?");
 });
+
+test("mail folders: fold sub-folders away and keep their unread in view", async () => {
+  const { parentIds, unfolded, unreadWithin } = await import("../src/lib/mailPrefs");
+  const fs = [F("in", "Inbox"), F("ar", "Archive"), F("c25", "Clients 2025", 1, "ar"), F("q1", "Q1", 2, "c25"), F("re", "Receipts")];
+  assert.deepEqual([...parentIds(fs)].sort(), ["ar", "c25"]);
+  assert.deepEqual(unfolded(fs, new Set(["ar"])).map((f) => f.id), ["in", "ar", "re"]);
+  assert.deepEqual(unfolded(fs, new Set(["c25"])).map((f) => f.id), ["in", "ar", "c25", "re"]);
+  assert.equal(unreadWithin(fs, "ar"), 3);
+  assert.equal(unreadWithin(fs, "in"), 1);
+});

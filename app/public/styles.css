@@ -7654,3 +7654,27 @@ html[data-text] .dtype-pick, html[data-text] .dtype-pick select { max-width: 100
   .reg-work .reg-layout { display: block; }
   .reg-work .reg-section { break-inside: avoid; box-shadow: none; }
 }
+
+/* Mail: folding sub-folders away, and folding the whole folder list into a strip */
+.mail-frow { display: flex; align-items: center; }
+.mail-folders ul .mail-twisty { flex: none; width: 20px; height: 26px; padding: 0; margin: 0; justify-content: center; border-radius: 6px; color: var(--muted); }
+.mail-folders ul .mail-twisty:hover { color: var(--ink); background: var(--surface-2); }
+.mail-twisty-gap { flex: none; width: 20px; }
+.mail-folders ul .mail-fbtn { flex: 1; min-width: 0; }
+.mail-count.within { background: var(--surface-2); color: var(--ink-2); }
+.mail-pane-head { justify-content: flex-start; padding-left: 6px; }
+.mail-pane-head strong { flex: 1; }
+.mail-fico { position: relative; }
+.mail-dot { position: absolute; top: -3px; right: -4px; width: 7px; height: 7px; border-radius: 50%; background: var(--blue); box-shadow: 0 0 0 2px var(--surface); }
+@media (min-width: 721px) {
+  .mail[data-slim] { grid-template-columns: 52px minmax(300px, 400px) minmax(0, 1fr); }
+  .mail[data-slim] .mail-pane-head { justify-content: center; padding: 10px 0 6px; }
+  .mail[data-slim] :is(.mail-pane-head strong, .mail-head-tools, .mail-twisty, .mail-twisty-gap, .mail-fname .ellipsis, .mail-count, .mail-more) { display: none !important; }
+  .mail[data-slim] .mail-folders ul { padding: 0 4px 6px; }
+  .mail[data-slim] .mail-frow { padding-left: 0 !important; }
+  .mail[data-slim] .mail-folders ul .mail-fbtn { justify-content: center; padding: 9px 0; }
+  .mail[data-slim] .mail-hidden-folder { display: none; }
+}
+@media (max-width: 1100px) and (min-width: 721px) { .mail[data-slim] { grid-template-columns: 52px minmax(260px, 320px) minmax(0, 1fr); } }
+@media (max-width: 900px) and (min-width: 721px) { .mail[data-slim] { grid-template-columns: 52px minmax(0, 1fr); } }
+@media (max-width: 720px) { .mail-slim-btn { display: none !important; } .mail-pane-head { padding-left: 14px; } }

@@ -17,7 +17,7 @@ import { CommsTabs, MAIL_SCOPE, mailAllowed } from "./commsKit";
 import { useData } from "./data";
 import { Icon } from "./bits";
 import { useMailPrefs } from "./MailSettings";
-import { dayLabel, folderIcon, initials, startFolder, visibleFolders } from "../lib/mailPrefs";
+import { dayLabel, folderIcon, initials, parentIds, startFolder, unfolded, unreadWithin, visibleFolders } from "../lib/mailPrefs";
 
 type Pane = "folders" | "list" | "read";
 
@@ -52,6 +52,16 @@ export function MailPage() {
   const [scanned, setScanned] = useState(0);
   const [onlyClient, setOnlyClient] = useState("");
   const [showHidden, setShowHidden] = useState(false);
+  // sub-folders folded away, and the whole folder list tucked into a strip: remembered on this device
+  const [folded, setFolded] = useState<Set<string>>(() => { try { return new Set(JSON.parse(localStorage.getItem("pp.mail.folded") || "[]")); } catch { return new Set(); } });
+  const [slim, setSlim] = useState(() => { try { return localStorage.getItem("pp.mail.slim") === "1"; } catch { return false; } });
+  const toggleFold = (id: string) => setFolded((cur) => {
+    const next = new Set(cur);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    try { localStorage.setItem("pp.mail.folded", JSON.stringify([...next])); } catch { /* this visit only */ }
+    return next;
+  });
+  const toggleSlim = () => setSlim((v) => { try { localStorage.setItem("pp.mail.slim", v ? "0" : "1"); } catch { /* this visit only */ } return !v; });
   const { prefs } = useMailPrefs();
   const prefsRef = useRef(prefs);
   prefsRef.current = prefs;
@@ -194,7 +204,9 @@ export function MailPage() {
   const person = (m: MailItem) => (outgoing ? `To: ${m.toNames.join(", ") || m.to.join(", ") || "no recipient"}` : m.from || m.address);
   const visible = folders ? visibleFolders(folders, prefs) : [];
   const hiddenCount = folders ? folders.length - visible.length : 0;
-  const shownFolders = showHidden && folders ? folders : visible;
+  const listed = showHidden && folders ? folders : visible;
+  const parents = parentIds(listed);
+  const shownFolders = unfolded(listed, folded);
   const hiddenIds = new Set(showHidden && folders ? folders.filter((f) => !visible.includes(f)).map((f) => f.id) : []);
   const title = clientView ? "From clients" : folder?.name || "Mail";
   const unreadShown = shown.filter((m) => !m.isRead).length;
@@ -206,32 +218,42 @@ export function MailPage() {
       <CommsTabs current="mail" />
       <h1 className="sr-only">Email</h1>
 
-      <div className="mail" data-pane={pane} data-preview={prefs.preview ? undefined : "off"}>
+      <div className="mail" data-pane={pane} data-preview={prefs.preview ? undefined : "off"} data-slim={slim ? "" : undefined}>
         <nav className="mail-folders card" aria-label="Mail folders">
           <div className="mail-pane-head">
+            <button type="button" className="mail-ib mail-slim-btn" onClick={toggleSlim} aria-expanded={!slim} aria-label={slim ? "Show the folder list" : "Fold the folder list away"} title={slim ? "Show folders" : "Fold folders away"}><Icon name={slim ? "right" : "left"} size={15} /></button>
             <strong>Folders</strong>
-            <span className="row-wrap" style={{ gap: 2 }}>
+            <span className="row-wrap mail-head-tools" style={{ gap: 2 }}>
               <button type="button" className="mail-ib" onClick={refresh} disabled={busy} aria-label="Refresh" title="Refresh"><Icon name="refresh" size={15} /></button>
               <a className="mail-ib" href="#/comms/settings" aria-label="Email settings" title="Choose which folders show"><Icon name="cog" size={15} /></a>
             </span>
           </div>
           <ul>
             {prefs.clientsView && (
-              <li className="mail-clients-view">
-                <button type="button" aria-current={clientView ? "page" : undefined} disabled={!folders} onClick={() => pick(CLIENT_VIEW)}>
+              <li className="mail-clients-view mail-frow">
+                <span className="mail-twisty-gap" aria-hidden="true" />
+                <button type="button" className="mail-fbtn" aria-current={clientView ? "page" : undefined} disabled={!folders} title={slim ? "From clients" : undefined} onClick={() => pick(CLIENT_VIEW)}>
                   <span className="mail-fname"><span className="mail-fico client"><Icon name="user" size={14} /></span><span className="ellipsis">From clients</span></span>
                 </button>
               </li>
             )}
             {!folders && !error && <li className="muted mail-folders-note">Loading your folders…</li>}
-            {shownFolders.map((f) => (
-              <li key={f.id} className={hiddenIds.has(f.id) ? "mail-hidden-folder" : undefined}>
-                <button type="button" aria-current={f.id === folderId ? "page" : undefined} style={{ paddingLeft: 10 + f.depth * 14 }} onClick={() => pick(f.id)}>
-                  <span className="mail-fname"><span className="mail-fico"><Icon name={folderIcon(f.name)} size={14} /></span><span className="ellipsis">{f.name}</span></span>
-                  {prefs.counts && f.unread > 0 && <span className="mail-count">{f.unread}</span>}
-                </button>
-              </li>
-            ))}
+            {shownFolders.map((f) => {
+              const kids = parents.has(f.id);
+              const shut = kids && folded.has(f.id);
+              const unread = shut ? unreadWithin(listed, f.id) : f.unread;
+              return (
+                <li key={f.id} className={`mail-frow${hiddenIds.has(f.id) ? " mail-hidden-folder" : ""}`} style={{ paddingLeft: f.depth * 14 }}>
+                  {kids ? (
+                    <button type="button" className="mail-twisty" aria-expanded={!shut} aria-label={`${shut ? "Show" : "Hide"} the folders in ${f.name}`} title={shut ? "Show sub-folders" : "Hide sub-folders"} onClick={() => toggleFold(f.id)}><Icon name={shut ? "right" : "down"} size={12} /></button>
+                  ) : <span className="mail-twisty-gap" aria-hidden="true" />}
+                  <button type="button" className="mail-fbtn" aria-current={f.id === folderId ? "page" : undefined} title={slim ? `${f.name}${unread ? ` (${unread} unread)` : ""}` : undefined} onClick={() => pick(f.id)}>
+                    <span className="mail-fname"><span className="mail-fico"><Icon name={folderIcon(f.name)} size={14} />{slim && unread > 0 && <span className="mail-dot" aria-hidden="true" />}</span><span className="ellipsis">{f.name}</span></span>
+                    {prefs.counts && unread > 0 && <span className={`mail-count${shut ? " within" : ""}`} title={shut ? "Unread here and in the folders inside" : undefined}>{unread}</span>}
+                  </button>
+                </li>
+              );
+            })}
           </ul>
           {hiddenCount > 0 && (
             <button type="button" className="mail-more" aria-expanded={showHidden} onClick={() => setShowHidden((v) => !v)}>
