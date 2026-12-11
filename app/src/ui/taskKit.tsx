@@ -1,11 +1,12 @@
 // Shared pieces for task lists: the quick add box, bulk paste with review, the compact row, and the undo bar. Used by the Inbox and a client's Tasks tab.
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { fmtDate, todayIso } from "../lib/domain";
 import { newKey } from "../lib/planning";
 import { Row } from "../lib/schema";
 import { Capture, WorkTask, bulkCaptureKeys, newTaskRow, notYetCreated, splitBulk, statusLabel } from "../lib/work/model";
 import { Change, Spec, bulkChange, changeTask, complete, reopen, undoChange } from "../lib/work/tasks";
 import { spawnNext } from "../lib/work/recurrence";
+import { cleanTranscript } from "../lib/work/capture";
 import { useData } from "./data";
 import { ReadinessChip } from "./DependencyPanel";
 import { useEditor } from "./Editors";
@@ -63,11 +64,32 @@ export function UndoBar({ undo, error, onUndo, onClose }: { undo?: Applied; erro
   );
 }
 
-/** One line to add a task. Only the title is needed. Enter saves; the box stays focused for the next one. */
-export function QuickAdd({ context, placeholder = "Add a task and press Enter" }: { context: Omit<Capture, "title">; placeholder?: string }) {
+type Speech = { start(): void; stop(): void; abort?(): void; lang: string; interimResults: boolean; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; onend: (() => void) | null; onerror: ((e?: { error?: string }) => void) | null };
+const speechCtor = (): (new () => Speech) | undefined => { if (typeof window === "undefined") return undefined; const w = window as unknown as { SpeechRecognition?: new () => Speech; webkitSpeechRecognition?: new () => Speech }; return w.SpeechRecognition || w.webkitSpeechRecognition; };
+
+/**
+ * One line to add a task. Only the title is needed. Enter saves; the box stays focused for the next one. With `voice`, a Speak
+ * button uses the browser's own speech recognition (Chrome, Edge, Safari): what you say lands in the box for you to check, and
+ * nothing is saved until you press Enter. Nothing is sent to the planner's server.
+ */
+export function QuickAdd({ context, placeholder = "Add a task and press Enter", voice = false }: { context: Omit<Capture, "title">; placeholder?: string; voice?: boolean }) {
   const { create, data, user } = useData();
   const [title, setTitle] = useState(""); const [busy, setBusy] = useState(false); const [error, setError] = useState<string>();
+  const [listening, setListening] = useState(false);
   const ref = useRef<HTMLInputElement>(null); const attempt = useRef(newKey("Q")); // same key until it saves, so a retry after a failure can't make two
+  const rec = useRef<Speech | undefined>(undefined);
+  const Voice = voice ? speechCtor() : undefined;
+  useEffect(() => () => { try { rec.current?.abort?.(); } catch { /* already stopped */ } }, []); // let go of the microphone on leaving
+  const speak = () => {
+    if (!Voice) return;
+    if (listening) { try { rec.current?.stop(); } catch { /* already stopped */ } return; }
+    const r = new Voice(); rec.current = r; r.lang = "en-GB"; r.interimResults = false;
+    r.onresult = (e) => { const t = cleanTranscript(Array.from(e.results).map((x) => x[0].transcript).join(" ")); if (t) setTitle((cur) => (cur.trim() ? `${cur.trim()} ${t.toLowerCase()}` : t)); ref.current?.focus(); };
+    r.onend = () => setListening(false);
+    r.onerror = (e) => { setListening(false); if (e?.error === "not-allowed" || e?.error === "service-not-allowed") setError("The microphone isn't allowed for this site. Allow it in your browser's site settings to speak."); };
+    setError(undefined); setListening(true);
+    try { r.start(); } catch { setListening(false); }
+  };
   const submit = async () => {
     if (busy || !title.trim()) return;
     const key = newKey("T");
@@ -77,9 +99,18 @@ export function QuickAdd({ context, placeholder = "Add a task and press Enter" }
     setBusy(true); setError(undefined);
     try { await create("Tasks", row); setTitle(""); attempt.current = newKey("Q"); ref.current?.focus(); } catch (e) { setError(say(e)); } finally { setBusy(false); }
   };
+  const box = <input ref={ref} className="input" aria-label="New task title" placeholder={placeholder} value={title} disabled={busy} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void submit(); } }} style={{ minHeight: 44, flex: "1 1 auto", minWidth: 0 }} />;
   return (
     <div className="stack" style={{ gap: 4 }}>
-      <input ref={ref} className="input" aria-label="New task title" placeholder={placeholder} value={title} disabled={busy} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void submit(); } }} style={{ minHeight: 44 }} />
+      {Voice ? (
+        <div className="qa-voice">
+          {box}
+          <button type="button" className={`btn qa-mic${listening ? " on" : ""}`} aria-pressed={listening} aria-label={listening ? "Listening. Press to stop" : "Speak instead of typing"} title={listening ? "Listening… press to stop" : "Speak instead of typing"} onClick={speak}>
+            <span aria-hidden="true">🎤</span> {listening ? "Listening…" : "Speak"}
+          </button>
+        </div>
+      ) : box}
+      {listening && <span role="status" className="muted" style={{ fontSize: 13 }}>Listening… say your thought, then check it and press Enter.</span>}
       {error && <span role="alert" style={{ color: "var(--red-ink)", fontSize: 13 }}>{error}</span>}
     </div>
   );

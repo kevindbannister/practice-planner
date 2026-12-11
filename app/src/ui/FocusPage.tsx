@@ -338,7 +338,7 @@ function FocusOn({ prefs, error }: { prefs: FocusPrefs; error: string }) {
 
       <div className="card pad fo-capture">
         <strong>Quick capture</strong>
-        <QuickAdd context={{ area: "inbox" }} placeholder="Dump a thought here and press Enter. It goes to your Inbox to sort later." />
+        <QuickAdd voice context={{ area: "inbox" }} placeholder="Type or speak a thought and press Enter. It goes to your Inbox to sort later." />
       </div>
 
       <PointsBar prefs={prefs} today={today} level={level} />

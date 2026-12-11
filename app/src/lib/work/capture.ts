@@ -40,7 +40,8 @@ export function parseShare(search: string): { title: string; notes: string } | n
 
 /** Speech comes back lower case with no full stop. Tidy it for the box. The person still reads and confirms it before it is saved. */
 export function cleanTranscript(t: string): string {
-  const x = t.replace(/\s+/g, " ").trim().replace(/[.!]+$/, "");
+  // spoken fillers ("um", "er") aren't part of the task
+  const x = t.replace(/(^|[\s,])(?:um+|uh+|erm+|er|ah+|hmm+)(?=[\s,.!?]|$)[,]?/gi, "$1").replace(/\s+/g, " ").trim().replace(/^[,\s]+/, "").replace(/[.!]+$/, "");
   return x ? x[0].toUpperCase() + x.slice(1) : "";
 }
 

@@ -53,3 +53,9 @@ test("offline detection: offline browser or a network failure queues; a refusal 
   assert.equal(looksOffline(false, new Error("x")), true); assert.equal(looksOffline(true, new TypeError("Failed to fetch")), true);
   assert.equal(looksOffline(true, new Error("403 Forbidden")), false); assert.equal(looksOffline(true, new Error("Request timed out")), true);
 });
+
+test("spoken fillers are taken out of a dictated task", () => {
+  assert.equal(cleanTranscript("um ring the bank about the Acme overdraft"), "Ring the bank about the Acme overdraft");
+  assert.equal(cleanTranscript("call, er, Sam about the umbrella invoice."), "Call, Sam about the umbrella invoice");
+  assert.equal(cleanTranscript("send the error report"), "Send the error report", "words that start like a filler are kept");
+});

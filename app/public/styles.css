@@ -7451,3 +7451,7 @@ html[data-text] .dtype-pick, html[data-text] .dtype-pick select { max-width: 100
 @media (max-width: 720px) { .fo-showing { margin-left: 0; width: 100%; } .fo-filters select { max-width: 160px; } }
 .fo-sub .fo-replan { padding: 0; min-height: 0; line-height: inherit; font-size: inherit; vertical-align: baseline; }
 .fo-sub .fo-snooze { display: inline; }
+/* V42.1: speak into a one-line task box (Focus quick capture) */
+.qa-voice { display: flex; gap: 8px; align-items: stretch; min-width: 0; }
+.qa-mic { flex: none; min-height: 44px; white-space: nowrap; }
+.qa-mic.on { background: var(--red-soft, #fde8e6); border-color: var(--red-line, #e88a7a); color: var(--red-ink); }
