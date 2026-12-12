@@ -5,13 +5,13 @@ export type AreaId = "run" | "deliver" | "grow";
 export interface NavArea { id: AreaId; name: string; short: string; modules: string[] }
 
 export const AREAS: NavArea[] = [
-  { id: "run", name: "Practice", short: "Practice", modules: ["plan", "clients", "sales", "comms", "files", "practice"] },
+  { id: "run", name: "Practice", short: "Practice", modules: ["plan", "clients", "sales", "comms", "correspondence", "files", "practice"] },
   { id: "deliver", name: "Work", short: "Work", modules: ["papers", "tax", "payroll", "cosec"] },
   { id: "grow", name: "Advise", short: "Advise", modules: ["reporting", "advisory", "taxplan"] },
 ];
 
 export const MODULE_LABELS: Record<string, string> = {
-  home: "Home", plan: "Plan", clients: "Clients", sales: "Sales", comms: "Email", files: "Files", practice: "Practice view", aml: "AML", papers: "Papers", tax: "Tax",
+  home: "Home", plan: "Plan", clients: "Clients", sales: "Sales", comms: "Email", correspondence: "Correspondence", files: "Files", practice: "Practice view", aml: "AML", papers: "Papers", tax: "Tax",
   payroll: "Payroll", cosec: "Co Sec", reporting: "Reporting", advisory: "Advisory", taxplan: "Tax planning", settings: "Settings", tasks: "Tasks", compliance: "Compliance", reports: "Reports", focus: "Focus",
 };
 
@@ -59,7 +59,7 @@ export interface Workspace {
 }
 
 export const WORKSPACES: Record<Mode, Workspace> = {
-  practice: { id: "practice", name: "Practice", icon: "building", home: "#/", homeSection: "home", homeLabel: "Home", modules: ["plan", "tasks", "clients", "sales", "comms", "files", "compliance", "reports"], labels: {}, theme: "glass" },
+  practice: { id: "practice", name: "Practice", icon: "building", home: "#/", homeSection: "home", homeLabel: "Home", modules: ["plan", "tasks", "clients", "sales", "comms", "correspondence", "files", "compliance", "reports"], labels: {}, theme: "glass" },
   work: { id: "work", name: "Work", icon: "briefcase", home: "#/work", homeSection: "work", homeLabel: "Work home", modules: ["papers", "tax", "payroll", "cosec"], labels: { papers: "Working papers" }, theme: "navy" },
   advisory: { id: "advisory", name: "Advisory", icon: "chart", home: "#/advisory-overview", homeSection: "advisory-overview", homeLabel: "Advisory overview", modules: ["reporting", "advisory", "taxplan"], labels: { advisory: "Freedom Plans" }, theme: "indigo" },
 };

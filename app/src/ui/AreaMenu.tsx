@@ -10,7 +10,7 @@ import { goToMode, useNavState } from "./navPrefs";
 import { itemHref, locate } from "../lib/navItems";
 import { useRoute } from "./bits";
 
-const ICONS: Record<string, IconName> = { tasks: "check", compliance: "scale", reports: "chart", plan: "plan", clients: "clients", sales: "chart", comms: "mail", files: "folder", practice: "layout", aml: "scale", papers: "list", tax: "calc", payroll: "coins", cosec: "building", reporting: "chart", advisory: "flag", taxplan: "calc" };
+const ICONS: Record<string, IconName> = { tasks: "check", compliance: "scale", reports: "chart", plan: "plan", clients: "clients", sales: "chart", comms: "mail", correspondence: "letter", files: "folder", practice: "layout", aml: "scale", papers: "list", tax: "calc", payroll: "coins", cosec: "building", reporting: "chart", advisory: "flag", taxplan: "calc" };
 
 export function AreaMenu({ section, chase = 0, rename = false, children }: { section: string; chase?: number; rename?: boolean; children?: ReactNode }) {
   const [open, setOpen] = useState<AreaId | null>(null);

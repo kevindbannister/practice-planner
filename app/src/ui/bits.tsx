@@ -2,7 +2,7 @@
 import { ClientViewsSection, MENU_PREF_ITEMS, MenuPrefsButton, SideFavourites } from "./SideMenuExtras";
 import { CSSProperties, ReactNode, createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useBandSlot, usePracticeLayout, useStripSlot } from "./StripSlot";
+import { useBandSlot, usePracticeLayout, useStripSlot, setMenuExtraSlot } from "./StripSlot";
 import { PageMenu, useMedia } from "./PageMenu";
 import { useMenuKind } from "./navPrefs";
 import { locate, navItem } from "../lib/navItems";
@@ -180,7 +180,7 @@ export type TabItem = { key: string; label: string; to: string; badge?: number }
 export type TabGroup = { label: string; items: TabItem[] };
 /** Two rows of tabs: the main row has a handful of groups, and the row under it has the views in the group you're in (shown only when the group has more than one).
  *  Every view keeps its own address, so older links and bookmarks still land on the right screen. */
-const SECTION_ICONS: Record<string, IconName> = { Clients: "clients", "Practice view": "layout", Chase: "mail", "Action Centre": "check", Plan: "plan", Sales: "chart", Settings: "cog", AML: "scale", Compliance: "scale", Email: "mail", Tasks: "check", Reports: "chart" };
+const SECTION_ICONS: Record<string, IconName> = { Clients: "clients", "Practice view": "layout", Chase: "mail", "Action Centre": "check", Plan: "plan", Sales: "chart", Settings: "cog", AML: "scale", Compliance: "scale", Email: "mail", Correspondence: "letter", Tasks: "check", Reports: "chart" };
 export function GroupedTabs({ groups, current, label, heading, plain, menu, itemKey }: { groups: TabGroup[]; current: string; label: string; heading?: string; plain?: boolean; menu?: boolean; itemKey?: string }) {
   const wideScreen = useMedia("(min-width: 721px)");
   const active = groups.find((g) => g.items.some((i) => i.key === current)) || groups[0];
@@ -266,6 +266,7 @@ export function GroupedTabs({ groups, current, label, heading, plain, menu, item
               </div>
             ))}
             {itemKey === "clients" && <ClientViewsSection />}
+            <div className="rail-extra" ref={setMenuExtraSlot} />
           </nav>, slot)}
         {head}
       </>

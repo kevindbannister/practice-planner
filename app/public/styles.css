@@ -7678,3 +7678,18 @@ html[data-text] .dtype-pick, html[data-text] .dtype-pick select { max-width: 100
 @media (max-width: 1100px) and (min-width: 721px) { .mail[data-slim] { grid-template-columns: 52px minmax(260px, 320px) minmax(0, 1fr); } }
 @media (max-width: 900px) and (min-width: 721px) { .mail[data-slim] { grid-template-columns: 52px minmax(0, 1fr); } }
 @media (max-width: 720px) { .mail-slim-btn { display: none !important; } .mail-pane-head { padding-left: 14px; } }
+
+/* Mail folders in the second menu (under Mailbox, Flagged emails and Email settings) */
+.rail-extra:empty { display: none; }
+.rail-extra { margin-top: 8px; padding-top: 4px; border-top: 1px solid var(--line); }
+.mail-in-menu { display: flex; flex-direction: column; }
+.mail-menu-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 6px 0 2px; padding-left: 8px; font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.mail-in-menu .mail-ib { width: 26px; height: 26px; }
+.mail-folders.mail-in-menu ul { padding: 0; overflow: visible; }
+.mail-folders.mail-in-menu ul .mail-fbtn { font-size: 14px; padding: 7px 8px; }
+.mail-in-menu .mail-more { margin: 4px 0 0; }
+@media (min-width: 721px) {
+  .mail[data-folders="menu"] { grid-template-columns: minmax(300px, 420px) minmax(0, 1fr); }
+}
+@media (max-width: 1100px) and (min-width: 721px) { .mail[data-folders="menu"] { grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); } }
+@media (max-width: 900px) and (min-width: 721px) { .mail[data-folders="menu"] { grid-template-columns: minmax(0, 1fr); } }

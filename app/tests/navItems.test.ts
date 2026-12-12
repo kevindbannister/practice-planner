@@ -5,13 +5,23 @@ import { PRACTICE_ITEMS, itemHref, locate } from "../src/lib/navItems";
 const at = (hash: string) => locate(hash.replace(/^#\/?/, "").split("/").filter(Boolean));
 
 test("each Practice menu item opens one page", () => {
-  assert.deepEqual(PRACTICE_ITEMS.map((i) => i.key), ["plan", "tasks", "clients", "sales", "comms", "files", "compliance", "reports"]);
+  assert.deepEqual(PRACTICE_ITEMS.map((i) => i.key), ["plan", "tasks", "clients", "sales", "comms", "correspondence", "files", "compliance", "reports"]);
   assert.equal(itemHref("tasks"), "#/plan/tasks");
   assert.equal(itemHref("reports"), "#/practice");
 });
 
 test("an address finds its menu item and view", () => {
   assert.deepEqual(at("#/plan"), { item: "plan", key: "week" });
+  // Email is the Outlook mailbox; what the planner writes is under Correspondence; payment reminders under Sales
+  assert.deepEqual(at("#/comms"), { item: "comms", key: "mail" });
+  assert.deepEqual(at("#/comms/flagged"), { item: "comms", key: "flagged" });
+  assert.deepEqual(at("#/comms/settings"), { item: "comms", key: "mailsettings" });
+  assert.deepEqual(at("#/comms/letters"), { item: "correspondence", key: "letters" });
+  assert.deepEqual(at("#/comms/CM123"), { item: "correspondence", key: "letters" });
+  assert.deepEqual(at("#/comms/new?kind=email"), { item: "correspondence", key: "letters" });
+  assert.deepEqual(at("#/comms/meetings/M1"), { item: "correspondence", key: "meetings" });
+  assert.deepEqual(at("#/comms/documents"), { item: "correspondence", key: "documents" });
+  assert.deepEqual(at("#/comms/payments"), { item: "sales", key: "payments" });
   assert.deepEqual(at("#/plan/week"), { item: "plan", key: "week" });
   assert.deepEqual(at("#/plan/tasks"), { item: "tasks", key: "tasks" });
   assert.deepEqual(at("#/plan/history"), { item: "tasks", key: "done" });

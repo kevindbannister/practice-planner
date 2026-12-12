@@ -55,3 +55,16 @@ export function usePracticeLayout(): [PracticeLayout, (v: PracticeLayout) => voi
   }, []);
   return [v, (n) => { try { localStorage.setItem(LAYOUT_KEY, n); } catch { /* this visit only */ } setV(n); window.dispatchEvent(new Event("pp-layout")); }];
 }
+
+// A space at the foot of the second menu (under the section's pages) that the page you're on can fill: Email puts your
+// Outlook folders there. Empty, it takes no room.
+let extra: HTMLElement | null = null;
+const extraSubs = new Set<() => void>();
+export function setMenuExtraSlot(el: HTMLElement | null) {
+  if (extra === el) return;
+  extra = el;
+  extraSubs.forEach((f) => f());
+}
+export function useMenuExtraSlot(): HTMLElement | null {
+  return useSyncExternalStore((f) => { extraSubs.add(f); return () => { extraSubs.delete(f); }; }, () => extra, () => null);
+}
