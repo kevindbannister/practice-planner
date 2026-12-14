@@ -41,7 +41,7 @@ export const PRACTICE_ITEMS: NavItem[] = [
       I("overview", "Home", "#/sales"), I("pipeline", "Pipeline", "#/sales/pipeline"), I("leads", "Leads", "#/sales/leads"),
       I("proposals", "Proposals", "#/sales/proposals"), I("billing", "Billing", "#/sales/billing"), I("s-reports", "Reports", "#/sales/reports"),
     ]),
-    V("Also here", [I("engagements", "Letters and onboarding", "#/sales/engagements"), I("payments", "Clients' tax reminders", "#/comms/payments")]),
+    V("Letters and reminders", [I("engagements", "Letters and onboarding", "#/sales/engagements"), I("payments", "Clients' tax reminders", "#/comms/payments")]),
   ] },
   { key: "comms", label: "Email", to: "#/comms", views: [
     one("mail", "Mailbox", "#/comms"), one("flagged", "Flagged emails", "#/comms/flagged"), one("mailsettings", "Email settings", "#/comms/settings"),

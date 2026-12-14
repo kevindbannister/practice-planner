@@ -74,7 +74,7 @@ export function flowItems(i: FlowInput): FlowItem[] {
     if (onb && str(onb.Status) === "activated") {
       const since = day(onb.ActivatedOn || onb.Updated);
       if (daysBetween(since, i.today) > 30) continue;
-      push({ col: "client", since, chip: `Client since ${since.slice(8, 10)}/${since.slice(5, 7)}`, tone: "done", waiting: "", action: "Open client", href: `#/clients/${str(onb.ClientKey) || clientKey}` });
+      push({ col: "client", since, chip: `Client since ${new Date(`${since}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}`, tone: "done", waiting: "", action: "Open client", href: `#/clients/${str(onb.ClientKey) || clientKey}` });
       continue;
     }
     if (onb) {
@@ -135,7 +135,7 @@ export function flowTotals(items: FlowItem[]) {
   const undecided = items.filter((x) => x.col === "draft" || x.col === "sent");
   return {
     proposed: undecided.reduce((t, x) => t + x.value, 0), undecided: undecided.length,
-    me: items.filter((x) => x.waiting === "me").length, client: items.filter((x) => x.waiting === "client").length,
+    me: items.filter((x) => x.waiting === "me" || x.waiting === "both").length, client: items.filter((x) => x.waiting === "client" || x.waiting === "both").length,
     clients: items.filter((x) => x.col === "client").length,
   };
 }

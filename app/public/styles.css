@@ -8310,3 +8310,14 @@ html[data-text] .dtype-pick, html[data-text] .dtype-pick select { max-width: 100
 .dp-another { margin-top: 6px; display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; }
 .dp-add { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
 .dp-menu .dp-help { margin-top: 6px; }
+
+/* From proposal to client (ProposalsBoard.tsx) */
+.pb-page .jb-head { margin-top: 4px; }
+.pb-wait { margin: -4px 4px 2px; font-size: 11.5px; }
+.pb-card { cursor: default; gap: 8px; }
+.pb-card .jb-cn { color: var(--ink); text-decoration: none; }
+.pb-card .jb-cn:hover { text-decoration: underline; }
+.pb-card.stuck { border-color: color-mix(in srgb, var(--red-ink) 30%, var(--line-2)); }
+.pb-c3 { justify-content: space-between; align-items: center; }
+.pb-col.pb-client .jb-col-h h3 { color: var(--green); }
+.pb-also { list-style: none; margin: 0; padding: 0 2px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }

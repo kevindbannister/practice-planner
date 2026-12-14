@@ -20,6 +20,7 @@ import { saveLead } from "./leadSave";
 import { SalesHome } from "./SalesHome";
 import { LeadsPage } from "./LeadsPage";
 import { DealPage } from "./DealPage";
+import { ProposalsBoard } from "./ProposalsBoard";
 
 const SALES_GROUPS: TabGroup[] = [
   { label: "Overview", items: [{ key: "", label: "Overview", to: "#/sales" }] },
@@ -34,17 +35,17 @@ export function SalesPage() {
   const sub = parts[1] || "";
   if (!s.can("view")) return <div className="page"><div className="card empty"><p>Sales isn't open to your role. Ask a manager or partner if you need it.</p></div></div>;
   const current = sub === "reports" ? "" : sub === "onboarding" || sub === "onboard" ? "engagements" : sub === "lead" ? "leads" : sub === "opp" ? "pipeline" : sub === "proposal" ? "proposals" : sub === "engagement" ? "engagements" : sub === "onboard" ? "onboarding" : sub;
-  const jb = !sub || sub === "pipeline" || sub === "leads" || sub === "opp";
+  const jb = !sub || sub === "pipeline" || sub === "leads" || sub === "opp" || (sub === "proposals" && parts[2] !== "all");
   const nl = (close: () => void) => <NewLead onClose={close} />;
   return (
-    <div className={`page${jb ? ` jb-page ${!sub ? "sh-page" : sub === "leads" ? "ld-page" : sub === "opp" ? "dp-page" : "dl-page"}` : ""}`}>
+    <div className={`page${jb ? ` jb-page ${!sub ? "sh-page" : sub === "leads" ? "ld-page" : sub === "opp" ? "dp-page" : sub === "proposals" ? "pb-page" : "dl-page"}` : ""}`}>
       <SectionTabs groups={SALES_GROUPS} current={current} label="Sales" heading="Sales" />
       {!sub && <SalesHome newLead={nl} />}
       {sub === "pipeline" && <DealsPage newLead={nl} />}
       {sub === "leads" && <LeadsPage newLead={nl} />}
       {sub === "lead" && parts[2] && <LeadDetail leadKey={parts[2]} />}
       {sub === "opp" && parts[2] && <DealPage oppKey={parts[2]} />}
-      {sub === "proposals" && <ProposalsList />}
+      {sub === "proposals" && (parts[2] === "all" ? <><a className="dp-back" href="#/sales/proposals">‹ Proposals</a><h1 className="sh-rh">Every proposal</h1><ProposalsList /></> : <ProposalsBoard />)}
       {sub === "proposal" && parts[2] && <ProposalDetail propKey={parts[2]} />}
       {(sub === "engagements" || sub === "onboarding") && <EngagementsList existing={parts[2] === "existing"} />}
       {sub === "engagement" && parts[2] && <EngagementDetail engKey={parts[2]} />}

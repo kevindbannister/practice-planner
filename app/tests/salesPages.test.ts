@@ -45,7 +45,7 @@ test("each proposal sits at one step from draft to client, waiting on someone", 
   assert.deepEqual(flowColumns(flow).map((c) => c.items.length), [1, 1, 0, 1, 1, 0]);
   assert.deepEqual(flowQuickCounts(flow, DEFAULT_FLOW_PREFS, "Kim"), { me: 2, client: 3, mine: 2, stuck: 2 });
   assert.equal(filterFlow(flow, { ...DEFAULT_FLOW_PREFS, search: "acme" }, "Kim").length, 1);
-  assert.deepEqual(flowTotals(flow), { proposed: 1200, undecided: 2, me: 1, client: 2, clients: 0 });
+  assert.deepEqual(flowTotals(flow), { proposed: 1200, undecided: 2, me: 2, client: 3, clients: 0 });
 });
 
 test("the Sales home adds up the pipeline, the funnel and what to do next", () => {
