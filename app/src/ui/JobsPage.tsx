@@ -5,7 +5,7 @@ import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Row } from "../lib/schema";
 import { fmtDate, initials, resumePatch, todayIso } from "../lib/domain";
-import { addDays, readSettings, jobHours, mondayOf } from "../lib/planning";
+import { readSettings, jobHours, mondayOf } from "../lib/planning";
 import { assigneeOf, ownerOf } from "../lib/jobBands";
 import { isStatutory } from "../lib/workGroups";
 import { inFinalise, waitingForClient } from "../lib/waiting";
@@ -36,6 +36,25 @@ const savedKey = (user: string) => `jobviews:${user.trim().toLowerCase() || "me"
 const readSaved = (v: unknown): SavedView[] => (Array.isArray(v) ? v : []).filter((s) => s && typeof s.name === "string" && s.name.trim())
   .map((s) => { const v = viewOf(s.view); const prefs = readPrefs(s.prefs); return { name: String(s.name).slice(0, 60), view: v.view, group: (GROUP_BY.find(([k]) => k === s.group)?.[0] || "type") as GroupBy, prefs: v.compact ? { ...prefs, compact: true } : prefs }; }).slice(0, 30);
 
+/** How a job reads on a card or a row (client, type, deadline, stage, who): the same on the Jobs page and a client's Work page. */
+export function useJobCtx(): Ctx {
+  const { data } = useData();
+  const idx = useIndex();
+  const today = todayIso();
+  const settings = useMemo(() => readSettings(data.settings), [data.settings]);
+  return useMemo(() => {
+    const stagesFor = (k: string) => idx.stagesByService.get(k) || [];
+    return {
+      today, tightDays: settings.tightDays,
+      clientName: (k) => String(idx.clientByKey.get(k)?.Title || ""), serviceName: (k) => idx.serviceName.get(k) || "",
+      statutory: (k) => isStatutory(data.services.find((s) => s.Key === k), k), stages: stagesFor,
+      doer: (j, n) => assigneeOf(data.clientStages, stagesFor(String(j.ServiceKey || "")), String(j.ClientKey || ""), String(j.ServiceKey || ""), n),
+      owner: (j) => ownerOf(j, idx.clientByKey.get(String(j.ClientKey || ""))), hours: (j) => jobHours(j as { EstimateHours?: number; ServiceKey?: string }, data.services),
+      waitingForClient: (j) => waitingForClient(j, stagesFor(String(j.ServiceKey || ""))), finalising: (j) => inFinalise(j),
+    };
+  }, [idx, data.services, data.clientStages, settings.tightDays, today]);
+}
+
 export function JobsPage() {
   const { parts } = useRoute();
   const { view } = viewOf(parts[1]);
@@ -55,17 +74,7 @@ export function JobsPage() {
   useEffect(() => { if (parts[1] === "table") { setPrefs({ compact: true }); window.history.replaceState(null, "", "#/jobs"); window.dispatchEvent(new HashChangeEvent("hashchange")); } }, [parts[1]]); // eslint-disable-line react-hooks/exhaustive-deps
   const setGroup = (g: GroupBy) => setGroupsState((old) => { const next = { ...old, [view]: g }; keep(GROUPS_KEY, next); return next; });
 
-  const ctx: Ctx = useMemo(() => {
-    const stagesFor = (k: string) => idx.stagesByService.get(k) || [];
-    return {
-      today, tightDays: settings.tightDays,
-      clientName: (k) => String(idx.clientByKey.get(k)?.Title || ""), serviceName: (k) => idx.serviceName.get(k) || "",
-      statutory: (k) => isStatutory(data.services.find((s) => s.Key === k), k), stages: stagesFor,
-      doer: (j, n) => assigneeOf(data.clientStages, stagesFor(String(j.ServiceKey || "")), String(j.ClientKey || ""), String(j.ServiceKey || ""), n),
-      owner: (j) => ownerOf(j, idx.clientByKey.get(String(j.ClientKey || ""))), hours: (j) => jobHours(j as { EstimateHours?: number; ServiceKey?: string }, data.services),
-      waitingForClient: (j) => waitingForClient(j, stagesFor(String(j.ServiceKey || ""))), finalising: (j) => inFinalise(j),
-    };
-  }, [idx, data.services, data.clientStages, settings.tightDays, today]);
+  const ctx = useJobCtx();
 
   const all = useMemo(() => (prefs.showDone ? (data.jobs as Row[]) : (idx.openJobs as Row[])).map((j) => lineOf(j, ctx, prefs)),
     [data.jobs, idx.openJobs, ctx, prefs.showDone, prefs.dateUse]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -496,7 +505,11 @@ function Status({ l }: { l: JobLine }) {
 }
 const More = ({ l }: { l: JobLine }) => <JobActions l={l} className="jb-more" label={`Actions for ${l.client}, ${l.type}`}><Icon name="menu" size={16} /></JobActions>;
 
-function JobCard({ l, p, onOpen }: { l: JobLine; p: Prefs; onOpen: (l: JobLine) => void }) {
+/** On a client's own page every job is theirs: the card leads with the job, not the client's name. */
+const head = (l: JobLine, inClient?: boolean) => (inClient ? { main: l.type, sub: l.period || l.title } : { main: l.client, sub: `${l.type}${l.period ? ` · ${l.period}` : ""}` });
+
+export function JobCard({ l, p, onOpen, inClient }: { l: JobLine; p: Prefs; onOpen: (l: JobLine) => void; inClient?: boolean }) {
+  const h = head(l, inClient);
   return (
     // a click anywhere on the card opens the job; its own buttons and menus keep doing their own thing
     <article className={`jb-card${l.urgent ? " urgent" : ""}`} onClick={(e) => {
@@ -506,8 +519,8 @@ function JobCard({ l, p, onOpen }: { l: JobLine; p: Prefs; onOpen: (l: JobLine) 
     }}>
       <div className="jb-c1">
         <div className="jb-who">
-          <button type="button" className="jb-cn" onClick={() => onOpen(l)}>{l.client}</button>
-          <div className="jb-jl">{l.type}{l.period ? ` · ${l.period}` : ""}</div>
+          <button type="button" className="jb-cn" onClick={() => onOpen(l)}>{h.main}</button>
+          {h.sub && <div className="jb-jl">{h.sub}</div>}
         </div>
         {p.show.team && <Who l={l} />}
         <More l={l} />
@@ -527,23 +540,23 @@ function JobCard({ l, p, onOpen }: { l: JobLine; p: Prefs; onOpen: (l: JobLine) 
 
 /* ---------------- the views ---------------- */
 
-type ViewProps = { lines: JobLine[]; p: Prefs; today: string; onOpen: (l: JobLine) => void };
+type ViewProps = { lines: JobLine[]; p: Prefs; today: string; onOpen: (l: JobLine) => void; inClient?: boolean };
 
-function BoardView({ lines, p, today, onOpen }: ViewProps) {
+export function BoardView({ lines, p, today, onOpen, inClient }: ViewProps) {
   const groups = groupLines(lines, p.group, today);
   return (
     <div className="jb-board" style={{ gridTemplateColumns: `repeat(${groups.length}, minmax(232px, 1fr))`, ["--cols" as string]: groups.length }}>
       {groups.map((g) => (
         <section key={g.key} className={`jb-col${g.tone ? " " + g.tone : ""}`} aria-label={g.label}>
           <div className="jb-col-h"><h3>{g.label}</h3><span className="jb-cnt">{g.lines.length}</span>{p.show.fee && g.fee > 0 && <span className="jb-colv">{poundsWhole(g.fee)}</span>}</div>
-          {g.lines.map((l) => <JobCard key={l.key} l={l} p={p} onOpen={onOpen} />)}
+          {g.lines.map((l) => <JobCard key={l.key} l={l} p={p} onOpen={onOpen} inClient={inClient} />)}
         </section>
       ))}
     </div>
   );
 }
 
-function ListView({ lines, p, today, onOpen }: ViewProps) {
+export function ListView({ lines, p, today, onOpen, inClient }: ViewProps) {
   const groups = groupLines(lines, p.group, today);
   return (
     <div className="jb-list">
@@ -553,14 +566,14 @@ function ListView({ lines, p, today, onOpen }: ViewProps) {
           <div className="jb-tw">
             <table className="jb-t">
               <thead><tr>
-                <th scope="col">Client and job</th><th scope="col">Next deadline</th>
+                <th scope="col">{inClient ? "Job" : "Client and job"}</th><th scope="col">Next deadline</th>
                 {p.show.stage && <th scope="col">Stage</th>}{p.show.records && <th scope="col">Records</th>}{p.show.status && <th scope="col">Status</th>}
                 {p.show.team && <th scope="col">Who</th>}{p.show.fee && <th scope="col" className="num">Fee</th>}<th scope="col"><span className="sr-only">Actions</span></th>
               </tr></thead>
               <tbody>
                 {g.lines.map((l) => (
                   <tr key={l.key}>
-                    <th scope="row"><button type="button" className="jb-cn" onClick={() => onOpen(l)}>{l.client}</button><span className="jb-jl">{l.type}{l.period ? ` · ${l.period}` : ""}</span></th>
+                    <th scope="row"><button type="button" className="jb-cn" onClick={() => onOpen(l)}>{head(l, inClient).main}</button>{head(l, inClient).sub && <span className="jb-jl">{head(l, inClient).sub}</span>}</th>
                     <td><DueChip l={l} />{l.urgent && <span className="jb-urgent"><Icon name="flag" size={11} />Urgent</span>}</td>
                     {p.show.stage && <td className="jb-stage-cell"><Stage l={l} /></td>}
                     {p.show.records && <td><Records l={l} /></td>}

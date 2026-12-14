@@ -25,25 +25,28 @@ const readJobs = (): boolean => { try { return localStorage.getItem(JOBS_KEY) !=
 const GROUPS: [GroupBy, string][] = [["none", "No grouping"], ["status", "Status"], ["responsible", "Responsible party"], ["job", "Job"], ["due", "Due date"], ["priority", "Priority"]];
 const GROUPS_ALL: [GroupBy, string][] = [["client", "Client"], ...GROUPS];
 
-export const ClientTasks = ({ client }: { client: Row }) => <TasksWorkspace scope={{ clientKey: String(client.Key), label: String(client.Title) }} />;
+export const ClientTasks = ({ client, view }: { client: Row; view?: "list" | "board" }) => <TasksWorkspace scope={{ clientKey: String(client.Key), label: String(client.Title) }} fixedView={view} />;
 /** Every client's tasks (and the jobs that can be worked on now) in one place, with filters. Used on the Plan side. */
 export const AllClientTasks = () => <TasksWorkspace />;
 
-function TasksWorkspace({ scope }: { scope?: { clientKey: string; label: string } }) {
+/** `fixedView`: shown inside a client's Work page, which has its own List/Board switch and shows the jobs itself. */
+function TasksWorkspace({ scope, fixedView }: { scope?: { clientKey: string; label: string }; fixedView?: "list" | "board" }) {
   const { data } = useData();
   const k = useTaskChanges();
   const ck = scope?.clientKey || "", today = todayIso();
   const [ex, setEx] = useState<Extra>(NO_EXTRA);
   const clientTitle = (key: string) => String(data.clients.find((c) => c.Key === key)?.Title || "");
   const [filter, setFilter] = useState<Filter>("outstanding"); const [by, setBy] = useState<GroupBy>(scope ? "status" : "client");
-  const [view, setViewState] = useState<ViewKey>(readView); const [mapBy, setMapBy] = useState<GroupBy>("job");
+  const [viewState, setViewState] = useState<ViewKey>(readView);
+  const view: ViewKey = fixedView || viewState; const [mapBy, setMapBy] = useState<GroupBy>("job");
   const setView = (v: ViewKey) => { setViewState(v); try { localStorage.setItem(VIEW_KEY, v); } catch { /* this visit only */ } };
   const mineAll = useMemo(() => k.rows.filter((r) => (scope ? r.ClientKey === ck : !!r.ClientKey)).map(readTask), [k.rows, ck]); // eslint-disable-line react-hooks/exhaustive-deps
   const mine = useMemo(() => (scope ? mineAll : applyExtra(mineAll, ex, today, clientTitle)), [mineAll, ex, today, data.clients]); // eslint-disable-line react-hooks/exhaustive-deps
   const world = useWorld(); const blocked = useMemo(() => blockedTaskKeys(world), [world]);
   const counts = filterCounts(mine, today, blocked);
   const shown = filterTasks(mine, filter, today, blocked);
-  const [showJobs, setShowJobsState] = useState<boolean>(readJobs);
+  const [showJobsState, setShowJobsState] = useState<boolean>(readJobs);
+  const showJobs = fixedView ? false : showJobsState;
   const setShowJobs = (on: boolean) => { setShowJobsState(on); try { localStorage.setItem(JOBS_KEY, on ? "1" : "0"); } catch { /* this visit only */ } };
   const { open } = useEditor();
   const addKey = scope ? ck : ex.client;
@@ -74,10 +77,10 @@ function TasksWorkspace({ scope }: { scope?: { clientKey: string; label: string 
   ) : <TaskLine key={t.key} t={nested ? t : { ...t, parentKey: by === "none" ? "" : t.parentKey }} onToggle={() => void k.toggle(t)} onPriority={(p) => void k.one(t.key, { priority: p }, "Priority set")} onDue={(d) => void k.one(t.key, { due: d || null }, "Due date set")} subline={jobLine(t)} childCount={childProgress(k.rows, t.key)} />;
   return (
     <div className="stack cu" style={{ gap: 12 }}>
-      <div className="row-wrap tv-switch" role="group" aria-label="View as">
+      {!fixedView && <div className="row-wrap tv-switch" role="group" aria-label="View as">
         {VIEWS.map(([v, label]) => <button key={v} type="button" className="btn small" aria-pressed={view === v} onClick={() => setView(v)}>{label}</button>)}
         <label className="row-wrap" style={{ gap: 6, marginLeft: "auto", alignItems: "center", paddingRight: 8 }} title="Jobs for this client that can be worked on now and aren't finished"><input type="checkbox" checked={showJobs} onChange={(e) => setShowJobs(e.target.checked)} style={{ width: 18, height: 18 }} /><span>Show jobs ready to do</span></label>
-      </div>
+      </div>}
       {addKey ? <QuickAdd key={addKey} context={{ clientKey: addKey }} placeholder={`Add a task for ${scope?.label || clientTitle(addKey)} and press Enter`} /> : <p className="muted" style={{ margin: 0, fontSize: 13 }}>To add a task, choose a client in the Client filter below.</p>}
       <div className="row-wrap" style={{ gap: 6 }} role="group" aria-label="Show">
         {FILTERS.map(([f, label]) => <button key={f} type="button" className="btn small" aria-pressed={filter === f} onClick={() => setFilter(f)}>{label} <span className="chip">{withJobs(f)}</span></button>)}
@@ -106,7 +109,7 @@ function TasksWorkspace({ scope }: { scope?: { clientKey: string; label: string 
           <ul className="plain" style={{ margin: 0 }}>{g.tasks.map((t) => <span key={t.key} style={{ display: "contents" }}>{line(t)}{by === "none" && kids(t.key).map((c) => line(c, true))}</span>)}</ul>
         </section>
       ))}
-      <p className="muted" style={{ margin: 0, fontSize: 13 }}>Counts include the jobs shown (ones that can be worked on now and aren't finished; change them on the job card). A task can appear under more than one filter.</p>
+      {!fixedView && <p className="muted" style={{ margin: 0, fontSize: 13 }}>Counts include the jobs shown (ones that can be worked on now and aren't finished; change them on the job card). A task can appear under more than one filter.</p>}
       {addKey && <BulkAdd context={{ clientKey: addKey }} />}
     </div>
   );

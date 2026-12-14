@@ -14,13 +14,14 @@ import { CisCard } from "./CisCard";
 import { cisStatus } from "../lib/cis";
 import { ReactNode, useEffect, useRef, useState } from "react";
 import {
-  Client, IMPORTANCE, Importance, Job, KIND_LABEL, holdLabel, importanceLabel, importanceOf, isOnHold, contactName, fmtDate, fmtHours, fmtMoney, jobState, loeLabel, todayIso,
+  Client, IMPORTANCE, Importance, Job, KIND_LABEL, importanceLabel, importanceOf, contactName, fmtDate, fmtMoney, jobState, loeLabel, todayIso,
 } from "../lib/domain";
 import { Row } from "../lib/schema";
 import { newKey } from "../lib/planning";
 import { ClientPapers } from "./ClientPapers";
 import { ClientLogoMark } from "./LogoMenu";
-import { ClientWorkOverview } from "./ClientWorkOverview";
+import { BoardView, ListView, useJobCtx } from "./JobsPage";
+import { DEFAULT_PREFS, JobLine, Prefs, lineOf, sortLines } from "../lib/jobsView";
 import { ClientOverview } from "./ClientOverview";
 import { ClientPhoneMenu, ClientSideMenu, ClientTab, MenuEntry, clientMenu, clientTools, useClientMenuPlace } from "./ClientMenu";
 import { readScheme } from "../lib/payroll/records";
@@ -28,16 +29,12 @@ import { STAGE_CHIP, STAGE_LABEL, clientStage, currentOnboarding, currentOpportu
 import { ClientNumbers } from "./ClientNumbers";
 import { ClientBadge, ClientsTabs, CopyButton, DeadlineChip, ElementsLink, Icon, PapersLink, companiesHouseUrl, href } from "./bits";
 import { elementsUrl } from "../lib/elements";
-import { nextStagePatch, stageLabel } from "../lib/stages";
-import { inFinalise, isWaitStage, stageAt, waitingForClient } from "../lib/waiting";
 import { useData, useIndex } from "./data";
 import { LogoError, logoSrc, prepareLogo } from "../lib/logo";
-import { svcClass } from "../lib/serviceColour";
 import { useEditor } from "./Editors";
 import { CommsList, NewButtons } from "./Comms";
 import { DocumentHistory } from "./DocsCreate";
 import { ClientTimeline } from "./Timeline";
-import { JobChecklistChip } from "./JobChecklist";
 import { NewMeetingButtons } from "./Meetings";
 import { TaxPaymentsTab } from "./TaxPayments";
 import { ClientPortalUsers } from "./PortalAdmin";
@@ -56,7 +53,6 @@ import { XeroInvoices } from "./XeroInvoices";
 import { ClearanceCard, ClearanceTab } from "./Clearance";
 import { AddEmpty } from "./AddEmpty";
 import { AddressField } from "./AddressField";
-import { useStaff } from "./staffKit";
 import { DisengageTab } from "./Disengage";
 import { AmlCard, AmlTab } from "./AmlTab";
 import { HmrcAuthCard, RefRow, TaxRefsCard } from "./TaxRefs";
@@ -71,7 +67,7 @@ import { addDays as addDaysIso } from "../lib/planning";
 import { ServicesEditor } from "./ServicesEditor";
 import { officerName, pscName } from "../lib/cosecForms";
 import type { OverviewCard } from "./OverviewGrid";
-import { sectionJobs, waitingOnClient } from "../lib/workGroups";
+import { waitingOnClient } from "../lib/workGroups";
 
 export function ClientPage({ clientKey, tab }: { clientKey: string; tab: ClientTab }) {
   const idx = useIndex();
@@ -685,25 +681,15 @@ function EditableCard({
   );
 }
 
-const WORK_VIEW_KEY = "pp.clientwork.view";
-type WorkView = "overview" | "tasks" | "stages";
-const readWorkView = (): WorkView => { try { const v = localStorage.getItem(WORK_VIEW_KEY); return v === "tasks" || v === "stages" ? v : "overview"; } catch { return "overview"; } };
+const WORK_VIEW_KEY = "pp.clientwork.layout";
+type WorkView = "list" | "board";
+const readWorkView = (): WorkView => { try { return localStorage.getItem(WORK_VIEW_KEY) === "board" ? "board" : "list"; } catch { return "list"; } };
 
-/** Jobs and tasks in one page: an overview of both, the task views (list, board, calendar...) and each job's stages. */
+/** A client's jobs and tasks, as a list or a board: the same cards and rows as the Jobs page, then the client's tasks. */
 function WorkAndTasks({ client: c, jobs }: { client: Client; jobs: Job[] }) {
   const [view, setViewState] = useState<WorkView>(readWorkView);
   const setView = (v: WorkView) => { setViewState(v); try { localStorage.setItem(WORK_VIEW_KEY, v); } catch { /* this visit only */ } };
-  const views: [WorkView, string][] = [["overview", "Overview"], ["tasks", "Tasks"], ["stages", "Job stages"]];
-  return (
-    <div className="stack">
-      <div className="seg" role="group" aria-label="Show" style={{ alignSelf: "flex-start" }}>
-        {views.map(([k, label]) => <button key={k} type="button" aria-pressed={view === k} onClick={() => setView(k)}>{label}</button>)}
-      </div>
-      {view === "overview" && <ClientWorkOverview clientKey={String(c.Key)} empty={`No open jobs or tasks for ${c.Title}.`} />}
-      {view === "tasks" && <ClientTasks client={c} />}
-      {view === "stages" && <WorkTab client={c} jobs={jobs} />}
-    </div>
-  );
+  return <WorkTab client={c} jobs={jobs} view={view} setView={setView} />;
 }
 
 /** Everything shared with the client through the portal: day-to-day items first, who has access at the end. When the portal
@@ -785,12 +771,12 @@ function EngagementTab({ client: c, jobs }: { client: Client; jobs: Job[] }) {
   );
 }
 
-function WorkTab({ client: c, jobs }: { client: Client; jobs: Job[] }) {
+function WorkTab({ client: c, jobs, view, setView }: { client: Client; jobs: Job[]; view: WorkView; setView: (v: WorkView) => void }) {
   const { data } = useData();
   const idx = useIndex();
   const { open } = useEditor();
+  const ctx = useJobCtx();
   const today = todayIso();
-  const tasks = idx.tasksByClient.get(c.Key) || [];
   // finished work: imported history plus jobs completed in Xproflow
   const history = [
     ...data.history.filter((h) => h.ClientKey === c.Key).map((h) => ({
@@ -808,7 +794,9 @@ function WorkTab({ client: c, jobs }: { client: Client; jobs: Job[] }) {
   const [due, setDue] = useState<"all" | "overdue" | "30" | "90">("all");
   const inWindow = (j: Job) => due === "all" || (!!j.Deadline && (due === "overdue" ? String(j.Deadline) < today : String(j.Deadline) <= addDaysIso(today, Number(due))));
   const shownJobs = jobs.filter(inWindow);
-  const sections = sectionJobs(shownJobs, data.services, (k) => idx.serviceName.get(k) || k);
+  const lines = sortLines(shownJobs.map((j) => lineOf(j as Row, ctx, { dateUse: "next" })), "deadline");
+  const prefs: Prefs = { ...DEFAULT_PREFS, group: view === "board" ? "status" : "type" };
+  const openJob = (l: JobLine) => open({ kind: "job", key: l.key });
   const waiting = waitingOnClient(jobs, (j) => data.stageTemplates.filter((t) => t.ServiceKey === j.ServiceKey));
   const upcoming = jobs.filter((j) => j.Deadline).sort((a, b) => String(a.Deadline).localeCompare(String(b.Deadline))).slice(0, 8);
   const buttons = (
@@ -820,26 +808,34 @@ function WorkTab({ client: c, jobs }: { client: Client; jobs: Job[] }) {
       )}
     </span>
   );
-  const section = (title: string, list: Job[], first: boolean) => (
-    <section className="wk-section" aria-label={title}>
-      <div className="wk-head"><h2>{title} <span className="chip">{list.length}</span></h2>{first && buttons}</div>
-      <div className="wk-grid">{list.map((j) => <div key={j.Key} className="wk-cell"><JobCard job={j} /></div>)}</div>
-    </section>
-  );
-  const none = !sections.statutory.length && !sections.other.length;
-
   return (
     <div className="wk-layout">
       <div className="wk-main">
-        {jobs.length > 1 && (
-          <div className="row-wrap" role="group" aria-label="Show work due" style={{ gap: 6 }}>
-            {([["all", "All work"], ["overdue", "Overdue"], ["30", "Due in 30 days"], ["90", "Due in 90 days"]] as const).map(([k, label]) => <button key={k} type="button" className={`chip-btn${due === k ? " on" : ""}`} aria-pressed={due === k} onClick={() => setDue(k)}>{label}</button>)}
+        <div className="wk-bar">
+          <div className="jb-seg wk-views" role="group" aria-label="View as">
+            <button type="button" aria-pressed={view === "list"} onClick={() => setView("list")}><Icon name="list" size={14} /> List</button>
+            <button type="button" aria-pressed={view === "board"} onClick={() => setView("board")}><Icon name="layout" size={14} /> Board</button>
           </div>
-        )}
-        {none && <div className="wk-head"><h2>Work</h2>{buttons}</div>}
-        {none && <div className="card empty">{jobs.length && due !== "all" ? "No work matches this filter." : "No open work for this client."}</div>}
-        {sections.statutory.length > 0 && section("Statutory work", sections.statutory as Job[], true)}
-        {sections.other.length > 0 && section("Other services", sections.other as Job[], !sections.statutory.length)}
+          {jobs.length > 1 && (
+            <div className="jb-quick wk-due" role="group" aria-label="Show work due">
+              {([["all", "All"], ["overdue", "Overdue"], ["30", "30 days"], ["90", "90 days"]] as const).map(([k, label]) => (
+                <button key={k} type="button" className="jb-qf" aria-pressed={due === k} title={k === "all" ? "All open jobs" : k === "overdue" ? "Jobs past their deadline" : `Jobs due in the next ${k} days`} onClick={() => setDue(k)}><span>{label}</span></button>
+              ))}
+            </div>
+          )}
+          {buttons}
+        </div>
+        <section className="wk-sec" aria-labelledby="wk-jobs-h">
+          <h2 id="wk-jobs-h" className="wk-sec-h">Jobs <span className="jb-cnt">{lines.length}</span></h2>
+          {!lines.length
+            ? <div className="card empty">{jobs.length && due !== "all" ? "No jobs match this filter." : "No open jobs for this client."}</div>
+            : view === "board" ? <BoardView lines={lines} p={prefs} today={today} onOpen={openJob} inClient />
+              : <ListView lines={lines} p={prefs} today={today} onOpen={openJob} inClient />}
+        </section>
+        <section className="wk-sec" aria-labelledby="wk-tasks-h">
+          <h2 id="wk-tasks-h" className="wk-sec-h">Tasks</h2>
+          <ClientTasks client={c} view={view} />
+        </section>
       </div>
 
       <aside className="wk-summary" aria-label="Work summary">
@@ -879,24 +875,6 @@ function WorkTab({ client: c, jobs }: { client: Client; jobs: Job[] }) {
             </>
           ) : <p className="muted" style={{ margin: 0 }}>Nothing yet.</p>}
         </section>
-        <section className="card pad stack wk-card" aria-labelledby="tasks-h">
-          <h3 id="tasks-h">Open tasks</h3>
-          {tasks.length ? (
-            <ul className="wk-list tasks">
-              {tasks.map((t) => (
-                <li key={t.Key}>
-                  <button type="button" className="task-row" onClick={() => open({ kind: "task", key: t.Key })}>
-                    <span style={{ fontWeight: 600 }}>{t.Title}{isOnHold(t) && <span className="chip hold" style={{ marginLeft: 6 }}>{holdLabel(t)}</span>}</span>
-                    <span className="muted" style={{ fontSize: 13 }}>
-                      {t.Type}{isOnHold(t) ? (t.HoldReason ? ` · ${t.HoldReason}` : "") : t.PlannedDate ? ` · planned ${fmtDate(t.PlannedDate, { weekday: true, year: false })}` : " · not planned"}
-                      {t.DueDate ? ` · due ${fmtDate(t.DueDate, { year: false })}` : ""}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : <p className="muted" style={{ margin: 0 }}>No open tasks.</p>}
-        </section>
         <section className="card pad stack wk-card" aria-labelledby="wait-h">
           <h3 id="wait-h">Waiting on client</h3>
           {waiting.length ? (
@@ -916,133 +894,6 @@ function WorkTab({ client: c, jobs }: { client: Client; jobs: Job[] }) {
         </section>
       </aside>
     </div>
-  );
-}
-
-/** Who does one stage of a client's work: a pick from the practice's people, saved for this client. */
-function StageWho({ job: j, stageNo, row, fallback }: { job: Job; stageNo: number; row?: Row; fallback?: string }) {
-  const { create, update } = useData();
-  const staff = useStaff();
-  const [busy, setBusy] = useState(false);
-  const who = String(row?.Who || "");
-  if (!staff.names.length) return <>{who || fallback || "—"}</>;
-  const set = async (v: string) => {
-    setBusy(true);
-    try {
-      if (row) await update("ClientServiceStages", row, { Who: v });
-      else await create("ClientServiceStages", { Key: newKey("CS"), ClientKey: j.ClientKey, ServiceKey: j.ServiceKey, StageNo: stageNo, Who: v });
-    } finally { setBusy(false); }
-  };
-  return (
-    <select className="input" style={{ minHeight: 32, padding: "2px 8px", width: "auto" }} value={who} disabled={busy} aria-label={`Who does stage ${stageNo}`} onChange={(e) => void set(e.target.value)}>
-      <option value="">{fallback ? `${fallback} (the usual for this work)` : "Not assigned"}</option>
-      {staff.names.map((n) => <option key={n} value={n}>{n}</option>)}
-      {who && !staff.names.includes(who) && <option value={who}>{who}</option>}
-    </select>
-  );
-}
-
-function JobCard({ job: j }: { job: Job }) {
-  const { data, update } = useData();
-  const [saving, setSaving] = useState(false);
-  const { open } = useEditor();
-  const today = todayIso();
-  const st = jobState(j, today);
-  const templates = data.stageTemplates
-    .filter((s) => s.ServiceKey === j.ServiceKey)
-    .sort((a, b) => (a.StageNo as number) - (b.StageNo as number));
-  const mine = new Map(
-    data.clientStages.filter((s) => s.ClientKey === j.ClientKey && s.ServiceKey === j.ServiceKey).map((s) => [s.StageNo as number, s]),
-  );
-  const current = Math.min(j.StageNo || 1, Math.max(templates.length, 1));
-  const last = current >= templates.length;
-  const stageDone = async () => {
-    // the last stage, or handing it to the client: that's done in the job's panel, which asks the questions
-    if (last || (isWaitStage(stageAt(templates, current + 1)) && !inFinalise(j))) return open({ kind: "job", key: j.Key });
-    const patch = nextStagePatch(j, templates, today);
-    if (!patch) return;
-    setSaving(true);
-    try {
-      await update("Jobs", j, patch);
-    } finally {
-      setSaving(false);
-    }
-  };
-  const idx = useIndex();
-  const client = idx.clientByKey.get(j.ClientKey);
-
-  return (
-    <article className={`job ${svcClass(j.ServiceKey)}${isOnHold(j) ? " held" : st.state === "overdue" ? " late" : st.state === "tight" ? " warn" : ""}`} aria-label={j.Title}>
-      <div className="job-head">
-        <div className="stack" style={{ gap: 4, minWidth: 0 }}>
-          <h2>{j.Title}</h2>
-          <div className="row-wrap" style={{ gap: 4 }}>
-            {j.Priority === "urgent" && <span className="chip red">Urgent</span>}
-            {isOnHold(j) && <span className="chip hold">{holdLabel(j)}</span>}
-            {waitingForClient(j, templates) && <span className="chip wait">With the client{j.SpeakOn ? ` · speaking ${fmtDate(j.SpeakOn as string, { year: false })}` : ""}</span>}
-            {inFinalise(j) && !waitingForClient(j, templates) && <span className="chip wait">Ready to finalise</span>}
-            <ElementsLink client={client} />
-            <PapersLink job={j} />
-            <JobChecklistChip jobKey={j.Key} />
-            {idx.servicesOff.has(`${j.ClientKey}|${j.ServiceKey}`) && <span className="chip hold" title="Complete it yourself; no next job will be created">Service turned off</span>}
-          </div>
-          {(j.CardNote as string) && <span className="pcard-note" style={{ alignSelf: "flex-start" }}>{j.CardNote as string}</span>}
-          {isOnHold(j) && (
-            <span style={{ fontSize: 13 }}>
-              {(j.HoldReason as string) || holdLabel(j)}
-              {j.HoldUntil ? <span className="muted"> · {j.HoldKind ? "chase" : "look again"} {fmtDate(j.HoldUntil as string, { year: false })}</span> : null}
-            </span>
-          )}
-        </div>
-        <button type="button" className="btn small" onClick={() => open({ kind: "job", key: j.Key })} title="Open the job: records, hours, notes and everything else">Update job</button>
-      </div>
-      <div className="job-dates">
-        <div><div className="label">Period</div><div className="value mono">{j.PeriodEnd ? fmtDate(j.PeriodEnd) : "—"}</div></div>
-        <div><div className="label">Deadline</div><div className="value mono" title={j.DeadlineSource ? `Deadline from ${j.DeadlineSource}` : undefined} style={st.state !== "ok" ? { color: st.state === "overdue" ? "var(--red-ink)" : "var(--amber-ink)" } : undefined}>{fmtDate(j.Deadline) || "—"}</div></div>
-        <div><div className="label">Planned</div><div className="value" style={j.PlannedDate ? { color: "var(--blue-ink)" } : undefined}>{j.PlannedDate ? fmtDate(j.PlannedDate, { weekday: true }) : "Not yet"}</div></div>
-      </div>
-      {templates.length > 0 && (
-        <div className="job-stages">
-          <div className="track" style={{ gridTemplateColumns: `repeat(${templates.length}, minmax(0, 1fr))` }} aria-hidden="true">
-            {templates.map((t) => (
-              <span key={t.Key} className={(t.StageNo as number) < current ? "done" : (t.StageNo as number) === current ? "now" : ""} />
-            ))}
-          </div>
-          <div className="row-wrap" style={{ justifyContent: "space-between", fontSize: 13 }}>
-            <span><strong>Stage {current} of {templates.length}:</strong> {stageLabel(j, templates)}</span>
-            <span className="row-wrap" style={{ gap: 10 }}>
-              <button type="button" className="btn small" onClick={stageDone} disabled={saving}>
-                <Icon name="check" size={14} />{last ? "Finish job…" : "Stage done"}
-              </button>
-            </span>
-          </div>
-          <details>
-            <summary>All stages</summary>
-            <div className="table-wrap" style={{ marginTop: 8, background: "var(--surface)", border: "1px solid var(--line-2)", borderRadius: 8 }}>
-              <table className="grid" style={{ minWidth: 520 }}>
-                <thead><tr><th scope="col">#</th><th scope="col">Stage</th><th scope="col">Who</th><th scope="col">Budget</th></tr></thead>
-                <tbody>
-                  {templates.map((t) => {
-                    const s = mine.get(t.StageNo as number);
-                    return (
-                      <tr key={t.Key}>
-                        <td className="mono muted">{t.StageNo}</td>
-                        <td>
-                          {(t.StageNo as number) === current ? <strong style={{ color: "var(--blue-ink)" }}>{t.Title}</strong> : t.Title}
-                          {s?.BillingPoint ? <span className="chip" style={{ marginLeft: 6 }}>Invoice</span> : null}
-                        </td>
-                        <td><StageWho job={j} stageNo={t.StageNo as number} row={s} fallback={String(t.DefaultWho || "")} /></td>
-                        <td className="mono">{fmtHours(s?.BudgetHours as number) || "—"}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </details>
-        </div>
-      )}
-    </article>
   );
 }
 

@@ -1,15 +1,15 @@
 // Sales: leads, the pipeline board and opportunities. Everything that changes a record goes through lib/sales.ts,
 // which also writes the audit line and the timeline entry.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { fmtDate } from "../lib/domain";
 import {
-  ACTIVITY_KINDS, ActivityInput, Lead, Match, Opp, createLead, createOpp, findDuplicates, inStage, isOpenOpp, linkToClient, logActivity, logRow, moveStage, outcomeOf, reopen, setOutcome, totals,
+  ACTIVITY_KINDS, ActivityInput, Lead, Match, Opp, createLead, createOpp, findDuplicates, isOpenOpp, linkToClient, logActivity, logRow, moveStage, outcomeOf, reopen, setOutcome, totals,
 } from "../lib/sales";
 import { Row } from "../lib/schema";
 import { SectionTabs, PlanSection, TabGroup, href, useRoute } from "./bits";
 import { useData } from "./data";
 import { money, outcomeChip, useSales } from "./salesKit";
-import { useBoardDrag } from "./useBoardDrag";
+import { DealsPage } from "./DealsPage";
 import { ProposalDetail, ProposalLinks, ProposalsList } from "./ProposalsPage";
 import { EngagementDetail, EngagementsList } from "./EngagementsPage";
 import { OnboardingDetail, OnboardingList } from "./OnboardingPage";
@@ -32,9 +32,9 @@ export function SalesPage() {
   if (!s.can("view")) return <div className="page"><div className="card empty"><p>Sales isn't open to your role. Ask a manager or partner if you need it.</p></div></div>;
   const current = sub === "reports" ? "" : sub === "onboarding" || sub === "onboard" ? "engagements" : sub === "lead" ? "leads" : sub === "opp" ? "pipeline" : sub === "proposal" ? "proposals" : sub === "engagement" ? "engagements" : sub === "onboard" ? "onboarding" : sub;
   return (
-    <div className="page">
+    <div className={`page${sub === "pipeline" ? " jb-page dl-page" : ""}`}>
       <SectionTabs groups={SALES_GROUPS} current={current} label="Sales" heading="Sales" />
-      {sub === "pipeline" && <Pipeline />}
+      {sub === "pipeline" && <DealsPage newLead={(close) => <NewLead onClose={close} />} />}
       {sub === "leads" && <Leads />}
       {sub === "lead" && parts[2] && <LeadDetail leadKey={parts[2]} />}
       {sub === "opp" && parts[2] && <OppDetail oppKey={parts[2]} />}
@@ -296,93 +296,6 @@ export function OppList({ opps }: { opps: Opp[] }) {
         );
       })}
     </ul>
-  );
-}
-
-// ------------------------------------------------------------------ pipeline board
-
-function Pipeline() {
-  const s = useSales();
-  const [mine, setMine] = useState(false);
-  const [error, setError] = useState<string>();
-  const [showClosed, setShowClosed] = useState(false);
-  const first = s.stages[0].key;
-  const known = new Set(s.stages.map((x) => x.key));
-  const all = s.opps;
-  const onBoard = all.filter((o) => (isOpenOpp(o) || (outcomeOf(o) === "won")) && (!mine || o.Owner === s.me));
-  const colOf = (o: Opp) => (known.has(o.Stage) ? o.Stage : first);
-  const cards = (stage: string) => inStage(onBoard.map((o) => ({ ...o, Stage: colOf(o) })) as Opp[], stage);
-  const work = s.can("work");
-
-  const move = async (key: string, target: string, at?: number) => {
-    setError(undefined);
-    if (!work) { setError("Your role can view the pipeline but not change it."); return; }
-    const opp = all.find((o) => o.Key === key);
-    if (!opp || !target.startsWith("stage:")) return;
-    const r = moveStage(opp, target.slice(6), at, all, s.stages, s.ctx());
-    if ("error" in r) { setError(r.error); return; }
-    try { await s.apply(r); } catch { setError("That change didn't save. Try again."); }
-  };
-  const { dragKey, target: dropTarget, insertAt, cardProps } = useBoardDrag((k, t, at) => void move(k, t, at));
-  const closed = all.filter((o) => !isOpenOpp(o) && outcomeOf(o) !== "won");
-
-  return (
-    <>
-      <div className="row-wrap" style={{ gap: 10, marginBottom: 12, alignItems: "center" }}>
-        <div className="seg" role="group" aria-label="Whose"><button type="button" aria-pressed={!mine} onClick={() => setMine(false)}>Everyone</button><button type="button" aria-pressed={mine} onClick={() => setMine(true)}>Mine</button></div>
-        <span className="muted" style={{ fontSize: 13 }}>{work ? "Drag a card to move it, or open it to use the stage menu." : "View only."}</span>
-        <a className="btn" style={{ marginLeft: "auto" }} href="#/sales/leads">Leads</a>
-      </div>
-      {error && <p role="alert" style={{ color: "var(--red-ink)" }}>{error}</p>}
-      <div className="kanban" role="list" aria-label="Pipeline" style={{ display: "grid", gridAutoFlow: "column", gridAutoColumns: "minmax(230px, 1fr)", gap: 12, overflowX: "auto", paddingBottom: 12 }}>
-        {s.stages.map((st) => {
-          const list = cards(st.key);
-          const value = list.reduce((t, o) => t + (Number(o.Value) || 0), 0);
-          let n = 0;
-          const out: ReactNode[] = [];
-          for (const o of list) {
-            if (o.Key !== dragKey) {
-              if (dropTarget === `stage:${st.key}` && insertAt === n) out.push(<div key="line" className="drop-line" aria-hidden="true" />);
-              n++;
-            }
-            out.push(<OppCard key={o.Key} opp={all.find((x) => x.Key === o.Key)!} dragging={dragKey === o.Key} props={work ? cardProps(o.Key) : {}} />);
-          }
-          if (dropTarget === `stage:${st.key}` && dragKey && insertAt === n && list.some((o) => o.Key !== dragKey)) out.push(<div key="line" className="drop-line" aria-hidden="true" />);
-          return (
-            <section key={st.key} role="listitem" aria-label={st.label} data-drop={`stage:${st.key}`} data-order="" className={`kcol${dropTarget === `stage:${st.key}` ? " drop" : ""}`}>
-              <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
-                <h2 style={{ margin: 0, fontSize: 15 }}>{st.label}</h2>
-                <span className="mono" style={{ fontSize: 13 }}>{list.length}{money(value) ? ` · ${money(value)}` : ""}</span>
-              </div>
-              <div className="stack" style={{ gap: 8, marginTop: 8 }}>{out.length ? out : <span className="muted" style={{ fontSize: 13 }}>Nothing here</span>}</div>
-            </section>
-          );
-        })}
-      </div>
-      {closed.length > 0 && (
-        <div style={{ marginTop: 16 }}>
-          <button type="button" className="btn" aria-expanded={showClosed} onClick={() => setShowClosed(!showClosed)}>{showClosed ? "Hide" : "Show"} lost and deferred ({closed.length})</button>
-          {showClosed && <div className="card" style={{ padding: 14, marginTop: 10 }}><OppList opps={closed} /></div>}
-        </div>
-      )}
-    </>
-  );
-}
-
-function OppCard({ opp: o, dragging, props }: { opp: Opp; dragging: boolean; props: Record<string, unknown> }) {
-  const s = useSales();
-  const late = o.FollowUp && String(o.FollowUp) < s.today && isOpenOpp(o);
-  return (
-    <a href={href("sales", "opp", o.Key)} className={`pcard${dragging ? " dragging" : ""}`} data-card={o.Key} draggable={false} {...props}>
-      <strong>{o.Title}</strong>
-      <span className="muted" style={{ fontSize: 13 }}>{s.nameOf(o)}</span>
-      <span className="row-wrap" style={{ gap: 6 }}>
-        {money(o.Value) && <span className="chip">{money(o.Value)}</span>}
-        {o.FollowUp && <span className={`chip${late ? " red" : ""}`}>{late ? "Overdue " : "Follow up "}{fmtDate(String(o.FollowUp), { year: false })}</span>}
-        {outcomeOf(o) === "won" && <span className="chip green">Won</span>}
-        {o.Owner && <span className="muted" style={{ fontSize: 13 }}>{String(o.Owner)}</span>}
-      </span>
-    </a>
   );
 }
 

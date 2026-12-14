@@ -8136,3 +8136,36 @@ html[data-text] .dtype-pick, html[data-text] .dtype-pick select { max-width: 100
   html[data-rail]:not([data-work]):not([data-advisory]) #root > .page.mail-page { min-height: calc(100dvh - var(--frame-top) - 44px) !important; padding-bottom: 18px; }
   html[data-rail]:not([data-work]):not([data-advisory]) .mail-page > .mail { height: calc(100dvh - var(--frame-top) - 44px - 36px - var(--mail-above, 0px)); min-height: 420px; }
 }
+
+/* A client's Work page: List or Board, the jobs as on the Jobs page, then the client's tasks */
+.wk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.wk-views { display: inline-flex; width: auto; }
+.wk-views button { display: inline-flex; align-items: center; gap: 6px; padding-left: 12px; padding-right: 12px; }
+.wk-due { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.wk-due .jb-qf { width: auto; }
+.wk-bar > .row-wrap { margin-left: auto; }
+.wk-sec { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.wk-sec-h { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; font-size: 16px; }
+.wk-sec .jb-board { overflow-x: auto; }
+.wk-sec-h .jb-cnt { background: var(--surface-2); }
+
+/* Pipeline laid out like Jobs (ui/DealsPage.tsx) */
+.dl-page .jb-head { margin-top: 4px; }
+.dl-card { text-decoration: none; color: var(--ink); touch-action: pan-y; user-select: none; }
+.dl-card:hover { border-color: color-mix(in srgb, #2F6FD6 35%, var(--line-2)); }
+.dl-card.dragging { opacity: .35; }
+.dl-card.lost, .dl-card.deferred { opacity: .75; }
+.dl-card .jb-c3 { flex-wrap: nowrap; }
+.dl-next { display: inline-flex; align-items: center; gap: 4px; min-width: 0; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dl-next svg { flex: none; }
+.dl-col.drop { outline: 2px dashed color-mix(in srgb, #2F6FD6 55%, transparent); outline-offset: -2px; }
+.dl-col.won .jb-col-h h3 { color: var(--green); }
+.dl-col.lost .jb-col-h h3 { color: var(--red-ink); }
+.dl-empty { font-size: 12.5px; padding: 6px 4px; }
+.dl-hint { margin: 0 0 10px; font-size: 13px; }
+.dl-new { margin-bottom: 12px; }
+.dl-views button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.dl-sec-t { display: inline-flex; align-items: baseline; gap: 6px; }
+.dl-sec-t small { font-weight: 500; color: var(--muted); }
+.dl-next-cell { max-width: 260px; font-size: 13px; }
+.jb-stat b.green { color: var(--green); }
