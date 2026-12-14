@@ -38,6 +38,20 @@ const found = await page.locator('.jb-card').count();
 check('search filters and shows a chip', found > 0 && found <= rows && await page.locator('.jb-ac', { hasText: 'Search' }).count() === 1, String(found));
 await page.locator('.jb-ac button').first().click(); await page.waitForTimeout(400);
 check('removing the chip clears the search', await page.locator('.jb-card').count() === rows && await page.locator('.rail-extra').getByLabel('Search').inputValue() === '');
+{
+  const ex = page.locator('.rail-extra');
+  const picks = await ex.locator('.jb-pick').evaluateAll((bs) => bs.map((b) => [...b.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim()));
+  check('Christmas and 31 January quick picks with icons', await ex.locator('.jb-pick svg').count() === 2 && picks.join('|') === 'Christmas|31 Jan', picks.join('|'));
+  check('quick picks fit without clipping', await page.evaluate(() => { const m = document.querySelector('.rail-extra .jb-picks').getBoundingClientRect(); return [...document.querySelectorAll('.rail-extra .jb-pick')].every((b) => { const r = b.getBoundingClientRect(); return b.scrollWidth <= b.clientWidth && r.right <= m.right + 0.5; }); }));
+  await ex.getByRole('button', { name: 'Due by Christmas' }).click(); await page.waitForTimeout(300);
+  const xmas = await page.locator('.jb-card').count();
+  check('Christmas shows jobs due by 25 Dec', /due by Christmas \(25 Dec/.test(await page.locator('.jb-sub').innerText()) && xmas <= rows && await page.locator('.jb-ac', { hasText: 'Due by' }).count() === 1, `${xmas} of ${rows}`);
+  check('picking a date swaps days ahead for a date box', await ex.getByLabel('Due by', { exact: true }).count() === 1 && await ex.getByLabel('Days ahead', { exact: true }).count() === 0 && await ex.getByRole('button', { name: 'By a date' }).getAttribute('aria-pressed') === 'true');
+  await ex.getByLabel('Due by', { exact: true }).fill('2099-01-01'); await page.waitForTimeout(300);
+  check('a typed due date is used', /due by 1 Jan 2099/.test(await page.locator('.jb-sub').innerText()) && await ex.locator('.jb-pick[aria-pressed="true"]').count() === 0);
+  await ex.getByRole('button', { name: 'Days ahead' }).click(); await page.waitForTimeout(300);
+  check('back to days ahead restores the list', await page.locator('.jb-card').count() === rows && /next \d+ days/.test(await page.locator('.jb-sub').innerText()));
+}
 
 // actions menu and status button
 await page.locator('.jb-card .jb-more').first().click(); await page.waitForTimeout(300);

@@ -5,14 +5,14 @@ import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Row } from "../lib/schema";
 import { fmtDate, initials, resumePatch, todayIso } from "../lib/domain";
-import { readSettings, jobHours, mondayOf } from "../lib/planning";
+import { addDays, readSettings, jobHours, mondayOf } from "../lib/planning";
 import { assigneeOf, ownerOf } from "../lib/jobBands";
 import { isStatutory } from "../lib/workGroups";
 import { inFinalise, waitingForClient } from "../lib/waiting";
 import {
   DATE_USE, DEFAULT_PREFS, DUE_FILTERS, GROUP_BY, ORDER_BY, STATUSES, STATUS_LABEL, VIEWS, VIEW_GROUP,
   Ctx, GroupBy, JobLine, Prefs, ViewKey, activeFilters, arrangeText, chipKind, csvTable, filterLines, groupLines,
-  lineOf, monthGrid, viewOf, monthName, poundsWhole, readPrefs, recordsText, shiftMonth, sortLines, totals, whenText, workload,
+  lineOf, monthGrid, viewOf, UNTIL_PICKS, rangeText, untilDate, monthName, poundsWhole, readPrefs, recordsText, shiftMonth, sortLines, totals, whenText, workload,
 } from "../lib/jobsView";
 import { toCsv } from "../lib/timeReports";
 import { Icon, ItemTabs, href, useRoute } from "./bits";
@@ -97,12 +97,12 @@ export function JobsPage() {
   const inMenu = !!menuSlot && wide && !folded;
 
   const controls = (
-    <JobsControls view={view} p={p} setPrefs={setPrefs} setGroup={setGroup} typeOptions={typeOptions} people={people} me={user || ""}
+    <JobsControls view={view} today={today} p={p} setPrefs={setPrefs} setGroup={setGroup} typeOptions={typeOptions} people={people} me={user || ""}
       saved={saved} isSaved={sameAs} onApply={applySaved} onDelete={(s) => saveViews(saved.filter((x) => x !== s))}
       naming={naming} setNaming={setNaming} onSave={(name) => { saveViews([...saved.filter((s) => s.name !== name), { name, view, group, prefs }]); setNaming(false); }} />
   );
 
-  const chips = activeFilters(p, (k) => idx.serviceName.get(k) || k);
+  const chips = activeFilters(p, (k) => idx.serviceName.get(k) || k, today);
   const exportCsv = () => downloadFile(new TextEncoder().encode("﻿" + toCsv(csvTable(lines))), `Jobs ${today}.csv`, "text/csv;charset=utf-8");
   const openJob = (l: JobLine) => open({ kind: "job", key: l.key });
 
@@ -118,7 +118,7 @@ export function JobsPage() {
       <div className="jb-head">
         <div>
           <h1>Jobs</h1>
-          <p className="muted jb-sub">{p.showDone ? "Open and completed jobs" : "Open jobs"} · next {p.days} days</p>
+          <p className="muted jb-sub">{p.showDone ? "Open and completed jobs" : "Open jobs"} · {rangeText(p, today)}</p>
         </div>
         <div className="jb-stats" aria-label="Totals">
           <div className="jb-stat"><b>{t.count}</b><span>{t.count === 1 ? "job" : "jobs"}</span></div>
@@ -146,7 +146,7 @@ export function JobsPage() {
       {!lines.length ? (
         <div className="card empty jb-empty">
           <p><strong>{all.length ? "No jobs match these filters." : "No open jobs yet."}</strong></p>
-          {all.length > 0 && chips.length > 0 && <button type="button" className="btn" onClick={() => setPrefs({ search: "", due: "all", types: [], status: "", person: "", days: DEFAULT_PREFS.days })}>Clear the filters</button>}
+          {all.length > 0 && chips.length > 0 && <button type="button" className="btn" onClick={() => setPrefs({ search: "", due: "all", types: [], status: "", person: "", days: DEFAULT_PREFS.days, until: "" })}>Clear the filters</button>}
         </div>
       ) : view === "board" ? <BoardView lines={lines} p={p} today={today} onOpen={openJob} />
           : view === "calendar" ? <CalendarView lines={lines} p={p} today={today} onOpen={openJob} />
@@ -161,11 +161,12 @@ const viewHref = (v: ViewKey) => (v === "list" ? "#/jobs" : `#/jobs/${v}`);
 /* ---------------- the controls: in the secondary menu or the fold-out panel ---------------- */
 
 function JobsControls(props: {
-  view: ViewKey; p: Prefs; setPrefs: (x: Partial<Prefs>) => void; setGroup: (g: GroupBy) => void; typeOptions: [string, string][]; people: string[]; me: string;
+  view: ViewKey; today: string; p: Prefs; setPrefs: (x: Partial<Prefs>) => void; setGroup: (g: GroupBy) => void; typeOptions: [string, string][]; people: string[]; me: string;
   saved: SavedView[]; isSaved: (s: SavedView) => boolean; onApply: (s: SavedView) => void; onDelete: (s: SavedView) => void;
   naming: boolean; setNaming: (b: boolean) => void; onSave: (name: string) => void;
 }) {
-  const { view, p, setPrefs, setGroup, typeOptions, people, me } = props;
+  const { view, today, p, setPrefs, setGroup, typeOptions, people, me } = props;
+  const byDate = p.until !== "";
   const [name, setName] = useState("");
   const groupable = view === "list" || view === "board";
   const toggleType = (k: string) => setPrefs({ types: p.types.includes(k) ? p.types.filter((x) => x !== k) : [...p.types, k] });
@@ -219,9 +220,21 @@ function JobsControls(props: {
 
       <section className="jb-sec">
         <h2 className="jb-sec-t">Filters</h2>
-        <div className="jb-two jb-wide">
-          <label className="jb-field"><span>Search</span><input className="input" aria-label="Search" type="search" value={p.search} onChange={(e) => setPrefs({ search: e.target.value })} placeholder="Client or job" /></label>
-          <label className="jb-field"><span>Days ahead</span><input className="input" aria-label="Days ahead" type="number" min={1} max={3650} value={p.days} onChange={(e) => { const n = Number(e.target.value); if (n > 0) setPrefs({ days: Math.min(Math.round(n), 3650) }); }} /></label>
+        <label className="jb-field"><span>Search</span><input className="input" aria-label="Search" type="search" value={p.search} onChange={(e) => setPrefs({ search: e.target.value })} placeholder="Client or job" /></label>
+        <div className="jb-field"><span id="jb-range-l">Show jobs due</span>
+          <div className="jb-seg jb-seg2" role="group" aria-labelledby="jb-range-l">
+            <button type="button" aria-pressed={!byDate} onClick={() => setPrefs({ until: "" })}>Days ahead</button>
+            <button type="button" aria-pressed={byDate} onClick={() => { if (!byDate) setPrefs({ until: untilDate(p, today) }); }}>By a date</button>
+          </div>
+          {byDate
+            ? <input className="input" aria-label="Due by" type="date" min={today} value={untilDate(p, today)} onChange={(e) => { if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) setPrefs({ until: e.target.value }); }} />
+            : <input className="input" aria-label="Days ahead" type="number" min={1} max={3650} value={p.days} onChange={(e) => { const n = Number(e.target.value); if (n > 0) setPrefs({ days: Math.min(Math.round(n), 3650) }); }} />}
+          <div className="jb-picks" role="group" aria-label="Quick dates">
+            {UNTIL_PICKS.map((u) => (
+              <button key={u.key} type="button" className="jb-pick" aria-label={`Due by ${u.label}`} aria-pressed={p.until === u.key} title={`Jobs due by ${u.label} (${fmtDate(untilDate({ days: p.days, until: u.key }, today))})`}
+                onClick={() => setPrefs({ until: p.until === u.key ? "" : u.key })}><Icon name={u.icon} size={15} />{u.short}</button>
+            ))}
+          </div>
         </div>
         {typeOptions.length > 1 && (
           <div className="jb-field"><span id="jb-types-l">Job types{p.types.length ? "" : " (all)"}</span>

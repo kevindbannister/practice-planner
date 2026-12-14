@@ -30,12 +30,15 @@ export type Prefs = {
   group: GroupBy; order: OrderBy; dateUse: DateUse; ignoreInternal: boolean; ignoreHolds: boolean; showDone: boolean;
   /** The list with every column on one line per job (what used to be the Table view). */
   compact: boolean;
-  search: string; days: number; types: string[]; due: DueFilter; status: StatusKey | ""; person: string;
+  search: string; days: number;
+  /** Show jobs due up to a date instead of a number of days ahead: "" (use days), "xmas", "jan31" (the next one each time) or a yyyy-mm-dd date. */
+  until: string;
+  types: string[]; due: DueFilter; status: StatusKey | ""; person: string;
   show: { stage: boolean; records: boolean; status: boolean; team: boolean; fee: boolean };
 };
 export const DEFAULT_PREFS: Prefs = {
   group: "type", order: "deadline", dateUse: "next", ignoreInternal: false, ignoreHolds: false, showDone: false, compact: false,
-  search: "", days: 365, types: [], due: "all", status: "", person: "",
+  search: "", days: 365, until: "", types: [], due: "all", status: "", person: "",
   show: { stage: true, records: true, status: true, team: true, fee: false },
 };
 /** The view's own grouping when nothing has been chosen for it (a board by job type, a list by week). */
@@ -53,6 +56,7 @@ export function readPrefs(v: unknown): Prefs {
     ignoreInternal: o.ignoreInternal === true, ignoreHolds: o.ignoreHolds === true, showDone: o.showDone === true, compact: o.compact === true,
     search: typeof o.search === "string" ? o.search.slice(0, 100) : "",
     days: Number.isFinite(days) && days > 0 ? Math.min(Math.round(days), 3650) : DEFAULT_PREFS.days,
+    until: o.until === "xmas" || o.until === "jan31" || (typeof o.until === "string" && /^\d{4}-\d{2}-\d{2}$/.test(o.until)) ? (o.until as string) : "",
     types: Array.isArray(o.types) ? o.types.filter((t): t is string => typeof t === "string").slice(0, 100) : [],
     due: oneOf(o.due, DUE_FILTERS, "all"), status: o.status === "" ? "" : oneOf(o.status, STATUSES, "" as StatusKey),
     person: typeof o.person === "string" ? o.person.slice(0, 100) : "",
@@ -146,10 +150,39 @@ export function recordsText(l: JobLine): string {
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
+/** The quick picks for "due by": Christmas Day and the 31 January self assessment deadline. */
+export const UNTIL_PICKS: { key: "xmas" | "jan31"; label: string; short: string; icon: "tree" | "cal31" }[] = [
+  { key: "xmas", label: "Christmas", short: "Christmas", icon: "tree" },
+  { key: "jan31", label: "31 January", short: "31 Jan", icon: "cal31" },
+];
+
+/** The next 25 December or 31 January on or after today. */
+function nextOn(today: string, mmdd: string): string {
+  const y = Number(today.slice(0, 4));
+  const d = `${y}-${mmdd}`;
+  return d >= today ? d : `${y + 1}-${mmdd}`;
+}
+
+/** The last day shown: a chosen due date (a quick pick rolls on to next year once passed), or today plus the days ahead. */
+export function untilDate(p: Pick<Prefs, "days" | "until">, today: string): string {
+  if (p.until === "xmas") return nextOn(today, "12-25");
+  if (p.until === "jan31") return nextOn(today, "01-31");
+  if (p.until) return p.until;
+  return addDays(today, p.days);
+}
+
+/** "next 365 days", "due by Christmas (25 Dec 2026)" or "due by 20 Feb 2027" for the line under the title and the filter chip. */
+export function rangeText(p: Pick<Prefs, "days" | "until">, today: string): string {
+  if (!p.until) return `next ${p.days} days`;
+  const pick = UNTIL_PICKS.find((u) => u.key === p.until);
+  const d = fmtDate(untilDate(p, today));
+  return pick ? `due by ${pick.label} (${d})` : `due by ${d}`;
+}
+
 /** The lines that pass the filters (search, days ahead, job types, due state, status, person). */
 export function filterLines(lines: JobLine[], p: Prefs, today: string): JobLine[] {
   const q = p.search.trim().toLowerCase();
-  const until = addDays(today, p.days);
+  const until = untilDate(p, today);
   return lines.filter((l) => {
     if (l.state === "done" && !p.showDone) return false;
     if (q && ![l.client, l.type, l.title].some((t) => t.toLowerCase().includes(q))) return false;
@@ -216,14 +249,15 @@ export function totals(lines: JobLine[]): Totals {
 }
 
 /** The chips that say which filters are on, each with what clearing it resets. */
-export function activeFilters(p: Prefs, typeName: (k: string) => string): { key: string; label: string; value: string; clear: Partial<Prefs> }[] {
+export function activeFilters(p: Prefs, typeName: (k: string) => string, today: string): { key: string; label: string; value: string; clear: Partial<Prefs> }[] {
   const out: { key: string; label: string; value: string; clear: Partial<Prefs> }[] = [];
   if (p.search.trim()) out.push({ key: "search", label: "Search", value: p.search.trim(), clear: { search: "" } });
   if (p.due !== "all") out.push({ key: "due", label: "Due", value: DUE_FILTERS.find(([k]) => k === p.due)![1], clear: { due: "all" } });
   if (p.types.length) out.push({ key: "types", label: "Job types", value: p.types.length === 1 ? typeName(p.types[0]) : `${p.types.length} chosen`, clear: { types: [] } });
   if (p.status) out.push({ key: "status", label: "Status", value: STATUS_LABEL[p.status], clear: { status: "" } });
   if (p.person) out.push({ key: "person", label: "Person", value: p.person, clear: { person: "" } });
-  if (p.days !== DEFAULT_PREFS.days) out.push({ key: "days", label: "Days ahead", value: String(p.days), clear: { days: DEFAULT_PREFS.days } });
+  if (p.until) out.push({ key: "days", label: "Due by", value: rangeText(p, today).replace(/^due by /, ""), clear: { until: "" } });
+  else if (p.days !== DEFAULT_PREFS.days) out.push({ key: "days", label: "Days ahead", value: String(p.days), clear: { days: DEFAULT_PREFS.days } });
   if (p.showDone) out.push({ key: "done", label: "Showing", value: "completed jobs", clear: { showDone: false } });
   return out;
 }

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   Ctx, DEFAULT_PREFS, Prefs, activeFilters, arrangeText, chipKind, csvTable, filterLines, groupLines, lineOf, monthGrid,
-  readPrefs, recordsText, viewOf, shiftMonth, sortLines, totals, whenText, workload,
+  readPrefs, recordsText, viewOf, rangeText, untilDate, shiftMonth, sortLines, totals, whenText, workload,
 } from "../src/lib/jobsView";
 import { Row } from "../src/lib/schema";
 
@@ -100,10 +100,11 @@ test("ordering and grouping", () => {
 test("totals, filter chips and the arrangement line", () => {
   const ls = filterLines(sample(), p(), today);
   assert.deepEqual(totals(ls), { count: 4, overdue: 1, soon: 1, hold: 1, fee: 2730 });
-  const chips = activeFilters(p({ search: " moss ", due: "overdue", types: ["VAT"], person: "Tom", days: 30 }), (k) => (k === "VAT" ? "VAT return" : k));
+  const chips = activeFilters(p({ search: " moss ", due: "overdue", types: ["VAT"], person: "Tom", days: 30 }), (k) => (k === "VAT" ? "VAT return" : k), today);
   assert.deepEqual(chips.map((c) => `${c.label}: ${c.value}`), ["Search: moss", "Due: Overdue only", "Job types: VAT return", "Person: Tom", "Days ahead: 30"]);
   assert.deepEqual(chips[0].clear, { search: "" });
-  assert.equal(activeFilters(p(), String).length, 0);
+  assert.equal(activeFilters(p(), String, today).length, 0);
+  assert.deepEqual(activeFilters(p({ until: "xmas", days: 30 }), String, today).map((c) => `${c.label}: ${c.value}`), ["Due by: Christmas (25 Dec 2026)"]);
   assert.equal(arrangeText("board", p({ group: "type" })), "Grouped by job type · ordered by deadline");
   assert.equal(arrangeText("list", p({ group: "none", order: "client" })), "No grouping · ordered by client");
   assert.equal(arrangeText("list", p({ group: "week", compact: true })), "Compact rows · Grouped by week due · ordered by deadline");
@@ -166,4 +167,22 @@ test("export table", () => {
   assert.equal(t.length, 5);
   assert.equal(t[1][0], "Harbour Joinery Ltd");
   assert.equal(t[1][9], "2 of 5");
+});
+
+test("show jobs due by a date, Christmas or 31 January instead of days ahead", () => {
+  assert.equal(untilDate(p({ days: 10 }), today), "2026-12-24");
+  assert.equal(untilDate(p({ until: "xmas" }), today), "2026-12-25");
+  assert.equal(untilDate(p({ until: "jan31" }), today), "2027-01-31");
+  assert.equal(untilDate(p({ until: "xmas" }), "2026-12-26"), "2027-12-25"); // rolls on once passed
+  assert.equal(untilDate(p({ until: "jan31" }), "2027-01-31"), "2027-01-31");
+  assert.equal(untilDate(p({ until: "2027-02-20" }), today), "2027-02-20");
+  assert.equal(rangeText(p({ days: 30 }), today), "next 30 days");
+  assert.equal(rangeText(p({ until: "jan31" }), today), "due by 31 January (31 Jan 2027)");
+  assert.equal(rangeText(p({ until: "2027-02-20" }), today), "due by 20 Feb 2027");
+  const byDays = filterLines(sample(), p({ days: 30 }), today).map((l) => l.key);
+  assert.deepEqual(filterLines(sample(), p({ days: 1, until: "2027-01-13" }), today).map((l) => l.key), byDays);
+  assert.equal(readPrefs({ until: "xmas" }).until, "xmas");
+  assert.equal(readPrefs({ until: "2027-02-20" }).until, "2027-02-20");
+  assert.equal(readPrefs({ until: "soon" }).until, "");
+  assert.equal(readPrefs({}).until, "");
 });
