@@ -122,6 +122,7 @@ export function MailReader({ m, body, origin, outgoing, popout, taskMade, onTask
             <span className="mr-group mr-icons">
               {iconBtn("flag", m.flagged ? "Remove flag" : "Flag", () => void flag(), { pressed: m.flagged, cls: m.flagged ? "on" : "" })}
               {iconBtn("mail", m.isRead ? "Mark unread" : "Mark read", () => void read())}
+              {iconBtn("box", "Archive", () => void move("archive"))}
               {iconBtn("trash", "Delete", () => void move("deleteditems"))}
               {iconBtn("junk", "Report junk", () => void move("junkemail"))}
               {iconBtn("print", "Print", print, { disabled: !body?.body })}
@@ -132,7 +133,6 @@ export function MailReader({ m, body, origin, outgoing, popout, taskMade, onTask
                   {more && (
                     <span className="mr-menu" role="menu">
                       <a role="menuitem" href={m.link} target="_blank" rel="noreferrer" onClick={() => setMore(false)}>Open in Outlook</a>
-                      <button type="button" role="menuitem" onClick={() => { setMore(false); void move("archive"); }}>Archive</button>
                     </span>
                   )}
                 </span>

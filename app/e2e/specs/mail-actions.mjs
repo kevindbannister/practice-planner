@@ -23,7 +23,7 @@ const chip = await jo.locator('.chip.blue').innerText().catch(() => '');
 check('client chip carries the next deadline', /·.*(due|late) /.test(chip), chip);
 await jo.click(); await page.waitForTimeout(1500);
 const bar = page.getByRole('toolbar', { name: 'Message actions' });
-for (const name of ['Reply', 'Reply all', 'Forward', 'Make task', 'Flag', 'Mark unread', 'Delete', 'Report junk', 'Print', 'Open in a new window']) {
+for (const name of ['Reply', 'Reply all', 'Forward', 'Make task', 'Flag', 'Mark unread', 'Archive', 'Delete', 'Report junk', 'Print', 'Open in a new window']) {
   check(`toolbar has ${name}`, await bar.getByRole('button', { name, exact: true }).count() === 1);
 }
 check('client panel shows open jobs', await page.locator('.mr-client .mr-job').count() > 0 && /open job/.test(await page.locator('.mr-client summary').innerText()));
@@ -100,6 +100,11 @@ check('Undo moves it back', await demo(`(s) => s.mailbox.find((x) => x.id === 'i
 await page.locator('.mail-row', { hasText: "This week's newsletter" }).click(); await page.waitForTimeout(1000);
 await bar.getByRole('button', { name: 'Report junk' }).click(); await page.waitForTimeout(1200);
 check('junk: moved to Junk Email', await demo(`(s) => s.mailbox.find((x) => x.id === 'in-4').folder === 'junk'`) && /Junk Email/.test(await page.locator('.mail-toast').innerText()));
+
+// Archive: always on the toolbar
+await page.locator('.mail-row', { hasText: 'Lunch on Thursday?' }).click(); await page.waitForTimeout(1000);
+await bar.getByRole('button', { name: 'Archive', exact: true }).click(); await page.waitForTimeout(1200);
+check('archive: moved to Archive', await demo(`(s) => s.mailbox.find((x) => x.id === 'in-5').folder === 'archive'`) && /Moved to Archive/.test(await page.locator('.mail-toast').innerText()));
 
 // Email views as buttons in the menu
 const btns = await page.locator('.rail-btns .rail-btn > span').allInnerTexts();
