@@ -248,7 +248,7 @@ export function linkToClient(lead: Lead, clientKey: string, opps: Opp[], activit
   return w;
 }
 
-export type ActivityInput = { kind: "call" | "meeting" | "email" | "note" | "follow-up"; text: string; followUp?: string };
+export type ActivityInput = { kind: "call" | "meeting" | "email" | "note" | "follow-up"; text: string; followUp?: string; nextAction?: string };
 export const ACTIVITY_KINDS: { key: ActivityInput["kind"]; label: string }[] = [
   { key: "call", label: "Phone call" }, { key: "meeting", label: "Meeting" }, { key: "email", label: "Email" }, { key: "note", label: "Note" }, { key: "follow-up", label: "Follow-up" },
 ];
@@ -263,6 +263,7 @@ export function logActivity(opp: Opp, i: ActivityInput, o: Ctx): Written | { err
   const patch: Row = { Updated: o.now };
   if (i.kind === "call" || i.kind === "meeting" || i.kind === "email") patch.LastContact = dayOf(o.now);
   if (i.followUp) patch.FollowUp = i.followUp;
+  if (i.nextAction?.trim()) patch.NextAction = i.nextAction.trim();
   const title = `${label}: ${opp.Title}`;
   return {
     patches: [{ list: "Opportunities", row: opp, patch }],

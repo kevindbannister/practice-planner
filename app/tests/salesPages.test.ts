@@ -88,3 +88,14 @@ test("Sales's six pages are menu views", () => {
   assert.deepEqual(at("#/sales/reports"), { item: "sales", key: "s-reports" });
   assert.deepEqual(at("#/sales/opp/O1"), { item: "sales", key: "pipeline" });
 });
+
+test("logging on a deal can set the next step and its date in the same change", async () => {
+  const { logActivity } = await import("../src/lib/sales");
+  const ctx = { actor: "Kim", now: "2026-12-14T10:00:00Z", pid: "P", newKey: (p: string) => `${p}1` };
+  const r = logActivity(opps[0], { kind: "email", text: "Sent the fee summary", followUp: "2026-12-17", nextAction: " Check they got it " }, ctx);
+  assert.ok(!("error" in r));
+  if (!("error" in r)) {
+    assert.deepEqual({ ...r.patches[0].patch }, { Updated: ctx.now, LastContact: "2026-12-14", FollowUp: "2026-12-17", NextAction: "Check they got it" });
+    assert.equal(r.log.length, 1); assert.equal(r.activities[0].Summary, "Sent the fee summary");
+  }
+});

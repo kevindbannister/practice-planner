@@ -1,9 +1,9 @@
 // Sales: leads, the pipeline board and opportunities. Everything that changes a record goes through lib/sales.ts,
 // which also writes the audit line and the timeline entry.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { fmtDate } from "../lib/domain";
 import {
-  ACTIVITY_KINDS, ActivityInput, Match, Opp, createOpp, linkToClient, logActivity, moveStage, outcomeOf, reopen, setOutcome,
+  Match, Opp, createOpp, linkToClient,
 } from "../lib/sales";
 import { Row } from "../lib/schema";
 import { SectionTabs, PlanSection, TabGroup, href, useRoute } from "./bits";
@@ -19,7 +19,7 @@ import { ReportsPage } from "./ReportsPage";
 import { saveLead } from "./leadSave";
 import { SalesHome } from "./SalesHome";
 import { LeadsPage } from "./LeadsPage";
-import { TYPE_INFO, ActivityType } from "../lib/timeline";
+import { DealPage } from "./DealPage";
 
 const SALES_GROUPS: TabGroup[] = [
   { label: "Overview", items: [{ key: "", label: "Overview", to: "#/sales" }] },
@@ -34,16 +34,16 @@ export function SalesPage() {
   const sub = parts[1] || "";
   if (!s.can("view")) return <div className="page"><div className="card empty"><p>Sales isn't open to your role. Ask a manager or partner if you need it.</p></div></div>;
   const current = sub === "reports" ? "" : sub === "onboarding" || sub === "onboard" ? "engagements" : sub === "lead" ? "leads" : sub === "opp" ? "pipeline" : sub === "proposal" ? "proposals" : sub === "engagement" ? "engagements" : sub === "onboard" ? "onboarding" : sub;
-  const jb = !sub || sub === "pipeline" || sub === "leads";
+  const jb = !sub || sub === "pipeline" || sub === "leads" || sub === "opp";
   const nl = (close: () => void) => <NewLead onClose={close} />;
   return (
-    <div className={`page${jb ? ` jb-page ${!sub ? "sh-page" : sub === "leads" ? "ld-page" : "dl-page"}` : ""}`}>
+    <div className={`page${jb ? ` jb-page ${!sub ? "sh-page" : sub === "leads" ? "ld-page" : sub === "opp" ? "dp-page" : "dl-page"}` : ""}`}>
       <SectionTabs groups={SALES_GROUPS} current={current} label="Sales" heading="Sales" />
       {!sub && <SalesHome newLead={nl} />}
       {sub === "pipeline" && <DealsPage newLead={nl} />}
       {sub === "leads" && <LeadsPage newLead={nl} />}
       {sub === "lead" && parts[2] && <LeadDetail leadKey={parts[2]} />}
-      {sub === "opp" && parts[2] && <OppDetail oppKey={parts[2]} />}
+      {sub === "opp" && parts[2] && <DealPage oppKey={parts[2]} />}
       {sub === "proposals" && <ProposalsList />}
       {sub === "proposal" && parts[2] && <ProposalDetail propKey={parts[2]} />}
       {(sub === "engagements" || sub === "onboarding") && <EngagementsList existing={parts[2] === "existing"} />}
@@ -209,113 +209,6 @@ export function OppList({ opps }: { opps: Opp[] }) {
         );
       })}
     </ul>
-  );
-}
-
-// ------------------------------------------------------------------ one opportunity
-
-function OppDetail({ oppKey }: { oppKey: string }) {
-  const s = useSales();
-  const { data } = useData();
-  const o = s.opps.find((x) => x.Key === oppKey);
-  const [err, setErr] = useState<string>();
-  const [reason, setReason] = useState("");
-  const [until, setUntil] = useState("");
-  const [closing, setClosing] = useState<"lost" | "deferred" | null>(null);
-  const [act, setAct] = useState<ActivityInput>({ kind: "call", text: "", followUp: "" });
-  const [fields, setFields] = useState({ Value: "", Owner: "", Services: "", NextAction: "", FollowUp: "" });
-  const sig = o ? [o.Value, o.Owner, o.Services, o.NextAction, o.FollowUp].join("|") : "";
-  const sigRef = useRef(sig);
-  useEffect(() => {
-    if (!o) return;
-    sigRef.current = sig;
-    setFields({ Value: String(o.Value || ""), Owner: String(o.Owner || ""), Services: String(o.Services || ""), NextAction: String(o.NextAction || ""), FollowUp: String(o.FollowUp || "") });
-  }, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
-  const history = useMemo(() => (data.activities as Row[]).filter((a) => a.OppKey === oppKey).sort((a, b) => String(b.At).localeCompare(String(a.At))), [data.activities, oppKey]);
-  if (!o) return <div className="card empty"><p>That opportunity isn't here. <a href="#/sales/pipeline">Back to the pipeline</a></p></div>;
-  const work = s.can("work");
-  const out = outcomeOf(o);
-  const run = async (fn: () => Promise<boolean | void>): Promise<boolean> => { setErr(undefined); try { return (await fn()) !== false; } catch { setErr("That didn't save. Try again."); return false; } };
-  const doApply = (r: ReturnType<typeof moveStage>) => run(async () => { if ("error" in r) { setErr(r.error); return false; } await s.apply(r); });
-  const parent = o.LeadKey ? s.leads.find((l) => l.Key === o.LeadKey) : undefined;
-  const client = o.ClientKey ? data.clients.find((c) => c.Key === o.ClientKey) : undefined;
-  const saveFields = () => run(async () => {
-    if (fields.FollowUp && !/^\d{4}-\d{2}-\d{2}$/.test(fields.FollowUp)) { setErr("Use a date for the follow-up."); return; }
-    await s.edit("Opportunities", o, { Value: Number(fields.Value) || 0, Owner: fields.Owner, Services: fields.Services, NextAction: fields.NextAction, FollowUp: fields.FollowUp });
-  });
-  const f = (k: keyof typeof fields) => ({ value: fields[k], disabled: !work, onChange: (e: { target: { value: string } }) => setFields({ ...fields, [k]: e.target.value }) });
-  return (
-    <>
-      <p><a href="#/sales/pipeline">← Pipeline</a></p>
-      <div className="card" style={{ padding: 16, marginBottom: 16 }}>
-        <div className="row-wrap" style={{ justifyContent: "space-between", gap: 8 }}>
-          <h2 className="sec-h">{o.Title}</h2>
-          {out === "open" ? <span className="chip blue">{s.stages.find((x) => x.key === o.Stage)?.label || o.Stage}</span> : <span className={`chip ${outcomeChip(o)!.cls}`}>{outcomeChip(o)!.label}{o.LostReason ? `: ${o.LostReason}` : ""}{out === "deferred" && o.DeferUntil ? ` until ${fmtDate(String(o.DeferUntil))}` : ""}</span>}
-        </div>
-        <p className="muted" style={{ margin: "6px 0 0" }}>
-          {client ? <>Client: <a href={href("clients", client.Key)}>{client.Title}</a></> : parent ? <>Lead: <a href={href("sales", "lead", parent.Key)}>{parent.Title}</a></> : ""}
-          {client && parent ? <> · from lead <a href={href("sales", "lead", parent.Key)}>{parent.Title}</a></> : ""}
-        </p>
-        {work && out === "open" && (
-          <div className="row-wrap" style={{ gap: 8, marginTop: 12, alignItems: "center" }}>
-            <label className="row-wrap" style={{ gap: 6, alignItems: "center" }}><span className="muted">Stage</span>
-              <select className="input" style={{ width: "auto" }} aria-label="Stage" value={o.Stage} onChange={(e) => void doApply(moveStage(o, e.target.value, undefined, s.opps, s.stages, s.ctx()))}>
-                {s.stages.map((st) => <option key={st.key} value={st.key}>{st.label}</option>)}
-              </select></label>
-            <button type="button" className="btn" onClick={() => void doApply(setOutcome(o, "won", s.stages, s.ctx(), {}))}>Mark won</button>
-            <button type="button" className="btn" onClick={() => setClosing("lost")}>Mark lost</button>
-            <button type="button" className="btn" onClick={() => setClosing("deferred")}>Defer</button>
-          </div>
-        )}
-        {work && closing && (
-          <div className="row-wrap" style={{ gap: 8, marginTop: 10, alignItems: "center" }}>
-            {closing === "lost"
-              ? <select className="input" style={{ maxWidth: 260 }} aria-label="Reason lost" value={reason} onChange={(e) => setReason(e.target.value)}><option value="">Why was it lost?</option>{s.lostReasons.map((r) => <option key={r}>{r}</option>)}</select>
-              : <label className="row-wrap" style={{ gap: 6, alignItems: "center" }}><span className="muted">Come back on</span><input className="input" type="date" aria-label="Defer until" value={until} onChange={(e) => setUntil(e.target.value)} /></label>}
-            <button type="button" className="btn primary" onClick={() => void doApply(setOutcome(o, closing, s.stages, s.ctx(), { reason, until })).then((ok) => ok && setClosing(null))}>Confirm</button>
-            <button type="button" className="btn" onClick={() => setClosing(null)}>Cancel</button>
-          </div>
-        )}
-        {work && out !== "open" && <div style={{ marginTop: 12 }}><button type="button" className="btn" onClick={() => void doApply(reopen(o, s.stages, s.ctx()))}>Reopen</button></div>}
-        {err && <p role="alert" style={{ color: "var(--red-ink)" }}>{err}</p>}
-        <div className="form-grid" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))", gap: 12, marginTop: 14 }}>
-          <label className="doc-field"><span>Estimated annual fee (£)</span><input className="input" inputMode="decimal" {...f("Value")} /></label>
-          <label className="doc-field"><span>Owner</span><input className="input" {...f("Owner")} /></label>
-          <label className="doc-field"><span>Services wanted</span><input className="input" {...f("Services")} /></label>
-          <label className="doc-field"><span>Next action</span><input className="input" {...f("NextAction")} /></label>
-          <label className="doc-field"><span>Follow up on</span><input className="input" type="date" {...f("FollowUp")} /></label>
-        </div>
-        {work && <div style={{ marginTop: 10 }}><button type="button" className="btn" onClick={saveFields}>Save details</button></div>}
-      </div>
-
-      <div className="card" style={{ padding: 16, marginBottom: 16 }}><ProposalLinks oppKey={o.Key} leadKey={o.LeadKey ? String(o.LeadKey) : undefined} clientKey={o.ClientKey ? String(o.ClientKey) : undefined} only /></div>
-
-      {work && out === "open" && (
-        <form className="card" style={{ padding: 16, marginBottom: 16 }} aria-label="Log activity" onSubmit={(e) => { e.preventDefault(); void run(async () => { const r = logActivity(o, act, s.ctx()); if ("error" in r) { setErr(r.error); return; } await s.apply(r); setAct({ ...act, text: "", followUp: "" }); }); }}>
-          <h2 style={{ marginTop: 0 }}>Log activity</h2>
-          <div className="row-wrap" style={{ gap: 8, alignItems: "flex-end" }}>
-            <label className="doc-field"><span>What happened</span><select className="input" value={act.kind} onChange={(e) => setAct({ ...act, kind: e.target.value as ActivityInput["kind"] })}>{ACTIVITY_KINDS.map((k) => <option key={k.key} value={k.key}>{k.label}</option>)}</select></label>
-            <label className="doc-field" style={{ flex: 1, minWidth: 220 }}><span>Note</span><input className="input" value={act.text} onChange={(e) => setAct({ ...act, text: e.target.value })} /></label>
-            <label className="doc-field"><span>Follow up on</span><input className="input" type="date" value={act.followUp || ""} onChange={(e) => setAct({ ...act, followUp: e.target.value })} /></label>
-            <button type="submit" className="btn primary" disabled={!act.text.trim()}>Log</button>
-          </div>
-        </form>
-      )}
-
-      <div className="card" style={{ padding: 16 }}>
-        <h2 style={{ marginTop: 0 }}>History</h2>
-        {history.length ? <ul className="plain">{history.map((a) => {
-          const info = TYPE_INFO[a.Type as ActivityType];
-          return (
-            <li key={String(a.Key)} style={{ marginBottom: 8 }}>
-              <span className="chip">{info?.label || String(a.Type)}</span> <strong>{String(a.Title || "")}</strong>
-              {a.Summary ? <div>{String(a.Summary)}</div> : null}
-              <div className="muted" style={{ fontSize: 13 }}>{fmtDate(String(a.At).slice(0, 10))} · {String(a.Actor || "")}{a.FollowUp ? ` · follow up ${fmtDate(String(a.FollowUp))}` : ""}</div>
-            </li>
-          );
-        })}</ul> : <p className="muted">Nothing logged yet.</p>}
-      </div>
-    </>
   );
 }
 
