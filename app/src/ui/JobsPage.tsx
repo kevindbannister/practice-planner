@@ -10,9 +10,9 @@ import { assigneeOf, ownerOf } from "../lib/jobBands";
 import { isStatutory } from "../lib/workGroups";
 import { inFinalise, waitingForClient } from "../lib/waiting";
 import {
-  DATE_USE, DEFAULT_PREFS, DUE_FILTERS, GROUP_BY, ORDER_BY, STATUSES, STATUS_LABEL, VIEWS, VIEW_GROUP,
+  DATE_USE, DEFAULT_PREFS, GROUP_BY, ORDER_BY, STATUSES, STATUS_LABEL, VIEWS, VIEW_GROUP,
   Ctx, GroupBy, JobLine, Prefs, ViewKey, activeFilters, arrangeText, chipKind, csvTable, filterLines, groupLines,
-  lineOf, monthGrid, viewOf, UNTIL_PICKS, rangeText, untilDate, monthName, poundsWhole, readPrefs, recordsText, shiftMonth, sortLines, totals, whenText, workload,
+  lineOf, monthGrid, viewOf, UNTIL_PICKS, CLEAR_FILTERS, arrangeShort, quickFilters, readyViews, rangeText, untilDate, monthName, poundsWhole, readPrefs, recordsText, shiftMonth, sortLines, totals, whenText, workload,
 } from "../lib/jobsView";
 import { toCsv } from "../lib/timeReports";
 import { Icon, ItemTabs, href, useRoute } from "./bits";
@@ -26,6 +26,7 @@ import { downloadFile } from "./commsKit";
 
 const PREFS_KEY = "pp.jobs.prefs";
 const GROUPS_KEY = "pp.jobs.groups";
+const FOLDS_KEY = "pp.jobs.folds";
 const load = (k: string): unknown => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch { return null; } };
 const keep = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* this visit only */ } };
 
@@ -66,7 +67,7 @@ export function JobsPage() {
   }, [idx, data.services, data.clientStages, settings.tightDays, today]);
 
   const all = useMemo(() => (prefs.showDone ? (data.jobs as Row[]) : (idx.openJobs as Row[])).map((j) => lineOf(j, ctx, prefs)),
-    [data.jobs, idx.openJobs, ctx, prefs.showDone, prefs.dateUse, prefs.ignoreInternal, prefs.ignoreHolds]); // eslint-disable-line react-hooks/exhaustive-deps
+    [data.jobs, idx.openJobs, ctx, prefs.showDone, prefs.dateUse, prefs.ignoreHolds]); // eslint-disable-line react-hooks/exhaustive-deps
   const lines = useMemo(() => sortLines(filterLines(all, p, today), p.order), [all, p.search, p.days, p.types, p.due, p.status, p.person, p.showDone, p.order, today]); // eslint-disable-line react-hooks/exhaustive-deps
   const t = totals(lines);
   const typeOptions = useMemo(() => {
@@ -96,13 +97,15 @@ export function JobsPage() {
   const wide = useMedia("(min-width: 901px)");
   const inMenu = !!menuSlot && wide && !folded;
 
+  const chips = activeFilters(p, (k) => idx.serviceName.get(k) || k, today);
+  const ready = readyViews(user || "", prefs);
+  const countWith = (patch: Partial<Prefs>) => filterLines(all, { ...p, ...patch }, today).length;
   const controls = (
-    <JobsControls view={view} today={today} p={p} setPrefs={setPrefs} setGroup={setGroup} typeOptions={typeOptions} people={people} me={user || ""}
+    <JobsControls view={view} today={today} p={p} countWith={countWith} filtersOn={chips.length} ready={ready} setPrefs={setPrefs} setGroup={setGroup} typeOptions={typeOptions} people={people} me={user || ""}
       saved={saved} isSaved={sameAs} onApply={applySaved} onDelete={(s) => saveViews(saved.filter((x) => x !== s))}
       naming={naming} setNaming={setNaming} onSave={(name) => { saveViews([...saved.filter((s) => s.name !== name), { name, view, group, prefs }]); setNaming(false); }} />
   );
 
-  const chips = activeFilters(p, (k) => idx.serviceName.get(k) || k, today);
   const exportCsv = () => downloadFile(new TextEncoder().encode("﻿" + toCsv(csvTable(lines))), `Jobs ${today}.csv`, "text/csv;charset=utf-8");
   const openJob = (l: JobLine) => open({ kind: "job", key: l.key });
 
@@ -129,6 +132,7 @@ export function JobsPage() {
         </div>
         <div className="jb-actions">
           <button type="button" className="btn icon-btn" aria-label="Refresh" title="Refresh" onClick={() => void reload()}><Icon name="refresh" size={16} /></button>
+          <Columns show={p.show} set={(show) => setPrefs({ show })} />
           <button type="button" className="btn" onClick={exportCsv} disabled={!lines.length}><Icon name="download" size={16} /> Export</button>
           <NewJob />
         </div>
@@ -139,14 +143,14 @@ export function JobsPage() {
             <button type="button" aria-label={`Remove the ${c.label.toLowerCase()} filter`} onClick={() => setPrefs(c.clear)}><Icon name="close" size={11} /></button>
           </span>
         ))}
-        {chips.length > 1 && <button type="button" className="linkbtn" onClick={() => setPrefs({ ...DEFAULT_PREFS, show: prefs.show, dateUse: prefs.dateUse, order: prefs.order, ignoreHolds: prefs.ignoreHolds, ignoreInternal: prefs.ignoreInternal })}>Clear all</button>}
+        {chips.length > 1 && <button type="button" className="linkbtn" onClick={() => setPrefs(CLEAR_FILTERS)}>Clear all</button>}
         <span className="jb-arr">{arrangeText(view, p)}</span>
       </div>
 
       {!lines.length ? (
         <div className="card empty jb-empty">
           <p><strong>{all.length ? "No jobs match these filters." : "No open jobs yet."}</strong></p>
-          {all.length > 0 && chips.length > 0 && <button type="button" className="btn" onClick={() => setPrefs({ search: "", due: "all", types: [], status: "", person: "", days: DEFAULT_PREFS.days, until: "" })}>Clear the filters</button>}
+          {all.length > 0 && chips.length > 0 && <button type="button" className="btn" onClick={() => setPrefs(CLEAR_FILTERS)}>Clear the filters</button>}
         </div>
       ) : view === "board" ? <BoardView lines={lines} p={p} today={today} onOpen={openJob} />
           : view === "calendar" ? <CalendarView lines={lines} p={p} today={today} onOpen={openJob} />
@@ -162,115 +166,176 @@ const viewHref = (v: ViewKey) => (v === "list" ? "#/jobs" : `#/jobs/${v}`);
 
 function JobsControls(props: {
   view: ViewKey; today: string; p: Prefs; setPrefs: (x: Partial<Prefs>) => void; setGroup: (g: GroupBy) => void; typeOptions: [string, string][]; people: string[]; me: string;
+  countWith: (patch: Partial<Prefs>) => number; filtersOn: number; ready: SavedView[];
   saved: SavedView[]; isSaved: (s: SavedView) => boolean; onApply: (s: SavedView) => void; onDelete: (s: SavedView) => void;
   naming: boolean; setNaming: (b: boolean) => void; onSave: (name: string) => void;
 }) {
   const { view, today, p, setPrefs, setGroup, typeOptions, people, me } = props;
   const byDate = p.until !== "";
   const [name, setName] = useState("");
+  const [folds, setFoldsState] = useState<Record<string, boolean>>(() => { const v = load(FOLDS_KEY); return v && typeof v === "object" ? v as Record<string, boolean> : {}; });
+  const isOpenFold = (k: string, d: boolean) => (typeof folds[k] === "boolean" ? folds[k] : d);
+  const toggleFold = (k: string, d: boolean) => setFoldsState((old) => { const next = { ...old, [k]: !isOpenFold(k, d) }; keep(FOLDS_KEY, next); return next; });
   const groupable = view === "list" || view === "board";
   const toggleType = (k: string) => setPrefs({ types: p.types.includes(k) ? p.types.filter((x) => x !== k) : [...p.types, k] });
+  const quick = quickFilters(p, me);
+  const fold = (k: string, d: boolean, title: string, summary: string, extra: ReactNode, body: ReactNode) => {
+    const isOpen = isOpenFold(k, d);
+    return (
+      <section className={`jb-sec jb-fsec${isOpen ? " open" : ""}`}>
+        <h2 className="jb-sec-t jb-sec-row">
+          <button type="button" className="jb-fbtn" aria-expanded={isOpen} aria-controls={`jb-f-${k}`} onClick={() => toggleFold(k, d)}>
+            <span className="jb-chev" aria-hidden="true"><Icon name="right" size={12} /></span>{title}{summary && <small>{summary}</small>}
+          </button>
+          {extra}
+        </h2>
+        {isOpen && <div className="jb-fbody" id={`jb-f-${k}`}>{body}</div>}
+      </section>
+    );
+  };
   return (
     <div className="jb-ctl">
-      <section className="jb-sec">
-        <h2 className="jb-sec-t jb-sec-row">Saved views
-          <button type="button" className="jb-add" aria-label="Save this view" title="Save this view" aria-expanded={props.naming} onClick={() => props.setNaming(!props.naming)}><Icon name="plus" size={14} /></button>
-        </h2>
-        {props.saved.length === 0 && !props.naming && <p className="muted jb-note">Set the view up as you like it, then press + to save it.</p>}
-        <ul className="jb-saved">
-          {props.saved.map((s) => (
-            <li key={s.name}>
-              <button type="button" className={props.isSaved(s) ? "on" : ""} aria-pressed={props.isSaved(s)} onClick={() => props.onApply(s)}><Icon name="star" size={14} /><span>{s.name}</span><small>{VIEWS.find(([k]) => k === s.view)![1]}</small></button>
-              <button type="button" className="jb-x" aria-label={`Delete the saved view ${s.name}`} onClick={() => props.onDelete(s)}><Icon name="close" size={11} /></button>
-            </li>
-          ))}
-        </ul>
-        {props.naming ? (
-          <form className="jb-name" onSubmit={(e) => { e.preventDefault(); if (name.trim()) { props.onSave(name.trim().slice(0, 60)); setName(""); } }}>
-            <label className="sr-only" htmlFor="jb-view-name">Name for this view</label>
-            <input id="jb-view-name" className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. My year-end accounts" autoFocus />
-            <button type="submit" className="btn small primary" disabled={!name.trim()}>Save</button>
-            <button type="button" className="btn small" onClick={() => props.setNaming(false)}>Cancel</button>
-          </form>
-        ) : null}
-      </section>
-
-      <section className="jb-sec">
-        <h2 className="jb-sec-t">Arrange</h2>
-        {groupable && (
-          <label className="jb-field"><span>Group by</span>
-            <select className="input" aria-label="Group by" value={p.group} onChange={(e) => setGroup(e.target.value as GroupBy)}>{GROUP_BY.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
-          </label>
-        )}
-        {view !== "calendar" && view !== "workload" && (
-          <label className="jb-field"><span>Order by</span>
-            <select className="input" aria-label="Order by" value={p.order} onChange={(e) => setPrefs({ order: e.target.value as Prefs["order"] })}>{ORDER_BY.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
-          </label>
-        )}
-        <div className="jb-field"><span id="jb-date-l">Date to use</span>
-          <div className="jb-seg" role="group" aria-labelledby="jb-date-l">
-            {DATE_USE.map(([k, l]) => <button key={k} type="button" aria-pressed={p.dateUse === k} onClick={() => setPrefs({ dateUse: k })}>{l}</button>)}
-          </div>
+      <div className="jb-top">
+        <label className="jb-search"><Icon name="search" size={14} />
+          <input className="input" aria-label="Search" type="search" value={p.search} onChange={(e) => setPrefs({ search: e.target.value })} placeholder="Search clients or jobs" />
+        </label>
+        <div className="jb-quick" role="group" aria-label="Quick filters">
+          {quick.map((q) => {
+            const n = q.on ? props.countWith({}) : props.countWith(q.patch);
+            return <button key={q.key} type="button" className="jb-qf" aria-pressed={q.on} aria-label={`${q.label}, ${n} ${n === 1 ? "job" : "jobs"}`} title={q.label} onClick={() => setPrefs(q.patch)}><span>{q.short}</span><b>{n}</b></button>;
+          })}
         </div>
-        <Switch label="Ignore internal deadlines" on={p.ignoreInternal} set={(v) => setPrefs({ ignoreInternal: v })} />
-        <Switch label="Ignore hold-ups" on={p.ignoreHolds} set={(v) => setPrefs({ ignoreHolds: v })} />
-        {view === "list" && <Switch label="Compact rows, every column" on={p.compact} set={(v) => setPrefs({ compact: v })} />}
-        <Switch label="Show completed jobs" on={p.showDone} set={(v) => setPrefs({ showDone: v })} />
-      </section>
+      </div>
 
-      <section className="jb-sec">
-        <h2 className="jb-sec-t">Filters</h2>
-        <label className="jb-field"><span>Search</span><input className="input" aria-label="Search" type="search" value={p.search} onChange={(e) => setPrefs({ search: e.target.value })} placeholder="Client or job" /></label>
-        <div className="jb-field"><span id="jb-range-l">Show jobs due</span>
-          <div className="jb-seg jb-seg2" role="group" aria-labelledby="jb-range-l">
-            <button type="button" aria-pressed={!byDate} onClick={() => setPrefs({ until: "" })}>Days ahead</button>
-            <button type="button" aria-pressed={byDate} onClick={() => { if (!byDate) setPrefs({ until: untilDate(p, today) }); }}>By a date</button>
-          </div>
-          {byDate
-            ? <input className="input" aria-label="Due by" type="date" min={today} value={untilDate(p, today)} onChange={(e) => { if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) setPrefs({ until: e.target.value }); }} />
-            : <input className="input" aria-label="Days ahead" type="number" min={1} max={3650} value={p.days} onChange={(e) => { const n = Number(e.target.value); if (n > 0) setPrefs({ days: Math.min(Math.round(n), 3650) }); }} />}
-          <div className="jb-picks" role="group" aria-label="Quick dates">
-            {UNTIL_PICKS.map((u) => (
-              <button key={u.key} type="button" className="jb-pick" aria-label={`Due by ${u.label}`} aria-pressed={p.until === u.key} title={`Jobs due by ${u.label} (${fmtDate(untilDate({ days: p.days, until: u.key }, today))})`}
-                onClick={() => setPrefs({ until: p.until === u.key ? "" : u.key })}><Icon name={u.icon} size={15} />{u.short}</button>
+      {fold("saved", true, "Saved views", props.saved.length ? String(props.saved.length) : "",
+        <button type="button" className="jb-add" aria-label="Save this view" title="Save this view" aria-expanded={props.naming} onClick={() => { props.setNaming(!props.naming); if (!isOpenFold("saved", true)) toggleFold("saved", true); }}><Icon name="plus" size={14} /></button>,
+        <>
+          {props.naming ? (
+            <form className="jb-name" onSubmit={(e) => { e.preventDefault(); if (name.trim()) { props.onSave(name.trim().slice(0, 60)); setName(""); } }}>
+              <label className="sr-only" htmlFor="jb-view-name">Name for this view</label>
+              <input id="jb-view-name" className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. My year-end accounts" autoFocus />
+              <button type="submit" className="btn small primary" disabled={!name.trim()}>Save</button>
+              <button type="button" className="btn small" onClick={() => props.setNaming(false)}>Cancel</button>
+            </form>
+          ) : null}
+          <ul className="jb-saved">
+            {props.saved.map((s) => (
+              <li key={s.name}>
+                <button type="button" className={props.isSaved(s) ? "on" : ""} aria-pressed={props.isSaved(s)} onClick={() => props.onApply(s)}><Icon name="star" size={14} /><span>{s.name}</span><small>{VIEWS.find(([k]) => k === s.view)![1]}</small></button>
+                <button type="button" className="jb-x" aria-label={`Delete the saved view ${s.name}`} onClick={() => props.onDelete(s)}><Icon name="close" size={11} /></button>
+              </li>
             ))}
-          </div>
-        </div>
-        {typeOptions.length > 1 && (
-          <div className="jb-field"><span id="jb-types-l">Job types{p.types.length ? "" : " (all)"}</span>
-            <div className="jb-chips" role="group" aria-labelledby="jb-types-l">
-              {typeOptions.map(([k, l]) => <button key={k} type="button" className="jb-fc" aria-pressed={p.types.includes(k)} onClick={() => toggleType(k)}>{p.types.includes(k) && <Icon name="check" size={12} />}{l}</button>)}
+          </ul>
+          {props.saved.length === 0 && !props.naming && <p className="muted jb-note">Set the view up as you like it, then press + to save it. Or start from one of these:</p>}
+          <ul className="jb-saved jb-ready" aria-label="Ready-made views">
+            {props.ready.filter((r) => !props.saved.some((s) => s.name === r.name)).map((s) => (
+              <li key={s.name}>
+                <button type="button" className={props.isSaved(s) ? "on" : ""} aria-pressed={props.isSaved(s)} onClick={() => props.onApply(s)}><Icon name="spark" size={14} /><span>{s.name}</span><small>{VIEWS.find(([k]) => k === s.view)![1]}</small></button>
+              </li>
+            ))}
+          </ul>
+        </>)}
+
+      {fold("filters", true, "Filters", props.filtersOn ? `${props.filtersOn} on` : "",
+        props.filtersOn ? <button type="button" className="jb-clear" onClick={() => setPrefs(CLEAR_FILTERS)}>Clear</button> : null,
+        <>
+          <div className="jb-field"><span id="jb-range-l">Show jobs due</span>
+            <div className="jb-seg jb-seg2" role="group" aria-labelledby="jb-range-l">
+              <button type="button" aria-pressed={!byDate} onClick={() => setPrefs({ until: "" })}>Days ahead</button>
+              <button type="button" aria-pressed={byDate} onClick={() => { if (!byDate) setPrefs({ until: untilDate(p, today) }); }}>By a date</button>
+            </div>
+            {byDate
+              ? <input className="input" aria-label="Due by" type="date" min={today} value={untilDate(p, today)} onChange={(e) => { if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) setPrefs({ until: e.target.value }); }} />
+              : <input className="input" aria-label="Days ahead" type="number" min={1} max={3650} value={p.days} onChange={(e) => { const n = Number(e.target.value); if (n > 0) setPrefs({ days: Math.min(Math.round(n), 3650) }); }} />}
+            <div className="jb-picks" role="group" aria-label="Quick dates">
+              {UNTIL_PICKS.map((u) => (
+                <button key={u.key} type="button" className="jb-pick" aria-label={`Due by ${u.label}`} aria-pressed={p.until === u.key} title={`Jobs due by ${u.label} (${fmtDate(untilDate({ days: p.days, until: u.key }, today))})`}
+                  onClick={() => setPrefs({ until: p.until === u.key ? "" : u.key })}><Icon name={u.icon} size={15} />{u.short}</button>
+              ))}
             </div>
           </div>
-        )}
-        <div className="jb-two">
-          <label className="jb-field"><span>Due</span>
-            <select className="input" aria-label="Due" value={p.due} onChange={(e) => setPrefs({ due: e.target.value as Prefs["due"] })}>{DUE_FILTERS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
-          </label>
+          {typeOptions.length > 1 && (
+            <div className="jb-field"><span id="jb-types-l">Job types{p.types.length ? "" : " (all)"}</span>
+              <div className="jb-chips" role="group" aria-labelledby="jb-types-l">
+                {typeOptions.map(([k, l]) => <button key={k} type="button" className="jb-fc" aria-pressed={p.types.includes(k)} onClick={() => toggleType(k)}>{p.types.includes(k) && <Icon name="check" size={12} />}{l}</button>)}
+              </div>
+            </div>
+          )}
           <label className="jb-field"><span>Status</span>
             <select className="input" aria-label="Status" value={p.status} onChange={(e) => setPrefs({ status: e.target.value as Prefs["status"] })}>
               <option value="">Any</option>{STATUSES.filter(([k]) => k !== "done" || p.showDone).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
             </select>
           </label>
-        </div>
-        <label className="jb-field"><span>Person</span>
-          <select className="input" aria-label="Person" value={p.person} onChange={(e) => setPrefs({ person: e.target.value })}>
-            <option value="">Anyone</option>
-            {me && !people.some((n) => n.toLowerCase() === me.toLowerCase()) && <option value={me}>Me ({me})</option>}
-            {people.map((n) => <option key={n} value={n}>{n}{me && n.toLowerCase() === me.toLowerCase() ? " (me)" : ""}</option>)}
-          </select>
-        </label>
-      </section>
+          <label className="jb-field"><span>Someone else's jobs</span>
+            <select className="input" aria-label="Person" value={p.person} onChange={(e) => setPrefs({ person: e.target.value })}>
+              <option value="">Anyone</option>
+              {me && !people.some((n) => n.toLowerCase() === me.toLowerCase()) && <option value={me}>Me ({me})</option>}
+              {people.map((n) => <option key={n} value={n}>{n}{me && n.toLowerCase() === me.toLowerCase() ? " (me)" : ""}</option>)}
+            </select>
+          </label>
+        </>)}
 
-      <section className="jb-sec">
-        <h2 className="jb-sec-t">Show on every view</h2>
-        <div className="jb-checks">
-          {([["stage", "Stage and progress"], ["records", "Records"], ["status", "Status"], ["team", "Who's doing it"], ["fee", "Fee"]] as [keyof Prefs["show"], string][]).map(([k, l]) => (
-            <label key={k}><input type="checkbox" checked={p.show[k]} onChange={(e) => setPrefs({ show: { ...p.show, [k]: e.target.checked } })} />{l}</label>
-          ))}
+      {fold("arrange", false, "Arrange", arrangeShort(view, p), null,
+        <>
+          {groupable && (
+            <label className="jb-field"><span>Group by</span>
+              <select className="input" aria-label="Group by" value={p.group} onChange={(e) => setGroup(e.target.value as GroupBy)}>{GROUP_BY.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+            </label>
+          )}
+          {groupable && (
+            <label className="jb-field"><span>Order by</span>
+              <select className="input" aria-label="Order by" value={p.order} onChange={(e) => setPrefs({ order: e.target.value as Prefs["order"] })}>{ORDER_BY.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+            </label>
+          )}
+          <div className="jb-field"><span id="jb-date-l">Date to use</span>
+            <div className="jb-seg" role="group" aria-labelledby="jb-date-l">
+              {DATE_USE.map(([k, l]) => <button key={k} type="button" aria-pressed={p.dateUse === k} title={DATE_HELP[k]} onClick={() => setPrefs({ dateUse: k })}>{l}</button>)}
+            </div>
+            <small className="muted jb-help">{DATE_HELP[p.dateUse]}</small>
+          </div>
+          <Switch label="Ignore hold-ups" on={p.ignoreHolds} set={(v) => setPrefs({ ignoreHolds: v })} />
+          {view === "list" && <Switch label="Compact rows, every column" on={p.compact} set={(v) => setPrefs({ compact: v })} />}
+          {view !== "workload" && <Switch label="Show completed jobs" on={p.showDone} set={(v) => setPrefs({ showDone: v })} />}
+        </>)}
+
+      <button type="button" className="linkbtn jb-reset" onClick={() => setPrefs({ ...DEFAULT_PREFS, show: p.show })}>Reset everything</button>
+    </div>
+  );
+}
+
+const DATE_HELP: Record<Prefs["dateUse"], string> = {
+  next: "The internal deadline when it comes first, otherwise the statutory one.",
+  statutory: "The statutory or filing deadline only, ignoring internal ones.",
+  planned: "The day the work is planned for.",
+};
+
+const SHOW_OPTIONS: [keyof Prefs["show"], string][] = [["stage", "Stage and progress"], ["records", "Records"], ["status", "Status"], ["team", "Who's doing it"], ["fee", "Fee"]];
+
+/** What each job shows, on every view: a small menu beside Export. */
+function Columns({ show, set }: { show: Prefs["show"]; set: (s: Prefs["show"]) => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", away); document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
+  }, [open]);
+  const hidden = SHOW_OPTIONS.filter(([k]) => !show[k]).length;
+  return (
+    <div className="jb-colw" ref={ref}>
+      <button type="button" className="btn" aria-expanded={open} aria-haspopup="true" onClick={() => setOpen(!open)}><Icon name="sliders" size={16} /> Columns{hidden ? <span className="jb-fold-n">{SHOW_OPTIONS.length - hidden}/{SHOW_OPTIONS.length}</span> : null}</button>
+      {open && (
+        <div className="jb-colm" role="group" aria-label="Show on every view">
+          <p className="jb-colh">Show on every view</p>
+          <div className="jb-checks">
+            {SHOW_OPTIONS.map(([k, l]) => (
+              <label key={k}><input type="checkbox" checked={show[k]} onChange={(e) => set({ ...show, [k]: e.target.checked })} />{l}</label>
+            ))}
+          </div>
         </div>
-        <button type="button" className="linkbtn jb-reset" onClick={() => setPrefs({ ...DEFAULT_PREFS })}>Reset everything</button>
-      </section>
+      )}
     </div>
   );
 }

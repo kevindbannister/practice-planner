@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   Ctx, DEFAULT_PREFS, Prefs, activeFilters, arrangeText, chipKind, csvTable, filterLines, groupLines, lineOf, monthGrid,
-  readPrefs, recordsText, viewOf, rangeText, untilDate, shiftMonth, sortLines, totals, whenText, workload,
+  readPrefs, recordsText, viewOf, quickFilters, readyViews, arrangeShort, CLEAR_FILTERS, rangeText, untilDate, shiftMonth, sortLines, totals, whenText, workload,
 } from "../src/lib/jobsView";
 import { Row } from "../src/lib/schema";
 
@@ -32,7 +32,7 @@ test("next deadline: internal first unless ignored, statutory label, hold and ov
   assert.equal(l.lastStage, "Records checked");
   assert.equal(l.status, "progress");
   assert.equal(l.progress, 40);
-  const s = lineOf(j, ctx, p({ ignoreInternal: true }));
+  const s = lineOf(j, ctx, p({ dateUse: "statutory" }));
   assert.equal(s.date, "2026-12-31");
   assert.equal(s.dateKind, "Statutory");
   const late = lineOf(job({ ClientKey: "C2", ServiceKey: "VAT", Deadline: "2026-12-07" }), ctx, p());
@@ -185,4 +185,32 @@ test("show jobs due by a date, Christmas or 31 January instead of days ahead", (
   assert.equal(readPrefs({ until: "2027-02-20" }).until, "2027-02-20");
   assert.equal(readPrefs({ until: "soon" }).until, "");
   assert.equal(readPrefs({}).until, "");
+});
+
+test("menu helpers: quick filters, due this week, ready-made views, folded summary", () => {
+  const q = quickFilters(p(), "Tom");
+  assert.deepEqual(q.map((x) => x.label), ["My jobs", "Overdue", "Due this week", "With the client"]);
+  assert.deepEqual(q[0].patch, { person: "Tom" });
+  const on = quickFilters(p({ person: "tom", due: "week", status: "client" }), "Tom");
+  assert.deepEqual(on.map((x) => x.on), [true, false, true, true]);
+  assert.deepEqual(on[0].patch, { person: "" });
+  assert.deepEqual(on[2].patch, { due: "all" });
+  assert.deepEqual(on[1].patch, { due: "overdue" });
+  assert.deepEqual(quickFilters(p(), "").map((x) => x.key), ["overdue", "week", "client"]);
+  // due this week: dated by Sunday, not overdue or on hold
+  const week = filterLines(sample(), p({ due: "week" }), today);
+  assert.ok(week.every((l) => l.date && l.date <= "2026-12-20" && l.state !== "overdue" && l.state !== "hold"));
+  assert.equal(readPrefs({ due: "week" }).due, "week");
+  // the old "ignore internal deadlines" switch reads as the statutory deadline
+  assert.equal(readPrefs({ ignoreInternal: true }).dateUse, "statutory");
+  assert.equal(readPrefs({ ignoreInternal: true, dateUse: "planned" }).dateUse, "planned");
+  const r = readyViews("Tom", p({ show: { ...DEFAULT_PREFS.show, fee: true } }));
+  assert.deepEqual(r.map((v) => `${v.name}/${v.view}`), ["My week/list", "Waiting on clients/board", "Up to 31 January/list"]);
+  assert.equal(r[0].prefs.person, "Tom");
+  assert.equal(r[0].prefs.show.fee, true);
+  assert.equal(readyViews("", p()).length, 2);
+  assert.equal(arrangeShort("list", p({ group: "week" })), "Week due · Deadline");
+  assert.equal(arrangeShort("list", p({ group: "none", compact: true, dateUse: "statutory" })), "No grouping · Deadline · Statutory · Compact");
+  assert.equal(arrangeShort("calendar", p()), "Next deadline");
+  assert.equal(CLEAR_FILTERS.until, "");
 });

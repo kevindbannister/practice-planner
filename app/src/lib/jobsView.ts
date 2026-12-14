@@ -23,11 +23,11 @@ export type OrderBy = "deadline" | "priority" | "period" | "client";
 export const ORDER_BY: [OrderBy, string][] = [["deadline", "Deadline"], ["priority", "Priority"], ["period", "Period end"], ["client", "Client"]];
 export type DateUse = "next" | "statutory" | "planned";
 export const DATE_USE: [DateUse, string][] = [["next", "Next"], ["statutory", "Statutory"], ["planned", "Planned"]];
-export type DueFilter = "all" | "overdue" | "soon" | "hold";
-export const DUE_FILTERS: [DueFilter, string][] = [["all", "All due + on hold"], ["overdue", "Overdue only"], ["soon", "Overdue and due soon"], ["hold", "On hold only"]];
+export type DueFilter = "all" | "overdue" | "week" | "soon" | "hold";
+export const DUE_FILTERS: [DueFilter, string][] = [["all", "All due + on hold"], ["overdue", "Overdue only"], ["week", "Due this week"], ["soon", "Overdue and due soon"], ["hold", "On hold only"]];
 
 export type Prefs = {
-  group: GroupBy; order: OrderBy; dateUse: DateUse; ignoreInternal: boolean; ignoreHolds: boolean; showDone: boolean;
+  group: GroupBy; order: OrderBy; dateUse: DateUse; ignoreHolds: boolean; showDone: boolean;
   /** The list with every column on one line per job (what used to be the Table view). */
   compact: boolean;
   search: string; days: number;
@@ -37,7 +37,7 @@ export type Prefs = {
   show: { stage: boolean; records: boolean; status: boolean; team: boolean; fee: boolean };
 };
 export const DEFAULT_PREFS: Prefs = {
-  group: "type", order: "deadline", dateUse: "next", ignoreInternal: false, ignoreHolds: false, showDone: false, compact: false,
+  group: "type", order: "deadline", dateUse: "next", ignoreHolds: false, showDone: false, compact: false,
   search: "", days: 365, until: "", types: [], due: "all", status: "", person: "",
   show: { stage: true, records: true, status: true, team: true, fee: false },
 };
@@ -52,8 +52,10 @@ export function readPrefs(v: unknown): Prefs {
   const s = (o.show && typeof o.show === "object" ? o.show : {}) as Record<string, unknown>;
   const days = Number(o.days);
   return {
-    group: oneOf(o.group, GROUP_BY, DEFAULT_PREFS.group), order: oneOf(o.order, ORDER_BY, "deadline"), dateUse: oneOf(o.dateUse, DATE_USE, "next"),
-    ignoreInternal: o.ignoreInternal === true, ignoreHolds: o.ignoreHolds === true, showDone: o.showDone === true, compact: o.compact === true,
+    group: oneOf(o.group, GROUP_BY, DEFAULT_PREFS.group), order: oneOf(o.order, ORDER_BY, "deadline"),
+    // "Ignore internal deadlines" was the same as using the statutory deadline, so an old copy with it on reads as that
+    dateUse: o.ignoreInternal === true && oneOf(o.dateUse, DATE_USE, "next") === "next" ? "statutory" : oneOf(o.dateUse, DATE_USE, "next"),
+    ignoreHolds: o.ignoreHolds === true, showDone: o.showDone === true, compact: o.compact === true,
     search: typeof o.search === "string" ? o.search.slice(0, 100) : "",
     days: Number.isFinite(days) && days > 0 ? Math.min(Math.round(days), 3650) : DEFAULT_PREFS.days,
     until: o.until === "xmas" || o.until === "jan31" || (typeof o.until === "string" && /^\d{4}-\d{2}-\d{2}$/.test(o.until)) ? (o.until as string) : "",
@@ -87,7 +89,7 @@ const str = (v: unknown) => (v === undefined || v === null ? "" : String(v)).tri
 const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
 
 /** One job, read the same way for every view. */
-export function lineOf(job: Row, c: Ctx, p: Pick<Prefs, "dateUse" | "ignoreInternal" | "ignoreHolds">): JobLine {
+export function lineOf(job: Row, c: Ctx, p: Pick<Prefs, "dateUse" | "ignoreHolds">): JobLine {
   const serviceKey = str(job.ServiceKey);
   const stages = c.stages(serviceKey);
   const stageNo = Math.max(1, num(job.StageNo) || 1);
@@ -101,7 +103,7 @@ export function lineOf(job: Row, c: Ctx, p: Pick<Prefs, "dateUse" | "ignoreInter
   let date = "", dateKind: JobLine["dateKind"] = "";
   const statKind = c.statutory(serviceKey) ? "Statutory" : "Deadline";
   if (p.dateUse === "planned") { date = planned; dateKind = planned ? "Planned" : ""; }
-  else if (p.dateUse === "statutory" || p.ignoreInternal || !internal || (deadline && internal >= deadline)) { date = deadline; dateKind = deadline ? statKind : ""; }
+  else if (p.dateUse === "statutory" || !internal || (deadline && internal >= deadline)) { date = deadline; dateKind = deadline ? statKind : ""; }
   else { date = internal; dateKind = "Internal"; }
   const days = date ? daysBetween(c.today, date) : undefined;
   let state: DueState;
@@ -183,6 +185,7 @@ export function rangeText(p: Pick<Prefs, "days" | "until">, today: string): stri
 export function filterLines(lines: JobLine[], p: Prefs, today: string): JobLine[] {
   const q = p.search.trim().toLowerCase();
   const until = untilDate(p, today);
+  const sunday = addDays(mondayOf(today), 6);
   return lines.filter((l) => {
     if (l.state === "done" && !p.showDone) return false;
     if (q && ![l.client, l.type, l.title].some((t) => t.toLowerCase().includes(q))) return false;
@@ -191,6 +194,7 @@ export function filterLines(lines: JobLine[], p: Prefs, today: string): JobLine[
     if (p.person && !same(l.doer, p.person) && !same(l.owner, p.person)) return false;
     if (l.state !== "done") {
       if (p.due === "overdue" && l.state !== "overdue") return false;
+      if (p.due === "week" && (l.state === "overdue" || l.state === "hold" || !l.date || l.date > sunday)) return false;
       if (p.due === "soon" && l.state !== "overdue" && l.state !== "soon") return false;
       if (p.due === "hold" && l.state !== "hold") return false;
       if (l.date && l.date > until && l.state !== "hold") return false;
@@ -260,6 +264,43 @@ export function activeFilters(p: Prefs, typeName: (k: string) => string, today: 
   else if (p.days !== DEFAULT_PREFS.days) out.push({ key: "days", label: "Days ahead", value: String(p.days), clear: { days: DEFAULT_PREFS.days } });
   if (p.showDone) out.push({ key: "done", label: "Showing", value: "completed jobs", clear: { showDone: false } });
   return out;
+}
+
+/** What the Filters heading's "Clear" and the page's "Clear all" reset: the filters, not how the jobs are arranged or shown. */
+export const CLEAR_FILTERS: Partial<Prefs> = { search: "", due: "all", types: [], status: "", person: "", days: DEFAULT_PREFS.days, until: "", showDone: false };
+
+/** The one-tap filters at the top of the menu. Each says whether it's on and what pressing it changes. */
+export function quickFilters(p: Prefs, me: string): { key: string; label: string; short: string; on: boolean; patch: Partial<Prefs> }[] {
+  const out: { key: string; label: string; short: string; on: boolean; patch: Partial<Prefs> }[] = [];
+  if (me.trim()) { const on = same(p.person, me); out.push({ key: "mine", label: "My jobs", short: "My jobs", on, patch: { person: on ? "" : me.trim() } }); }
+  const due = (key: "overdue" | "week", label: string, short: string) => { const on = p.due === key; out.push({ key, label, short, on, patch: { due: on ? "all" : key } }); };
+  due("overdue", "Overdue", "Overdue");
+  due("week", "Due this week", "This week");
+  const client = p.status === "client";
+  out.push({ key: "client", label: "With the client", short: "With client", on: client, patch: { status: client ? "" : "client" } });
+  return out;
+}
+
+/** Ready-made views offered beside the ones people save. "me" fills in the person for "My week". */
+export type ReadyView = { name: string; view: ViewKey; group: GroupBy; prefs: Prefs };
+export function readyViews(me: string, base: Prefs): ReadyView[] {
+  const start = { ...DEFAULT_PREFS, show: base.show, ignoreHolds: base.ignoreHolds };
+  const out: ReadyView[] = [];
+  if (me.trim()) out.push({ name: "My week", view: "list", group: "none", prefs: { ...start, person: me.trim(), due: "week", order: "deadline" } });
+  out.push({ name: "Waiting on clients", view: "board", group: "person", prefs: { ...start, status: "client" } });
+  out.push({ name: "Up to 31 January", view: "list", group: "type", prefs: { ...start, until: "jan31", dateUse: "statutory" } });
+  return out;
+}
+
+/** "Week due · Deadline" for the folded Arrange heading. */
+export function arrangeShort(view: ViewKey, p: Prefs): string {
+  const bits: string[] = [];
+  if (view === "list" || view === "board") bits.push(GROUP_BY.find(([k]) => k === p.group)![1], ORDER_BY.find(([k]) => k === p.order)![1]);
+  if (p.dateUse !== "next") bits.push(p.dateUse === "statutory" ? "Statutory" : "Planned");
+  if (view === "list" && p.compact) bits.push("Compact");
+  if (p.ignoreHolds) bits.push("Holds ignored");
+  if (p.showDone && view !== "workload") bits.push("With completed");
+  return bits.join(" · ") || "Next deadline";
 }
 
 /** "Grouped by job type · ordered by deadline" for the line above the jobs. */

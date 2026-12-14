@@ -12,8 +12,21 @@ check('views in the secondary menu', ['List', 'Board', 'Calendar', 'Workload'].e
 check('filters sit in the secondary menu', await page.locator('.rail-extra .jb-ctl').count() === 1);
 check('view buttons are slim rectangles', await page.evaluate(() => [...document.querySelectorAll('.rail-btn')].every((b) => { const r = b.getBoundingClientRect(); return r.height <= 34 && r.width > r.height * 2 && b.scrollWidth <= b.clientWidth; })));
 check('current view button is lit', (await page.locator('.rail-btn[aria-current]').innerText()).trim() === 'List');
+// search and one-tap filters first; Arrange folds away until it's wanted
+const ctlOrder = await page.evaluate(() => [...document.querySelector('.rail-extra .jb-ctl').children].map((c) => c.classList.contains('jb-top') ? 'top' : (c.querySelector('.jb-fbtn')?.childNodes[1]?.textContent || c.textContent).trim()));
+check('search and quick filters come first', ctlOrder[0] === 'top' && ctlOrder.slice(1, 4).join('|') === 'Saved views|Filters|Arrange', ctlOrder.join('|'));
+const qf = await page.locator('.rail-extra .jb-qf span').allInnerTexts();
+{ const fit = await page.evaluate(() => [...document.querySelectorAll('.rail-extra .jb-qf span')].map((x) => [x.textContent, x.scrollWidth, x.clientWidth])); check('quick filter labels fit', fit.every(([, a, b]) => a <= b), JSON.stringify(fit)); }
+check('quick filters with counts', qf.join('|') === 'My jobs|Overdue|This week|With client' || qf.join('|') === 'Overdue|This week|With client', qf.join('|'));
+const fold = (name) => page.locator('.rail-extra .jb-fbtn', { hasText: name });
+check('Arrange starts folded with a summary', await fold('Arrange').getAttribute('aria-expanded') === 'false' && /Week due · Deadline/.test(await fold('Arrange').innerText()), await fold('Arrange').innerText());
+check('Columns sit beside Export, not in the menu', await page.locator('.jb-actions .jb-colw').count() === 1 && await page.locator('.rail-extra', { hasText: 'Show on every view' }).count() === 0);
+check('no separate Due dropdown or internal-deadline switch', await page.locator('.rail-extra').getByLabel('Due', { exact: true }).count() === 0 && await page.locator('.rail-extra', { hasText: 'Ignore internal deadlines' }).count() === 0);
+await fold('Arrange').click(); await page.waitForTimeout(200);
 const sizes = await page.evaluate(() => ({ sel: document.querySelector('.rail-extra select').getBoundingClientRect().height, sw: document.querySelector('.rail-extra .jb-sw input').getBoundingClientRect().height }));
+check('search box is compact', (await page.locator('.rail-extra .jb-search input').boundingBox()).height <= 32);
 check('menu controls are compact', sizes.sel <= 32 && sizes.sw <= 18, JSON.stringify(sizes));
+check('a folded section stays as left', await fold('Arrange').getAttribute('aria-expanded') === 'true');
 const rows = await page.locator('.jb-t tbody tr').count();
 check('list shows jobs', rows > 0, String(rows));
 check('list grouped by week', await page.locator('.jb-gh h3').count() > 0, (await page.locator('.jb-gh h3').allInnerTexts()).join(' / '));
@@ -53,6 +66,22 @@ check('removing the chip clears the search', await page.locator('.jb-card').coun
   check('back to days ahead restores the list', await page.locator('.jb-card').count() === rows && /next \d+ days/.test(await page.locator('.jb-sub').innerText()));
 }
 
+// one-tap filters: the count says what you'll get, and pressing it shows that many
+{
+  const od = page.locator('.rail-extra .jb-qf', { hasText: 'Overdue' });
+  const n = Number(await od.locator('b').innerText());
+  await od.click(); await page.waitForTimeout(400);
+  check('Overdue quick filter shows its count', await od.getAttribute('aria-pressed') === 'true' && await page.locator('.jb-card').count() === n && await page.locator('.jb-ac', { hasText: 'Due' }).count() === 1, String(n));
+  check('Filters heading counts it and offers Clear', /1 on/.test(await fold('Filters').innerText()) && await page.locator('.rail-extra .jb-clear').count() === 1);
+  await page.locator('.rail-extra .jb-clear').click(); await page.waitForTimeout(400);
+  check('Clear in the heading resets the filters', await page.locator('.jb-card').count() === rows && await od.getAttribute('aria-pressed') === 'false');
+  await page.locator('.jb-actions .jb-colw > button').click(); await page.waitForTimeout(200);
+  await page.locator('.jb-colm label', { hasText: 'Fee' }).click(); await page.waitForTimeout(200);
+  check('Columns menu changes what cards show', await page.locator('.jb-colm').count() === 1 && await page.locator('.jb-colm input').nth(4).isChecked());
+  await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+  check('Columns menu closes with Escape', await page.locator('.jb-colm').count() === 0);
+}
+
 // actions menu and status button
 await page.locator('.jb-card .jb-more').first().click(); await page.waitForTimeout(300);
 const items = await page.locator('.jb-qm [role=menuitem]').allInnerTexts();
@@ -89,19 +118,22 @@ await page.screenshot({ path: `${base}/jobs/workload.png` });
 
 // save a view and use it
 await page.goto(url('#/jobs/board')); await page.waitForTimeout(1200);
-await page.locator('.rail-extra').getByLabel('Due', { exact: true }).selectOption('soon'); await page.waitForTimeout(300);
+await page.locator('.rail-extra .jb-qf', { hasText: 'This week' }).click(); await page.waitForTimeout(300);
 check('save is a + beside the Saved views heading', await page.locator('.jb-sec-row .jb-add').count() === 1 && await page.locator('.jb-sec > .btn', { hasText: 'Save this view' }).count() === 0);
 await page.getByRole('button', { name: 'Save this view' }).click();
 await page.getByLabel('Name for this view').fill('Urgent board'); await page.getByRole('button', { name: 'Save', exact: true }).click(); await page.waitForTimeout(1200);
 check('saved view listed and lit', await page.locator('.jb-saved button.on', { hasText: 'Urgent board' }).count() === 1);
-await page.locator('.rail-extra').getByLabel('Due', { exact: true }).selectOption('all'); await page.waitForTimeout(300);
+await page.locator('.rail-extra .jb-qf', { hasText: 'This week' }).click(); await page.waitForTimeout(300);
 await page.goto(url('#/jobs')); await page.waitForTimeout(1200);
 await page.locator('.jb-saved button', { hasText: 'Urgent board' }).click(); await page.waitForTimeout(1200);
-check('saved view returns to the board with its filter', /#\/jobs\/board/.test(page.url()) && await page.locator('.rail-extra').getByLabel('Due', { exact: true }).inputValue() === 'soon');
+check('saved view returns to the board with its filter', /#\/jobs\/board/.test(page.url()) && await page.locator('.rail-extra .jb-qf', { hasText: 'This week' }).getAttribute('aria-pressed') === 'true');
 
 // export
+if (await page.locator('.rail-extra .jb-clear').count()) { await page.locator('.rail-extra .jb-clear').click(); await page.waitForTimeout(400); }
 const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export' }).click()]);
 check('export downloads a CSV', /^Jobs .*\.csv$/.test(dl.suggestedFilename()), dl.suggestedFilename());
+await page.locator('.jb-ready button', { hasText: 'Waiting on clients' }).click(); await page.waitForTimeout(1200);
+check('a ready-made view applies', /#\/jobs\/board/.test(page.url()) && await page.locator('.rail-extra .jb-qf', { hasText: 'With client' }).getAttribute('aria-pressed') === 'true' && await page.locator('.jb-ready button.on', { hasText: 'Waiting on clients' }).count() === 1);
 
 // menu folded away / phone: the controls fold out on the page
 await page.setViewportSize({ width: 390, height: 844 }); await page.goto(url('#/jobs')); await page.waitForTimeout(1500);
