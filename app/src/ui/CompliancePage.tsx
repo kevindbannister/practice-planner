@@ -6,14 +6,14 @@ import { todayIso } from "../lib/domain";
 import { position } from "../lib/amlAssessment";
 import * as c from "../lib/compliance";
 import { Row } from "../lib/schema";
-import { ItemTabs, TabGroup, href, useRoute } from "./bits";
+import { ItemTabs, href, useRoute } from "./bits";
+import { ComplianceBoard } from "./ComplianceBoard";
 import { readSetting, useData } from "./data";
 import { useSales } from "./salesKit";
 
 const s = (v: unknown) => (v === undefined || v === null ? "" : String(v));
 const fmt = (d: string) => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "");
-const TABS: [string, string][] = [["overview", "Overview"], ["obligations", "Our dates"], ["requests", "Requests and incidents"], ["retention", "Retention"], ["aml", "AML"], ["audit", "Audit trail"]];
-const dot = (l: c.Level) => <span aria-hidden="true" className={`chip ${l === "red" ? "red" : l === "amber" ? "amber" : "green"}`} style={{ marginRight: 8 }}>{l === "red" ? "Act" : l === "amber" ? "Watch" : "OK"}</span>;
+const TABS: [string, string][] = [["board", "Board"], ["list", "List"], ["obligations", "Our dates"], ["requests", "Requests and incidents"], ["retention", "Retention"], ["aml", "AML"], ["audit", "Audit trail"]];
 
 function useRun() {
   const sales = useSales();
@@ -30,44 +30,31 @@ const Panel = ({ title, children }: { title: string; children: ReactNode }) => <
 
 export function CompliancePage() {
   const { parts } = useRoute();
-  const tab = TABS.find(([k]) => k === parts[1])?.[0] || "overview";
+  const tab = TABS.find(([k]) => k === parts[1])?.[0] || "board";
   const { data, logsLoaded } = useData();
   const today = todayIso();
   const years = c.readRetentionYears(readSetting<number>(data.settings, c.RETENTION_KEY));
   const name = (k: string) => (k ? s(data.clients.find((x) => x.Key === k)?.Title || k) : "");
   const clients = data.clients as Row[];
+  if (tab === "board" || tab === "list") {
+    return (
+      <div className="page jb-page cp-page">
+        <ItemTabs item="compliance" />
+        <ComplianceBoard view={tab} />
+      </div>
+    );
+  }
+  const title = TABS.find(([k]) => k === tab)![1];
   return (
-    <div className="page">
+    <div className="page cp-sub">
       <ItemTabs item="compliance" />
-      <div className="page-head"><div><h1 className="sr-only">Compliance</h1><p className="muted tip" style={{ margin: 0 }}>The practice's own regulatory risk. The planner records dates and decisions; it never deletes anything or contacts anyone.</p></div></div>
+      <div className="page-head"><div><a className="cp-back" href="#/compliance">‹ Compliance</a><h1 className="cp-h">{tab === "audit" ? "Audit trail" : title}</h1><p className="muted tip" style={{ margin: 0 }}>The planner records dates and decisions; it never deletes anything or contacts anyone.</p></div></div>
       {!logsLoaded && <div className="note" role="status">Still loading the compliance and audit logs. Figures on this page will fill in shortly.</div>}
-      {tab === "overview" && <Overview years={years} today={today} />}
       {tab === "obligations" && <Obligations today={today} />}
       {tab === "requests" && <Requests today={today} name={name} />}
       {tab === "retention" && <Retention today={today} years={years} name={name} />}
       {tab === "aml" && <Aml clients={clients} today={today} name={name} />}
       {tab === "audit" && <Audit name={name} />}
-    </div>
-  );
-}
-
-function Overview({ years, today }: { years: number; today: string }) {
-  const { data } = useData();
-  const reg = useMemo(() => c.riskRegister({
-    clients: data.clients, log: data.complianceLog, obligations: data.obligations, assessments: data.amlAssessments, onboardings: data.onboardings,
-    backupLast: readSetting<{ at: string }>(data.settings, "backup.last"), backupFailed: readSetting<{ at: string }>(data.settings, "backup.failed"), practiceYears: years, today,
-  }), [data, years, today]);
-  return (
-    <div className="stack">
-      <Panel title="Where the practice stands">
-        <p style={{ margin: 0 }}>{dot(reg.overall)}<strong>{reg.overall === "red" ? "Something needs action" : reg.overall === "amber" ? "A few things to watch" : "Nothing needs attention"}</strong></p>
-        <table style={{ width: "100%", display: "block", overflowX: "auto" }}><tbody>
-          {reg.lines.map((l) => (
-            <tr key={l.key}><td style={{ whiteSpace: "nowrap" }}>{dot(l.level)}</td><td><a href={l.to}>{l.label}</a></td><td className="muted">{l.detail}</td></tr>
-          ))}
-        </tbody></table>
-      </Panel>
-      <p className="muted" style={{ fontSize: 13, margin: 0 }}>Dates are reminders to check, not legal advice. Your supervisor and the ICO set the rules that apply to you.</p>
     </div>
   );
 }

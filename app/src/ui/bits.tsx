@@ -207,6 +207,8 @@ const VIEW_BUTTONS: Record<string, Record<string, IconName>> = {
   plan: { today: "sun", week: "plan", month: "cal31", rolling: "layout" },
   // Email: the mailbox and the flagged list are buttons; settings stays a page under them
   comms: { mail: "mail", flagged: "flag" },
+  // Compliance: the board, the list and the audit trail are buttons; the registers stay as pages under them
+  compliance: { "c-board": "layout", "c-list": "list", "c-audit": "clock" },
 };
 const SECTION_ICONS: Record<string, IconName> = { Clients: "clients", "Practice view": "layout", Chase: "mail", "Action Centre": "check", Plan: "plan", Jobs: "briefcase", Sales: "chart", Settings: "cog", AML: "scale", Compliance: "scale", Email: "mail", Correspondence: "letter", Tasks: "check", Reports: "chart" };
 export function GroupedTabs({ groups, current, label, heading, plain, menu, itemKey }: { groups: TabGroup[]; current: string; label: string; heading?: string; plain?: boolean; menu?: boolean; itemKey?: string }) {

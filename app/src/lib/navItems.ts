@@ -8,7 +8,9 @@ const I = (key: string, label: string, to: string): MenuItem => ({ key, label, t
 const V = (label: string, items: MenuItem[]): MenuGroup => ({ label, items });
 const one = (key: string, label: string, to: string): MenuGroup => V(label, [I(key, label, to)]);
 
-const COMPLIANCE_TABS: [string, string][] = [["overview", "Overview"], ["obligations", "Our dates"], ["requests", "Requests and incidents"], ["retention", "Retention"], ["aml", "AML across clients"], ["audit", "Audit trail"]];
+// Compliance: Board, List and the audit trail are view buttons; the pages where each kind of item is added and decided sit under them
+const COMPLIANCE_VIEWS: [string, string, string][] = [["board", "Board", "#/compliance"], ["list", "List", "#/compliance/list"], ["audit", "Audit trail", "#/compliance/audit"]];
+const COMPLIANCE_TABS: [string, string][] = [["obligations", "Our dates"], ["requests", "Requests and incidents"], ["retention", "Retention"], ["aml", "AML across clients"]];
 const AML_TABS: [string, string][] = [["overview", "Overview"], ["clients", "Client tracker"], ["fwra", "Risk assessment"], ["policies", "Policies"], ["checklist", "ACCA checklist"], ["annualreturn", "ACCA return"], ["records", "Records"], ["forms", "SAR and blank forms"]];
 
 export const PRACTICE_ITEMS: NavItem[] = [
@@ -51,7 +53,8 @@ export const PRACTICE_ITEMS: NavItem[] = [
     one("clients", "Client folders", "#/files"), one("drive", "OneDrive", "#/files/drive"), one("filing", "Scan filing", "#/files/filing"),
   ] },
   { key: "compliance", label: "Compliance", to: "#/compliance", views: [
-    V("Compliance", COMPLIANCE_TABS.map(([k, l]) => I(`c-${k}`, l, k === "overview" ? "#/compliance" : `#/compliance/${k}`))),
+    V("Compliance", COMPLIANCE_VIEWS.map(([k, l, to]) => I(`c-${k}`, l, to))),
+    V("Registers", COMPLIANCE_TABS.map(([k, l]) => I(`c-${k}`, l, `#/compliance/${k}`))),
     V("AML", AML_TABS.map(([k, l]) => I(`a-${k}`, l, `#/aml/${k}`))),
   ] },
   { key: "reports", label: "Reports", to: "#/practice", views: [
@@ -73,7 +76,7 @@ const ALIAS: [string, string][] = [
   ["practice/overview", "practice"], ["practice/notes", "practice/notes"],
   ["sales/reports", "sales"], ["sales/onboarding", "sales/engagements"], ["sales/onboard", "sales/engagements"], ["sales/engagement", "sales/engagements"],
   ["sales/lead", "sales/leads"], ["sales/opp", "sales/pipeline"], ["sales/proposal", "sales/proposals"],
-  ["comms/mail", "comms"], ["registrations", "registrations"], ["comms/files", "files/drive"], ["groups", "clients"], ["aml", "aml/overview"], ["compliance/overview", "compliance"],
+  ["comms/mail", "comms"], ["registrations", "registrations"], ["comms/files", "files/drive"], ["groups", "clients"], ["aml", "aml/overview"], ["compliance/overview", "compliance"], ["compliance/board", "compliance"],
 ];
 const MAILBOX_PAGES = ["mail", "flagged", "settings", "files", "read"];
 const pathOf = (to: string) => to.replace(/^#\/?/, "").split("?")[0].replace(/\/$/, "");

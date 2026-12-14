@@ -8169,3 +8169,25 @@ html[data-text] .dtype-pick, html[data-text] .dtype-pick select { max-width: 100
 .dl-sec-t small { font-weight: 500; color: var(--muted); }
 .dl-next-cell { max-width: 260px; font-size: 13px; }
 .jb-stat b.green { color: var(--green); }
+
+/* Compliance laid out like Jobs (ComplianceBoard.tsx) */
+.cp-page .jb-head { margin-top: 4px; }
+.cp-card { gap: 6px; }
+.cp-card.done { opacity: .8; }
+.cp-card:hover { border-color: color-mix(in srgb, #2F6FD6 35%, var(--line-2)); }
+.cp-k { font-size: 11px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: var(--muted); }
+.cp-t { font-weight: 700; color: var(--ink); text-decoration: none; line-height: 1.3; }
+.cp-t::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.cp-t:hover { text-decoration: underline; }
+.cp-card .jb-c2 { margin-top: 2px; }
+.cp-card .jb-c3 { flex-wrap: nowrap; padding-top: 8px; }
+.cp-act { position: relative; z-index: 1; white-space: nowrap; }
+.cp-col.now .jb-col-h h3 { color: var(--red-ink); }
+.cp-detail { font-size: 13px; color: var(--ink-2); max-width: 280px; }
+.cp-note { margin: 14px 0 0; font-size: 12.5px; }
+.cp-health { display: flex; flex-direction: column; gap: 6px; }
+.cp-hl { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--ink-2); text-decoration: none; padding: 2px 0; }
+.cp-hl:hover span:first-child { text-decoration: underline; }
+.cp-hl .jb-dl { min-height: 20px; padding: 1px 7px; }
+.cp-back { font-size: 13px; text-decoration: none; }
+.cp-h { margin: 2px 0 4px; font-size: 22px; }
