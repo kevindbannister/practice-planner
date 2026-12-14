@@ -52,6 +52,7 @@ import { onboardingAlerts } from "../lib/onboarding";
 import { useOnboarding } from "./onboardingKit";
 import { ActionCentrePage, ActionCentreLink, ActionSync } from "./ActionCentre";
 import { NotificationWatcher } from "./PopupNotifications";
+import { UpdateNotice } from "./UpdateNotice";
 import { engagementAlerts, readEngagementSettings } from "../lib/engagements";
 import { SearchButton } from "./Search";
 import { readSetting } from "./data";
@@ -222,6 +223,7 @@ export function App({ demo }: { demo: boolean }) {
           <EditorProvider>
             <QuickAddProvider ready={status === "ready"}>
             <NavPrefsSync />
+            <UpdateNotice />
             <FocusSync />
             <FocusNudge />
             <AssistantProvider>

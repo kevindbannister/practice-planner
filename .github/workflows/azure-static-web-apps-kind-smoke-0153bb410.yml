@@ -22,6 +22,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          # keep the downloaded packages between runs, so each deploy doesn't fetch them all again
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            api/package-lock.json
       # Build here (type check and tests first) and hand Azure the finished files.
       - name: Install, test and build
         working-directory: app

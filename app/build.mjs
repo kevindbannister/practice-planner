@@ -3,7 +3,7 @@
 //   node build.mjs --serve   local server on http://localhost:5173 with rebuilds
 //   node build.mjs --demo    build that talks to an in-browser fake SharePoint (for testing)
 import { build, context } from "esbuild";
-import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 const cp = cpSync;
 
 const serve = process.argv.includes("--serve");
@@ -31,6 +31,12 @@ cpSync("node_modules/pdf-lib/dist/pdf-lib.esm.min.js", "dist/pdf/pdf-lib.esm.min
 // pptxgenjs (with its zip library), for exporting a deck as a PowerPoint file: also served from the site
 cp("node_modules/pptxgenjs/dist/pptxgen.bundle.js", "dist/pdf/pptxgen.bundle.js");
 
+// version.json says which build is published, so an open tab can notice a newer one and offer to reload (ui/UpdateNotice.tsx).
+// The build id is the commit when GitHub builds it, otherwise the time; the app carries the same id.
+const VERSION = (readFileSync("src/version.ts", "utf8").match(/VERSION = "([^"]+)"/) || [])[1] || "";
+const BUILD_ID = serve ? "" : (process.env.GITHUB_SHA ? process.env.GITHUB_SHA.slice(0, 12) : `local-${Date.now()}`);
+if (BUILD_ID) writeFileSync("dist/version.json", JSON.stringify({ version: VERSION, build: BUILD_ID }) + "\n");
+
 // The staff app is split: app.js holds what every page needs, and each area's page loads from chunks/ the first time it's opened.
 const options = {
   entryPoints: { app: "src/main.tsx" },
@@ -47,6 +53,7 @@ const options = {
   define: {
     "process.env.NODE_ENV": JSON.stringify(serve ? "development" : "production"),
     __DEMO__: JSON.stringify(demo),
+    __BUILD_ID__: JSON.stringify(BUILD_ID),
   },
   logLevel: "info",
 };

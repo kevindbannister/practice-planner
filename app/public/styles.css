@@ -7991,3 +7991,9 @@ html[data-text] .dtype-pick, html[data-text] .dtype-pick select { max-width: 100
 .jb-tpl label:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
 .jb-tpl input { width: 14px; height: 14px; margin: 0; accent-color: var(--blue); }
 .jb-tpc { align-self: flex-start; margin: 4px 2px 2px; }
+
+/* V43.4 the "new version is ready" notice */
+.upd { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 1000; display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 32px); padding: 10px 12px 10px 16px; border-radius: 12px; background: #1f2a44; color: #fff; font-size: 13.5px; box-shadow: 0 10px 30px rgba(0, 0, 0, .25); }
+.upd span { min-width: 0; }
+.upd .btn.small:not(.primary) { background: transparent; color: #fff; border-color: rgba(255, 255, 255, .35); }
+@media (max-width: 480px) { .upd { left: 16px; right: 16px; transform: none; flex-wrap: wrap; } }
