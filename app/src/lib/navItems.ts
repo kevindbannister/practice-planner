@@ -37,10 +37,11 @@ export const PRACTICE_ITEMS: NavItem[] = [
     one("registrations", "Registrations", "#/registrations"),
   ] },
   { key: "sales", label: "Sales", to: "#/sales", views: [
-    one("overview", "Overview", "#/sales"),
-    V("Pipeline", [I("pipeline", "Pipeline", "#/sales/pipeline"), I("leads", "Leads", "#/sales/leads")]),
-    V("Proposals", [I("proposals", "Proposals", "#/sales/proposals"), I("engagements", "Onboarding", "#/sales/engagements")]),
-    one("billing", "Billing", "#/sales/billing"), one("payments", "Payment reminders", "#/comms/payments"),
+    V("Sales", [
+      I("overview", "Home", "#/sales"), I("pipeline", "Pipeline", "#/sales/pipeline"), I("leads", "Leads", "#/sales/leads"),
+      I("proposals", "Proposals", "#/sales/proposals"), I("billing", "Billing", "#/sales/billing"), I("s-reports", "Reports", "#/sales/reports"),
+    ]),
+    V("Also here", [I("engagements", "Letters and onboarding", "#/sales/engagements"), I("payments", "Clients' tax reminders", "#/comms/payments")]),
   ] },
   { key: "comms", label: "Email", to: "#/comms", views: [
     one("mail", "Mailbox", "#/comms"), one("flagged", "Flagged emails", "#/comms/flagged"), one("mailsettings", "Email settings", "#/comms/settings"),
@@ -74,7 +75,7 @@ const ALIAS: [string, string][] = [
   ["jobs/table", "jobs"], ["plan/tasks/table", "plan/tasks"], ["plan/tasks/mindmap", "plan/tasks/map"],
   ["plan/week", "plan"], ["plan/inbox", "plan/today"], ["plan/unblock", "plan/today"], ["plan/history", "plan/done"], ["chase", "plan/today"],
   ["practice/overview", "practice"], ["practice/notes", "practice/notes"],
-  ["sales/reports", "sales"], ["sales/onboarding", "sales/engagements"], ["sales/onboard", "sales/engagements"], ["sales/engagement", "sales/engagements"],
+  ["sales/onboarding", "sales/engagements"], ["sales/onboard", "sales/engagements"], ["sales/engagement", "sales/engagements"],
   ["sales/lead", "sales/leads"], ["sales/opp", "sales/pipeline"], ["sales/proposal", "sales/proposals"],
   ["comms/mail", "comms"], ["registrations", "registrations"], ["comms/files", "files/drive"], ["groups", "clients"], ["aml", "aml/overview"], ["compliance/overview", "compliance"], ["compliance/board", "compliance"],
 ];

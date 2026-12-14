@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fmtDate } from "../lib/domain";
 import {
-  ACTIVITY_KINDS, ActivityInput, Lead, Match, Opp, createLead, createOpp, findDuplicates, isOpenOpp, linkToClient, logActivity, logRow, moveStage, outcomeOf, reopen, setOutcome, totals,
+  ACTIVITY_KINDS, ActivityInput, Match, Opp, createOpp, linkToClient, logActivity, moveStage, outcomeOf, reopen, setOutcome,
 } from "../lib/sales";
 import { Row } from "../lib/schema";
 import { SectionTabs, PlanSection, TabGroup, href, useRoute } from "./bits";
@@ -16,6 +16,9 @@ import { OnboardingDetail, OnboardingList } from "./OnboardingPage";
 import { RevenuePage } from "./FeesPanel";
 import { BillingPage } from "./Collections";
 import { ReportsPage } from "./ReportsPage";
+import { saveLead } from "./leadSave";
+import { SalesHome } from "./SalesHome";
+import { LeadsPage } from "./LeadsPage";
 import { TYPE_INFO, ActivityType } from "../lib/timeline";
 
 const SALES_GROUPS: TabGroup[] = [
@@ -31,11 +34,14 @@ export function SalesPage() {
   const sub = parts[1] || "";
   if (!s.can("view")) return <div className="page"><div className="card empty"><p>Sales isn't open to your role. Ask a manager or partner if you need it.</p></div></div>;
   const current = sub === "reports" ? "" : sub === "onboarding" || sub === "onboard" ? "engagements" : sub === "lead" ? "leads" : sub === "opp" ? "pipeline" : sub === "proposal" ? "proposals" : sub === "engagement" ? "engagements" : sub === "onboard" ? "onboarding" : sub;
+  const jb = !sub || sub === "pipeline" || sub === "leads";
+  const nl = (close: () => void) => <NewLead onClose={close} />;
   return (
-    <div className={`page${sub === "pipeline" ? " jb-page dl-page" : ""}`}>
+    <div className={`page${jb ? ` jb-page ${!sub ? "sh-page" : sub === "leads" ? "ld-page" : "dl-page"}` : ""}`}>
       <SectionTabs groups={SALES_GROUPS} current={current} label="Sales" heading="Sales" />
-      {sub === "pipeline" && <DealsPage newLead={(close) => <NewLead onClose={close} />} />}
-      {sub === "leads" && <Leads />}
+      {!sub && <SalesHome newLead={nl} />}
+      {sub === "pipeline" && <DealsPage newLead={nl} />}
+      {sub === "leads" && <LeadsPage newLead={nl} />}
       {sub === "lead" && parts[2] && <LeadDetail leadKey={parts[2]} />}
       {sub === "opp" && parts[2] && <OppDetail oppKey={parts[2]} />}
       {sub === "proposals" && <ProposalsList />}
@@ -47,98 +53,15 @@ export function SalesPage() {
       {sub === "billing" && <BillingPage />}
 
       {sub === "onboard" && parts[2] && <OnboardingDetail onbKey={parts[2]} />}
-      {(!sub || sub === "reports") && <><Overview /><PlanSection id="reports" title="Sales reports" open={sub === "reports"} key={`r${sub}`}><ReportsPage /></PlanSection></>}
+      {sub === "reports" && <><h1 className="sh-rh">Sales reports</h1><ReportsPage /></>}
       {(sub === "engagements" || sub === "onboarding") && <PlanSection id="onboarding" title="Onboarding" open={sub === "onboarding"} key={`o${sub}`}><OnboardingList /></PlanSection>}
     </div>
   );
 }
 
-// ------------------------------------------------------------------ overview
+// ------------------------------------------------------------------ a new lead
 
-function Overview() {
-  const s = useSales();
-  const t = totals(s.opps, s.stages, s.today);
-  const open = s.opps.filter(isOpenOpp);
-  const due = open.filter((o) => o.FollowUp).sort((a, b) => String(a.FollowUp).localeCompare(String(b.FollowUp))).slice(0, 8);
-  const untouched = open.filter((o) => o.Stage === s.stages[0].key && !o.LastContact);
-  if (!s.opps.length && !s.leads.length) {
-    return <div className="card empty"><p>No leads or opportunities yet. <a href="#/sales/leads">Add your first lead</a>.</p></div>;
-  }
-  const tiles: [string, string, boolean, string][] = [
-    ["Open opportunities", String(t.open), false, "#/sales/pipeline"],
-    ["Pipeline value", money(t.value) || "£0", false, "#/sales/pipeline"],
-    ["Follow-ups overdue", String(t.overdue), t.overdue > 0, "#/sales/pipeline"],
-    ["Won", String(t.won), false, "#/sales/pipeline"],
-    ["Lost", String(t.lost), false, "#/sales/pipeline"],
-    ["Deferred", String(t.deferred), false, "#/sales/pipeline"],
-  ];
-  const stages = s.stages.filter((st) => t.byStage[st.key]?.count);
-  return (
-    <>
-      <div className="tl-summary" role="list" aria-label="Sales summary" style={{ marginBottom: 16 }}>
-        {tiles.map(([k, v, warn, to]) => <a key={k} role="listitem" className="tl-sum" href={to}><span className="tl-sum-label">{k}</span><strong className={warn ? "warn" : ""}>{v}</strong></a>)}
-      </div>
-      {stages.length > 0 && (
-        <div className="card" style={{ padding: 14, marginBottom: 16 }}>
-          <h2 style={{ marginTop: 0 }}>By stage</h2>
-          <table className="grid"><tbody>
-            {stages.map((st) => (
-              <tr key={st.key}><td>{st.label}</td><td>{t.byStage[st.key]?.count || 0}</td><td>{money(t.byStage[st.key]?.value)}</td></tr>
-            ))}
-          </tbody></table>
-        </div>
-      )}
-      <div className="card" style={{ padding: 14, marginBottom: 16 }}>
-        <h2 style={{ marginTop: 0 }}>Follow-ups</h2>
-        {due.length ? <ul className="plain">{due.map((o) => (
-          <li key={o.Key}><a href={href("sales", "opp", o.Key)}>{o.Title}</a> <span className="muted">· {s.nameOf(o)} · </span>
-            <span className={`chip ${String(o.FollowUp) < s.today ? "red" : ""}`}>{fmtDate(String(o.FollowUp))}</span></li>
-        ))}</ul> : <p className="muted" style={{ margin: 0 }}>No follow-ups set.</p>}
-      </div>
-      {untouched.length > 0 && (
-        <div className="card" style={{ padding: 14 }}>
-          <h2 style={{ marginTop: 0 }}>New and not yet contacted</h2>
-          <ul className="plain">{untouched.map((o) => <li key={o.Key}><a href={href("sales", "opp", o.Key)}>{o.Title}</a> <span className="muted">· {s.nameOf(o)}</span></li>)}</ul>
-        </div>
-      )}
-    </>
-  );
-}
-
-// ------------------------------------------------------------------ leads
-
-function Leads() {
-  const s = useSales();
-  const [q, setQ] = useState("");
-  const [show, setShow] = useState<"open" | "all">("open");
-  const [adding, setAdding] = useState(false);
-  const rows = s.leads.filter((l) => (show === "all" || l.Status !== "closed") && (!q.trim() || [l.Title, l.Email, l.ContactName, l.Source].join(" ").toLowerCase().includes(q.trim().toLowerCase())));
-  return (
-    <>
-      <div className="row-wrap" style={{ gap: 10, marginBottom: 12, alignItems: "center" }}>
-        <input className="input" style={{ maxWidth: 280 }} placeholder="Search leads" aria-label="Search leads" value={q} onChange={(e) => setQ(e.target.value)} />
-        <div className="seg" role="group" aria-label="Show"><button type="button" aria-pressed={show === "open"} onClick={() => setShow("open")}>Open</button><button type="button" aria-pressed={show === "all"} onClick={() => setShow("all")}>All</button></div>
-        {s.can("work") && <button type="button" className="btn primary" style={{ marginLeft: "auto" }} onClick={() => setAdding(true)}>+ New lead</button>}
-      </div>
-      {adding && <NewLead onClose={() => setAdding(false)} />}
-      {rows.length ? (
-        <div className="card table-wrap"><table className="grid">
-          <thead><tr><th>Name</th><th>Source</th><th>Received</th><th>Owner</th><th>Opportunities</th><th>Status</th></tr></thead>
-          <tbody>{rows.map((l) => (
-            <tr key={l.Key}>
-              <td><a href={href("sales", "lead", l.Key)}>{l.Title}</a><div className="muted" style={{ fontSize: 13 }}>{[l.ContactName, l.Email].filter(Boolean).join(" · ")}</div></td>
-              <td>{String(l.Source || "")}</td><td>{l.Received ? fmtDate(String(l.Received)) : ""}</td><td>{String(l.Owner || "")}</td>
-              <td>{s.opps.filter((o) => o.LeadKey === l.Key && isOpenOpp(o)).length}</td>
-              <td>{l.Status === "converted" ? <span className="chip green">Client</span> : l.Status === "closed" ? <span className="chip">Closed</span> : <span className="chip blue">Open</span>}</td>
-            </tr>
-          ))}</tbody>
-        </table></div>
-      ) : <div className="card empty"><p>{s.leads.length ? "No leads match." : "No leads yet."}</p></div>}
-    </>
-  );
-}
-
-function NewLead({ onClose }: { onClose: () => void }) {
+export function NewLead({ onClose }: { onClose: () => void }) {
   const s = useSales();
   const { data, create } = useData();
   const [f, setF] = useState({ name: "", kind: "business" as "business" | "individual", contactName: "", email: "", phone: "", companyNumber: "", source: "", owner: s.me, work: "", notes: "" });
@@ -149,22 +72,12 @@ function NewLead({ onClose }: { onClose: () => void }) {
 
   const save = async (override: boolean) => {
     setError(undefined);
-    const matches = findDuplicates({ name: f.name, email: f.email, phone: f.phone, companyNumber: f.companyNumber }, s.leads, data.clients, data.contacts);
-    if (matches.length && !override) { setDups(matches); return; }
     setBusy(true);
     try {
-      const o = s.ctx();
-      const r = createLead({ name: f.name, kind: f.kind, contactName: f.contactName, email: f.email, phone: f.phone, source: f.source, owner: f.owner, notes: f.notes }, o);
+      const r = await saveLead(f, override, { s, data, create });
+      if ("matches" in r) { setDups(r.matches); return; }
       if ("error" in r) { setError(r.error); return; }
-      await create("Leads", { ...r.lead, ...(f.companyNumber ? { Notes: `${r.lead.Notes ? r.lead.Notes + "\n" : ""}Company number: ${f.companyNumber}` } : {}) });
-      await create("SalesLog", r.log);
-      await create("Activities", r.activity);
-      if (override && matches.length) await create("SalesLog", logRow(o, "duplicate-override", "lead", String(r.lead.Key), { leadKey: String(r.lead.Key) }, { matches: matches.map((m) => ({ kind: m.kind, key: m.key, title: m.title, why: m.why })) }));
-      if (f.work.trim()) {
-        const op = createOpp({ title: f.work, leadKey: String(r.lead.Key), stage: s.stages[0].key, owner: f.owner }, s.opps, o);
-        if (!("error" in op)) { await create("Opportunities", op.opp); await create("SalesLog", op.log); await create("Activities", op.activity); }
-      }
-      window.location.hash = href("sales", "lead", String(r.lead.Key));
+      window.location.hash = href("sales", "lead", r.leadKey);
     } catch {
       setError("That didn't save. Try again.");
     } finally { setBusy(false); }
