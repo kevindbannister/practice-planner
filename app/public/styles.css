@@ -8037,3 +8037,40 @@ html[data-text] .dtype-pick, html[data-text] .dtype-pick select { max-width: 100
 .rail-btns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .rail-btns .rail-btn { flex-direction: row; justify-content: flex-start; gap: 6px; min-height: 32px; padding: 0 8px; border-radius: 8px; font-size: 12.5px; }
 .rail-btns .rail-btn svg { flex: none; }
+/* ---- Plan week: unplanned work in the secondary menu as Jobs cards, Jobs-style header ---- */
+.pl-page > .pl-head, .pl-page > .pl-active, .pl-page > .pl-fold { margin-left: 24px; margin-right: 24px; }
+.pl-page > .pl-head { margin-top: 20px; margin-bottom: 0; }
+.pl-page > .pl-active { margin-bottom: 0; }
+.pl-weeknav { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.pl-weeknav .week-label { font-size: 13.5px; margin-left: 4px; }
+.pl-head .jb-actions .btn.primary { background: var(--primary); border-color: var(--primary); color: var(--on-solid); }
+.pl-ctl { gap: 14px; }
+.pl-quick { display: flex; flex-wrap: wrap; }
+.pl-quick .jb-qf { flex: 1 1 auto; }
+.pl-rec { gap: 4px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.pl-card .jb-c3 { flex-wrap: nowrap; }
+.pl-un { display: flex; flex-direction: column; gap: 10px; padding: 4px 2px 8px; border-radius: 12px; transition: background .12s; }
+.pl-un.drop { background: var(--blue-soft); outline: 2px dashed var(--blue); outline-offset: 2px; }
+.pl-h { margin: 0 4px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.pl-h small { font-size: 11.5px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+.pl-cards { display: flex; flex-direction: column; gap: 8px; }
+.pl-card { gap: 8px; padding: 10px 12px; cursor: grab; user-select: none; }
+.pl-card.task { border-style: dashed; border-color: var(--line-strong); }
+.pl-card.dragging { opacity: .35; }
+.pl-card .jb-cn { font-size: 13.5px; }
+.pl-card .jb-jl { font-size: 12px; }
+.pl-card .jb-c3 { padding-top: 8px; }
+.pl-grip { flex: none; color: var(--ink-3, #8a8f98); opacity: .7; margin-top: 1px; }
+.pl-norec { color: var(--amber-ink); font-weight: 600; }
+.pl-plan { flex: none; border: 0; background: var(--blue-soft); color: var(--blue-ink); font: inherit; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 6px; cursor: pointer; }
+.pl-plan:hover { filter: brightness(.96); }
+.pl-note { margin: 0 4px; font-size: 11.5px; line-height: 1.4; }
+.pl-more summary { display: flex; align-items: center; gap: 6px; padding: 4px; font-size: 12.5px; font-weight: 600; color: var(--ink-2); cursor: pointer; }
+.pl-more summary b { min-width: 18px; padding: 1px 5px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 8%, transparent); font-size: 10.5px; text-align: center; }
+.pl-more .pl-cards, .pl-more .pl-note { margin-top: 6px; }
+/* planned work in the hours grid: the same white card as Jobs */
+.pl-page .hblock:not(.suggested):not(.prepared):not(.done):not(.biz):not(.task) { background: var(--surface); color: var(--ink); border: 1px solid var(--line-2); border-left: 1px solid var(--line-2); box-shadow: 0 1px 2px rgba(0, 0, 0, .05), 0 3px 10px rgba(0, 0, 0, .05); }
+.pl-page .hblock:not(.suggested):not(.prepared):not(.done):not(.biz):not(.task):hover { border-color: color-mix(in srgb, #2F6FD6 35%, var(--line-2)); box-shadow: 0 1px 2px rgba(0, 0, 0, .05), 0 6px 20px rgba(0, 0, 0, .08); }
+.pl-page .hblock .hb-top strong { font-weight: 650; }
+.pl-page .hblock .hb-sub { color: var(--muted); }
+@media (max-width: 720px) { .pl-page > .pl-head, .pl-page > .pl-active, .pl-page > .pl-fold { margin-left: 16px; margin-right: 16px; } }

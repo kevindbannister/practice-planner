@@ -189,6 +189,8 @@ const VIEW_BUTTONS: Record<string, Record<string, IconName>> = {
   jobs: { list: "list", board: "layout", calendar: "plan", workload: "clients" },
   // the Tasks views are buttons; Projects, Done and Notes stay as pages listed under them
   tasks: { tasks: "list", board: "layout", calendar: "plan", timeline: "chart", map: "spark" },
+  // Plan: the calendar views are buttons; Deadlines, Months ahead, Payroll and Timesheet stay as pages under them
+  plan: { today: "sun", week: "plan", month: "cal31", rolling: "layout" },
 };
 const SECTION_ICONS: Record<string, IconName> = { Clients: "clients", "Practice view": "layout", Chase: "mail", "Action Centre": "check", Plan: "plan", Jobs: "briefcase", Sales: "chart", Settings: "cog", AML: "scale", Compliance: "scale", Email: "mail", Correspondence: "letter", Tasks: "check", Reports: "chart" };
 export function GroupedTabs({ groups, current, label, heading, plain, menu, itemKey }: { groups: TabGroup[]; current: string; label: string; heading?: string; plain?: boolean; menu?: boolean; itemKey?: string }) {

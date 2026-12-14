@@ -49,6 +49,14 @@ import { progress, readSubtasks } from "../lib/subtasks";
 import { inFinalise, planHours, waitState, waitingForClient } from "../lib/waiting";
 import { CardField, CardOptions, useCardFields } from "./CardOptions";
 import { DragProps, Item, PlanCard, UnplannedStrip, UnplannedTray, state, usePlanItems, usePlanTray } from "./PlanTray";
+import { createPortal } from "react-dom";
+import { useMenuExtraSlot } from "./StripSlot";
+import { useSideFolded } from "./RailExtras";
+import { useMedia } from "./PageMenu";
+import { Switch } from "./JobsPage";
+import { PlanMenu, TrayCard } from "./PlanMenu";
+import { PlanQuick, firstFreeDay, readQuick } from "../lib/work/planMenu";
+import { Horizon } from "../lib/trayFilter";
 
 function useNarrow(query = "(max-width: 720px)"): boolean {
   const get = () => typeof matchMedia === "function" && matchMedia(query).matches;
@@ -220,6 +228,13 @@ function WeekView() {
   const typeKey = (i: Item) => (i.kind === "task" ? "TASK" : (i.row as Job).ServiceKey || "OTHER");
   const inTray = (i: Item) => !i.planned || (i.planned < today && !days.includes(i.planned));
   const tray = usePlanTray({ items: shownKind, today, inTray, suggestedKeys });
+  // the unplanned work sits in the secondary menu when it's showing (a wide screen with the menu open), else beside the week
+  const menuSlot = useMenuExtraSlot();
+  const folded = useSideFolded();
+  const wideMenu = useMedia("(min-width: 901px)");
+  const inMenu = !!menuSlot && wideMenu && !folded && !narrow;
+  const [quick, setQuickState] = useState<PlanQuick>(() => { try { return readQuick(localStorage.getItem("pp.plan.quick")); } catch { return "all"; } });
+  const setQuick = (q: PlanQuick) => { setQuickState(q); try { localStorage.setItem("pp.plan.quick", q); } catch { /* this visit only */ } };
   // planned on an earlier day and not finished: still has a day in the planner, so it can be taken back off
   const missed = visible
     .filter((i) => i.planned && i.planned < today)
@@ -511,82 +526,122 @@ function WeekView() {
     />
   );
 
+  // ---- the menu: Arrange and filter, the unplanned cards and "Plan ›" ----
+  const meetHours = days.reduce((t, d) => t + cal.meetingsOn(d), 0);
+  const planNow = (i: Item) => {
+    const d = firstFreeDay(days, today, i.hours, load, capacity, fillPct);
+    if (!d) { say("This week has gone. Go to this week to plan it."); return; }
+    void move(i.key, d);
+  };
+  const trayCard = (i: Item) => (
+    <TrayCard key={i.key} item={i} today={today} dragging={dragKey === i.key} dragProps={cardProps(i.key)}
+      onOpen={() => open(i.kind === "job" ? { kind: "job", key: i.key } : { kind: "task", key: i.key })}
+      onPlan={canSuggest ? () => planNow(i) : undefined} planTitle="Put it on the first day this week with room" />
+  );
+  const HORIZONS: [Horizon, string][] = [["30", "In 30 days"], ["90", "In 90 days"], ["days", "In a number of days…"], ["date", "By a date…"], ["all", "Any time"]];
+  const horizonText = tray.horizon === "days" ? `In ${tray.days || 0} days` : tray.horizon === "date" ? (tray.until ? `By ${fmtDate(tray.until, { year: false })}` : "By a date") : HORIZONS.find(([k]) => k === tray.horizon)![1];
+  const typeNames = tray.types.map((k) => tray.typeOptions.find((o) => o.key === k)?.name).filter(Boolean) as string[];
+  const chips: { key: string; label: string; value: string; clear: () => void }[] = [
+    ...(show !== "all" ? [{ key: "show", label: "Show", value: show === "compliance" ? "Compliance" : "Tasks", clear: () => setShow("all") }] : []),
+    ...(tray.search ? [{ key: "search", label: "Search", value: `“${tray.search}”`, clear: () => tray.setSearch("") }] : []),
+    ...(quick !== "all" ? [{ key: "quick", label: "Unplanned", value: quick === "late" ? "Late" : "Due this week", clear: () => setQuick("all") }] : []),
+    ...(tray.horizon !== "90" ? [{ key: "due", label: "Unplanned due", value: horizonText, clear: () => tray.setHorizon("90") }] : []),
+    ...(tray.withRecords ? [{ key: "rec", label: "Also", value: "jobs with records in", clear: () => tray.setWithRecords(false) }] : []),
+    ...(typeNames.length ? [{ key: "types", label: "Types", value: typeNames.length > 2 ? `${typeNames.length} types` : typeNames.join(", "), clear: () => tray.setTypes([]) }] : []),
+  ];
+  const clearChips = () => { setShow("all"); tray.setSearch(""); setQuick("all"); tray.setHorizon("90"); tray.setWithRecords(false); tray.setTypes([]); };
+  const arrangeChanged = chips.length > 0 || view !== "hours" || !fit || !showDone;
+  const arrangeText = [view === "hours" ? "Hours" : "Cards", view === "hours" && !narrow && fit ? "fit to screen" : "", showDone ? "completed shown" : "completed hidden", cal.prefs.enabled ? "meetings from Outlook" : ""].filter(Boolean).join(" · ");
+  const arrange = (
+    <>
+      <div className="jb-field"><span id="pl-show-l">Show</span>
+        <div className="jb-seg" role="group" aria-labelledby="pl-show-l">
+          {(["all", "compliance", "other"] as Show[]).map((s) => (
+            <button key={s} type="button" aria-pressed={show === s} onClick={() => setShow(s)}>{s === "all" ? "All work" : s === "compliance" ? "Compliance" : "Tasks"}</button>
+          ))}
+        </div>
+      </div>
+      <div className="jb-field"><span id="pl-view-l">Days as</span>
+        <div className="jb-seg jb-seg2" role="group" aria-labelledby="pl-view-l">
+          <button type="button" aria-pressed={view === "hours"} onClick={() => setView("hours")}>Hours</button>
+          <button type="button" aria-pressed={view === "cards"} onClick={() => setView("cards")}>Cards</button>
+        </div>
+      </div>
+      {view === "hours" && !narrow && <Switch label="Fit to screen" on={fit} set={setFit} />}
+      <Switch label="Show completed work" on={showDone} set={setShowDone} />
+      {view === "cards" && <CardOptions fields={fields} toggle={toggleField} reset={resetFields} />}
+      <label className="jb-field"><span>Unplanned work due</span>
+        <select className="input" aria-label="Unplanned work due" value={tray.horizon} onChange={(e) => tray.setHorizon(e.target.value as Horizon)}>
+          {HORIZONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+        </select>
+      </label>
+      {tray.horizon === "days" && <label className="jb-field"><span>Number of days</span><input className="input" type="number" inputMode="numeric" min={0} max={3650} value={tray.days} onChange={(e) => tray.setDays(e.target.value)} /></label>}
+      {tray.horizon === "date" && <label className="jb-field"><span>Due on or before</span><input className="input" type="date" value={tray.until} onChange={(e) => tray.setUntil(e.target.value)} /></label>}
+      <Switch label="Also jobs with records in, whatever the deadline" on={tray.withRecords} set={tray.setWithRecords} />
+      {tray.typeOptions.length > 1 && <div className="jb-field"><span>Types of work</span><TypeFilter options={tray.typeOptions} selected={tray.types} onChange={tray.setTypes} /></div>}
+    </>
+  );
+
   return (
-    <div className={`plan${fit && view === "hours" && !narrow ? " fit" : ""}`}>
+    <div className={`plan pl-page${inMenu ? " pl-inmenu" : ""}${fit && view === "hours" && !narrow ? " fit" : ""}`}>
       <PlanTabs current="week" />
-      <section className="plan-head">
-        <div className="plan-head-top">
-          <div className="week-summary" aria-label="This week">
-            <div className="ws-load">
-              <span className="ws-label">Planned</span>
-              <span className="ws-value">{fmtHours(weekHours) || "0h"}<span className="ws-of"> of {fmtHours(weekCapacity)}</span></span>
-              <span className="ws-bar" aria-hidden="true">
-                <span className={weekHours > weekCapacity ? "over" : ""} style={{ width: `${weekCapacity ? Math.min(100, (weekHours / weekCapacity) * 100) : 0}%` }} />
-              </span>
-            </div>
-            <div data-short="over" title="Days over capacity" className={`ws-stat${overDays ? " red" : ""}`}><span className="ws-num">{overDays}</span><span className="ws-label">day{overDays === 1 ? "" : "s"} over capacity</span></div>
-            <div data-short="tight" title="Tight or late" className={`ws-stat${tightPlanned ? " amber" : ""}`}><span className="ws-num">{tightPlanned}</span><span className="ws-label">tight or late</span></div>
-            <div data-short="unplanned" title="Due in 30 days, unplanned" className={`ws-stat${dueSoonUnplanned ? " amber" : ""}`}><span className="ws-num">{dueSoonUnplanned}</span><span className="ws-label">due in 30 days, unplanned</span></div>
+      {inMenu && menuSlot ? createPortal(
+        <div className="jb-menu pl-menu">
+          <PlanMenu tray={tray} quick={quick} setQuick={setQuick} today={today} weekEnd={days[4]} dropOver={dropTarget === "tray"}
+            arrange={arrange} arrangeChanged={arrangeChanged} card={trayCard} />
+        </div>, menuSlot) : (
+        <details className="jb-fold pl-fold">
+          <summary><Icon name="sliders" size={16} /> Arrange and filter{arrangeChanged ? <span className="jb-fold-n">changed</span> : null}</summary>
+          <div className="jb-fold-body">{arrange}</div>
+        </details>
+      )}
+      <section className="jb-head pl-head" aria-label="This week">
+        <div>
+          <h1>Plan</h1>
+          <div className="pl-weeknav">
+            <button type="button" className="iconbtn" aria-label="Previous week" onClick={() => changeWeek(-1)}><Icon name="left" /></button>
+            <button type="button" className="btn small" disabled={week === mondayOf(today)} onClick={() => setWeek(mondayOf(today))}>This week</button>
+            <button type="button" className="iconbtn" aria-label="Next week" onClick={() => changeWeek(1)}><Icon name="right" /></button>
+            <span className="muted week-label">{fmtDate(week, { year: false })} – {fmtDate(addDays(week, 4))}</span>
           </div>
         </div>
-        <div className="plan-toolbar">
-          <div className="row-wrap week-nav">
-            <span className="week-label">{fmtDate(week, { year: false })} – {fmtDate(addDays(week, 4))}</span>
-            <span className="week-arrows">
-              <button type="button" className="iconbtn" aria-label="Previous week" onClick={() => changeWeek(-1)}><Icon name="left" /></button>
-              <button type="button" className="iconbtn" aria-label="Next week" onClick={() => changeWeek(1)}><Icon name="right" /></button>
-            </span>
-            {week !== mondayOf(today) && <button type="button" className="btn small" onClick={() => setWeek(mondayOf(today))}>This week</button>}
-          </div>
-          <div className="seg" role="group" aria-label="Show">
-            {(["all", "compliance", "other"] as Show[]).map((s) => (
-              <button key={s} type="button" aria-pressed={show === s} onClick={() => setShow(s)}>
-                {s === "all" ? "All work" : s === "compliance" ? "Compliance" : "Tasks"}
-              </button>
-            ))}
-          </div>
-          <div className="seg" role="group" aria-label="View">
-            <button type="button" aria-pressed={view === "hours"} onClick={() => setView("hours")}><Icon name="clock" /><span className="tb-text">Hours</span></button>
-            <button type="button" aria-pressed={view === "cards"} onClick={() => setView("cards")}><Icon name="list" /><span className="tb-text">Cards</span></button>
-          </div>
-          <label className="row-wrap show-done" style={{ gap: 6, fontSize: 15 }}>
-            <input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} style={{ width: 18, height: 18 }} />
-            <span>Completed</span>
-          </label>
-          {view === "hours" && !narrow && (
-            <label className="row-wrap show-done" style={{ gap: 6, fontSize: 15 }} title="Make the hours smaller so the whole day fits on screen without scrolling">
-              <input type="checkbox" checked={fit} onChange={(e) => setFit(e.target.checked)} style={{ width: 18, height: 18 }} />
-              <span>Fit to screen</span>
-            </label>
+        <div className="jb-stats" aria-label="Totals">
+          <div className="jb-stat"><b className={weekHours > weekCapacity ? "red" : ""}>{fmtHours(weekHours) || "0h"} / {fmtHours(weekCapacity) || "0h"}</b><span>planned</span></div>
+          <div className="jb-stat"><b>{tray.unplanned.length}</b><span>unplanned</span></div>
+          <div className="jb-stat"><b className={tightPlanned ? "red" : ""}>{tightPlanned}</b><span>tight or late</span></div>
+          {cal.prefs.enabled && <div className="jb-stat"><b>{fmtHours(meetHours) || "0h"}</b><span>in meetings</span></div>}
+          <div className="jb-stat"><b className={overDays ? "red" : ""}>{overDays}</b><span>day{overDays === 1 ? "" : "s"} over</span></div>
+        </div>
+        <div className="jb-actions">
+          {cal.prefs.enabled ? (
+            <button
+              type="button"
+              className={`btn cal-refresh${cal.state.syncing ? " spinning" : ""}`}
+              onClick={() => void cal.sync()}
+              disabled={cal.state.syncing}
+              title={cal.state.at ? `Calendar updated ${cal.state.at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : "Get the latest from your Outlook calendar"}
+            >
+              <Icon name="refresh" size={16} />
+              <span>{cal.state.syncing ? "Refreshing…" : "Refresh calendar"}</span>
+            </button>
+          ) : (
+            <a className="btn" href="#/settings/calendar" title="Connect Outlook to see your meetings in the planner"><Icon name="refresh" size={16} /><span>Connect calendar</span></a>
           )}
-          {view === "cards" && <CardOptions fields={fields} toggle={toggleField} reset={resetFields} />}
-          <div className="toolbar-actions">
-            {cal.prefs.enabled ? (
-              <button
-                type="button"
-                className={`btn cal-refresh${cal.state.syncing ? " spinning" : ""}`}
-                onClick={() => void cal.sync()}
-                disabled={cal.state.syncing}
-                title={cal.state.at ? `Calendar updated ${cal.state.at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : "Get the latest from your Outlook calendar"}
-              >
-                <Icon name="refresh" />
-                <span className="tb-text">{cal.state.syncing ? "Refreshing…" : "Refresh calendar"}</span>
-                {!cal.state.syncing && cal.state.at && (
-                  <span className="muted cal-refresh-at">{cal.state.at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</span>
-                )}
-              </button>
-            ) : (
-              <a className="btn" href="#/settings/calendar" title="Connect Outlook to see your meetings in the planner"><Icon name="refresh" /><span className="tb-text">Connect calendar</span></a>
-            )}
-            {canSuggest && (
-              <button type="button" className="btn" onClick={() => runSuggest()} aria-describedby="suggest-help">
-                <Icon name="spark" /><span className="tb-text">Suggest my week</span>
-              </button>
-            )}
-          </div>
+          {canSuggest && (
+            <button type="button" className="btn primary" onClick={() => runSuggest()} aria-describedby="suggest-help">
+              <Icon name="spark" size={16} /><span>Suggest my week</span>
+            </button>
+          )}
           <span id="suggest-help" className="sr-only">Fills the days left this week from unplanned work. Nothing is saved until you accept.</span>
         </div>
       </section>
+      <div className="jb-active pl-active">
+        {chips.map((c) => (
+          <span key={c.key} className="jb-ac">{c.label}: <b>{c.value}</b><button type="button" aria-label={`Remove ${c.label.toLowerCase()} filter: ${c.value}`} onClick={c.clear}><Icon name="close" size={10} /></button></span>
+        ))}
+        {chips.length > 1 && <button type="button" className="linkbtn" onClick={clearChips}>Clear all</button>}
+        <span className="jb-arr">{arrangeText}</span>
+      </div>
       {error && <p className="error-text" role="alert" style={{ padding: "0 24px" }}>{error}</p>}
       {cal.prefs.enabled && cal.state.error && !cal.state.syncing && (
         <p className="error-text" role="alert" style={{ padding: "0 24px", margin: 0 }}>
@@ -721,7 +776,7 @@ function WeekView() {
 
       <div className="plan-body">
         <UnplannedStrip tray={tray} narrow={narrow} dropOver={dropTarget === "tray"} card={(i) => card(i)} />
-        <UnplannedTray tray={tray} today={today} narrow={narrow} dropOver={dropTarget === "tray"} card={(i) => card(i)} />
+        {!inMenu && <UnplannedTray tray={tray} today={today} narrow={narrow} dropOver={dropTarget === "tray"} card={(i) => card(i)} />}
 
         {view === "hours" ? (
           <HoursView
