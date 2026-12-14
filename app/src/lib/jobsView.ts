@@ -1,0 +1,296 @@
+// Jobs: one way of reading a job, shown as a list, a board, a table, a calendar or a workload grid. Every view is built
+// from the same JobLine (client, work, next deadline, stage, records, status, who, fee), filtered and grouped the same
+// way; a view only changes how the lines are laid out.
+import { Row } from "./schema";
+import { daysBetween, fmtDate, holdLabel, isOnHold, isOpen } from "./domain";
+import { addDays, mondayOf } from "./planning";
+
+export type ViewKey = "list" | "board" | "table" | "calendar" | "workload";
+export const VIEWS: [ViewKey, string][] = [["list", "List"], ["board", "Board"], ["table", "Table"], ["calendar", "Calendar"], ["workload", "Workload"]];
+
+export type DueState = "overdue" | "soon" | "hold" | "later" | "none" | "done";
+export const DUE_LABEL: Record<DueState, string> = { overdue: "Overdue", soon: "Due soon", hold: "On hold", later: "Later", none: "No deadline", done: "Complete" };
+
+export type StatusKey = "start" | "progress" | "client" | "finalise" | "hold" | "done";
+export const STATUSES: [StatusKey, string][] = [["start", "Not started"], ["progress", "In progress"], ["client", "With the client"], ["finalise", "Ready to finalise"], ["hold", "On hold"], ["done", "Complete"]];
+export const STATUS_LABEL = Object.fromEntries(STATUSES) as Record<StatusKey, string>;
+
+export type GroupBy = "type" | "week" | "status" | "person" | "none";
+export const GROUP_BY: [GroupBy, string][] = [["type", "Job type"], ["week", "Week due"], ["status", "Status"], ["person", "Person"], ["none", "No grouping"]];
+export type OrderBy = "deadline" | "priority" | "period" | "client";
+export const ORDER_BY: [OrderBy, string][] = [["deadline", "Deadline"], ["priority", "Priority"], ["period", "Period end"], ["client", "Client"]];
+export type DateUse = "next" | "statutory" | "planned";
+export const DATE_USE: [DateUse, string][] = [["next", "Next"], ["statutory", "Statutory"], ["planned", "Planned"]];
+export type DueFilter = "all" | "overdue" | "soon" | "hold";
+export const DUE_FILTERS: [DueFilter, string][] = [["all", "All due + on hold"], ["overdue", "Overdue only"], ["soon", "Overdue and due soon"], ["hold", "On hold only"]];
+
+export type Prefs = {
+  group: GroupBy; order: OrderBy; dateUse: DateUse; ignoreInternal: boolean; ignoreHolds: boolean; showDone: boolean;
+  search: string; days: number; types: string[]; due: DueFilter; status: StatusKey | ""; person: string;
+  show: { stage: boolean; records: boolean; status: boolean; team: boolean; fee: boolean };
+};
+export const DEFAULT_PREFS: Prefs = {
+  group: "type", order: "deadline", dateUse: "next", ignoreInternal: false, ignoreHolds: false, showDone: false,
+  search: "", days: 365, types: [], due: "all", status: "", person: "",
+  show: { stage: true, records: true, status: true, team: true, fee: false },
+};
+/** The view's own grouping when nothing has been chosen for it (a board by job type, a list by week). */
+export const VIEW_GROUP: Record<ViewKey, GroupBy> = { list: "week", board: "type", table: "none", calendar: "none", workload: "person" };
+
+const oneOf = <T extends string>(v: unknown, list: [T, string][], d: T): T => (list.some(([k]) => k === v) ? (v as T) : d);
+
+/** Saved preferences, checked field by field so a damaged or older copy can't break the page. */
+export function readPrefs(v: unknown): Prefs {
+  const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  const s = (o.show && typeof o.show === "object" ? o.show : {}) as Record<string, unknown>;
+  const days = Number(o.days);
+  return {
+    group: oneOf(o.group, GROUP_BY, DEFAULT_PREFS.group), order: oneOf(o.order, ORDER_BY, "deadline"), dateUse: oneOf(o.dateUse, DATE_USE, "next"),
+    ignoreInternal: o.ignoreInternal === true, ignoreHolds: o.ignoreHolds === true, showDone: o.showDone === true,
+    search: typeof o.search === "string" ? o.search.slice(0, 100) : "",
+    days: Number.isFinite(days) && days > 0 ? Math.min(Math.round(days), 3650) : DEFAULT_PREFS.days,
+    types: Array.isArray(o.types) ? o.types.filter((t): t is string => typeof t === "string").slice(0, 100) : [],
+    due: oneOf(o.due, DUE_FILTERS, "all"), status: o.status === "" ? "" : oneOf(o.status, STATUSES, "" as StatusKey),
+    person: typeof o.person === "string" ? o.person.slice(0, 100) : "",
+    show: { stage: s.stage !== false, records: s.records !== false, status: s.status !== false, team: s.team !== false, fee: s.fee === true },
+  };
+}
+
+export type JobLine = {
+  key: string; job: Row; client: string; clientKey: string; title: string; type: string; serviceKey: string;
+  period: string; periodEnd: string;
+  /** The date the views use (the next deadline, the statutory one or the planned day) and what kind it is. */
+  date: string; dateKind: "Internal" | "Statutory" | "Deadline" | "Planned" | "";
+  internal: string; deadline: string; planned: string;
+  state: DueState; days?: number; holdText: string;
+  stageNo: number; stageCount: number; stageName: string; lastStage: string; progress: number;
+  recordsIn: string; recordsExpected: string; chased: number; lastChased: string;
+  status: StatusKey; urgent: boolean; owner: string; doer: string; fee: number; hours: number; completed: string;
+};
+
+export type Ctx = {
+  today: string; tightDays: number;
+  clientName: (key: string) => string; serviceName: (key: string) => string; statutory: (serviceKey: string) => boolean;
+  stages: (serviceKey: string) => Row[]; doer: (job: Row, stageNo: number) => string; owner: (job: Row) => string;
+  hours: (job: Row) => number; waitingForClient: (job: Row) => boolean; finalising: (job: Row) => boolean;
+};
+
+const str = (v: unknown) => (v === undefined || v === null ? "" : String(v)).trim();
+const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
+
+/** One job, read the same way for every view. */
+export function lineOf(job: Row, c: Ctx, p: Pick<Prefs, "dateUse" | "ignoreInternal" | "ignoreHolds">): JobLine {
+  const serviceKey = str(job.ServiceKey);
+  const stages = c.stages(serviceKey);
+  const stageNo = Math.max(1, num(job.StageNo) || 1);
+  const stageCount = Math.max(stages.length, stageNo);
+  const at = (n: number) => stages.find((s) => num(s.StageNo) === n);
+  const open = isOpen(job as { Status?: string });
+  const held = isOnHold(job as { Status?: string });
+  const deadline = str(job.Deadline);
+  const internal = str(job.InternalDeadline);
+  const planned = str(job.PlannedDate);
+  let date = "", dateKind: JobLine["dateKind"] = "";
+  const statKind = c.statutory(serviceKey) ? "Statutory" : "Deadline";
+  if (p.dateUse === "planned") { date = planned; dateKind = planned ? "Planned" : ""; }
+  else if (p.dateUse === "statutory" || p.ignoreInternal || !internal || (deadline && internal >= deadline)) { date = deadline; dateKind = deadline ? statKind : ""; }
+  else { date = internal; dateKind = "Internal"; }
+  const days = date ? daysBetween(c.today, date) : undefined;
+  let state: DueState;
+  if (!open) state = "done";
+  else if (held && !p.ignoreHolds) state = "hold";
+  else if (days === undefined) state = "none";
+  else if (days < 0) state = "overdue";
+  else if (days <= c.tightDays) state = "soon";
+  else state = "later";
+  const waiting = open && c.waitingForClient(job);
+  const status: StatusKey = !open ? "done" : held ? "hold" : waiting ? "client" : c.finalising(job) ? "finalise"
+    : stageNo <= 1 && !str(job.RecordsReceived) && !num(job.ActualHours) ? "start" : "progress";
+  const progress = !open ? 100 : Math.round(((stageNo - 1) / stageCount) * 100);
+  return {
+    key: str(job.Key), job, client: c.clientName(str(job.ClientKey)) || str(job.ClientName) || "Unknown client", clientKey: str(job.ClientKey),
+    title: str(job.Title), type: c.serviceName(serviceKey) || str(job.Title) || "Other work", serviceKey,
+    period: job.PeriodEnd ? `Period to ${fmtDate(str(job.PeriodEnd))}` : "", periodEnd: str(job.PeriodEnd),
+    date, dateKind, internal, deadline, planned, state, days, holdText: held ? holdLabel(job as { Status?: string; HoldKind?: unknown }) + (str(job.HoldReason) ? `: ${str(job.HoldReason)}` : "") : "",
+    stageNo, stageCount, stageName: str(at(stageNo)?.Title) || str(job.StageName) || (open ? `Stage ${stageNo}` : "Complete"),
+    lastStage: stageNo > 1 ? str(at(stageNo - 1)?.Title) || `Stage ${stageNo - 1}` : "", progress,
+    recordsIn: str(job.RecordsReceived), recordsExpected: str(job.RecordsExpected), chased: num(job.ChaseCount), lastChased: str(job.LastChased),
+    status, urgent: str(job.Priority) === "urgent", owner: c.owner(job), doer: c.doer(job, stageNo) || c.owner(job), fee: num(job.Fee), hours: c.hours(job),
+    completed: str(job.CompletedDate),
+  };
+}
+
+/** "in 4 days", "3 days late", "today", or the hold reason when the job is on hold. */
+export function whenText(l: JobLine): string {
+  if (l.state === "hold") return l.holdText.includes(":") ? l.holdText.slice(l.holdText.indexOf(":") + 1).trim() : "";
+  if (l.state === "done") return l.completed ? `done ${fmtDate(l.completed, { year: false })}` : "done";
+  if (l.days === undefined) return "";
+  if (l.days < 0) return `${-l.days} day${l.days === -1 ? "" : "s"} late`;
+  if (l.days === 0) return "today";
+  return `in ${l.days} day${l.days === 1 ? "" : "s"}`;
+}
+
+/** The deadline chip's small label: what kind of date, or that it is on hold. */
+export const chipKind = (l: JobLine): string => (l.state === "hold" ? (l.holdText.startsWith("Waiting") ? l.holdText.split(":")[0] : "On hold") : l.dateKind);
+
+export function recordsText(l: JobLine): string {
+  if (l.recordsIn) return `Received ${fmtDate(l.recordsIn, { year: false })}`;
+  if (l.chased) return `Chased ${l.chased} time${l.chased === 1 ? "" : "s"}`;
+  if (l.recordsExpected) return `Expected ${fmtDate(l.recordsExpected, { year: false })}`;
+  return "Not received";
+}
+
+const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** The lines that pass the filters (search, days ahead, job types, due state, status, person). */
+export function filterLines(lines: JobLine[], p: Prefs, today: string): JobLine[] {
+  const q = p.search.trim().toLowerCase();
+  const until = addDays(today, p.days);
+  return lines.filter((l) => {
+    if (l.state === "done" && !p.showDone) return false;
+    if (q && ![l.client, l.type, l.title].some((t) => t.toLowerCase().includes(q))) return false;
+    if (p.types.length && !p.types.includes(l.serviceKey)) return false;
+    if (p.status && l.status !== p.status) return false;
+    if (p.person && !same(l.doer, p.person) && !same(l.owner, p.person)) return false;
+    if (l.state !== "done") {
+      if (p.due === "overdue" && l.state !== "overdue") return false;
+      if (p.due === "soon" && l.state !== "overdue" && l.state !== "soon") return false;
+      if (p.due === "hold" && l.state !== "hold") return false;
+      if (l.date && l.date > until && l.state !== "hold") return false;
+    }
+    return true;
+  });
+}
+
+const STATE_RANK: Record<DueState, number> = { overdue: 0, soon: 1, hold: 2, later: 3, none: 4, done: 5 };
+export function sortLines(lines: JobLine[], order: OrderBy): JobLine[] {
+  const byDate = (a: JobLine, b: JobLine) => (a.date || "9999").localeCompare(b.date || "9999") || a.client.localeCompare(b.client);
+  const cmp: Record<OrderBy, (a: JobLine, b: JobLine) => number> = {
+    deadline: byDate,
+    priority: (a, b) => Number(b.urgent) - Number(a.urgent) || STATE_RANK[a.state] - STATE_RANK[b.state] || byDate(a, b),
+    period: (a, b) => (a.periodEnd || "9999").localeCompare(b.periodEnd || "9999") || byDate(a, b),
+    client: (a, b) => a.client.localeCompare(b.client) || byDate(a, b),
+  };
+  return [...lines].sort(cmp[order]);
+}
+
+export type Group = { key: string; label: string; lines: JobLine[]; fee: number; tone?: "overdue" };
+
+const weekLabel = (monday: string, today: string) => `Week of ${fmtDate(monday, { weekday: true, year: false }).replace(/^Mon /, "Monday ")}${monday === mondayOf(today) ? " (this week)" : ""}`;
+
+/** Lines in groups, each group in the order the lines are sorted. Week groups run in date order with anything late first. */
+export function groupLines(lines: JobLine[], by: GroupBy, today: string): Group[] {
+  if (by === "none") return lines.length ? [{ key: "all", label: "All jobs", lines, fee: sumFee(lines) }] : [];
+  const map = new Map<string, Group>();
+  const order: string[] = [];
+  const put = (key: string, label: string, l: JobLine, tone?: "overdue") => {
+    if (!map.has(key)) { map.set(key, { key, label, lines: [], fee: 0, tone }); order.push(key); }
+    const g = map.get(key)!; g.lines.push(l); g.fee += l.fee;
+  };
+  for (const l of lines) {
+    if (by === "type") put(`t:${l.type}`, l.type, l);
+    else if (by === "status") put(`s:${l.status}`, STATUS_LABEL[l.status], l);
+    else if (by === "person") put(`p:${l.doer.toLowerCase()}`, l.doer || "Not assigned", l);
+    else if (l.state === "overdue") put("w:0late", "Overdue", l, "overdue");
+    else if (!l.date) put("w:none", "No deadline", l);
+    else { const m = mondayOf(l.date); put(`w:${m}`, weekLabel(m, today), l); }
+  }
+  const groups = order.map((k) => map.get(k)!);
+  if (by === "week") groups.sort((a, b) => a.key.localeCompare(b.key));
+  if (by === "status") { const rank = STATUSES.map(([k]) => `s:${k}`); groups.sort((a, b) => rank.indexOf(a.key) - rank.indexOf(b.key)); }
+  if (by === "type" || by === "person") groups.sort((a, b) => (a.label === "Not assigned" ? 1 : b.label === "Not assigned" ? -1 : a.label.localeCompare(b.label)));
+  return groups;
+}
+
+export const sumFee = (lines: JobLine[]) => lines.reduce((s, l) => s + l.fee, 0);
+
+export type Totals = { count: number; overdue: number; soon: number; hold: number; fee: number };
+export function totals(lines: JobLine[]): Totals {
+  const t: Totals = { count: lines.length, overdue: 0, soon: 0, hold: 0, fee: 0 };
+  for (const l of lines) { if (l.state === "overdue") t.overdue++; if (l.state === "soon") t.soon++; if (l.state === "hold") t.hold++; t.fee += l.fee; }
+  return t;
+}
+
+/** The chips that say which filters are on, each with what clearing it resets. */
+export function activeFilters(p: Prefs, typeName: (k: string) => string): { key: string; label: string; value: string; clear: Partial<Prefs> }[] {
+  const out: { key: string; label: string; value: string; clear: Partial<Prefs> }[] = [];
+  if (p.search.trim()) out.push({ key: "search", label: "Search", value: p.search.trim(), clear: { search: "" } });
+  if (p.due !== "all") out.push({ key: "due", label: "Due", value: DUE_FILTERS.find(([k]) => k === p.due)![1], clear: { due: "all" } });
+  if (p.types.length) out.push({ key: "types", label: "Job types", value: p.types.length === 1 ? typeName(p.types[0]) : `${p.types.length} chosen`, clear: { types: [] } });
+  if (p.status) out.push({ key: "status", label: "Status", value: STATUS_LABEL[p.status], clear: { status: "" } });
+  if (p.person) out.push({ key: "person", label: "Person", value: p.person, clear: { person: "" } });
+  if (p.days !== DEFAULT_PREFS.days) out.push({ key: "days", label: "Days ahead", value: String(p.days), clear: { days: DEFAULT_PREFS.days } });
+  if (p.showDone) out.push({ key: "done", label: "Showing", value: "completed jobs", clear: { showDone: false } });
+  return out;
+}
+
+/** "Grouped by job type · ordered by deadline" for the line above the jobs. */
+export function arrangeText(view: ViewKey, p: Prefs): string {
+  const order = `ordered by ${ORDER_BY.find(([k]) => k === p.order)![1].toLowerCase()}`;
+  const date = p.dateUse === "next" ? "next deadline" : p.dateUse === "statutory" ? "statutory deadline" : "planned day";
+  if (view === "calendar") return `Placed on each job's ${date} · colour shows how it stands`;
+  if (view === "workload") return `By person · jobs sit in the week of their ${date} · hours from each job's estimate`;
+  const g = p.group === "none" ? "No grouping" : `Grouped by ${GROUP_BY.find(([k]) => k === p.group)![1].toLowerCase()}`;
+  return `${g} · ${order}`;
+}
+
+/** A month to show on the calendar: weeks from Monday, with the lines on each day. */
+export function monthGrid(month: string, lines: JobLine[]): { iso: string; inMonth: boolean; lines: JobLine[] }[][] {
+  const first = `${month.slice(0, 7)}-01`;
+  const start = mondayOf(first);
+  const byDay = new Map<string, JobLine[]>();
+  for (const l of lines) if (l.date) { if (!byDay.has(l.date)) byDay.set(l.date, []); byDay.get(l.date)!.push(l); }
+  const weeks: { iso: string; inMonth: boolean; lines: JobLine[] }[][] = [];
+  let d = start;
+  do {
+    const week = [];
+    for (let i = 0; i < 7; i++) { week.push({ iso: d, inMonth: d.slice(0, 7) === first.slice(0, 7), lines: byDay.get(d) || [] }); d = addDays(d, 1); }
+    weeks.push(week);
+  } while (d.slice(0, 7) === first.slice(0, 7));
+  return weeks;
+}
+
+export function shiftMonth(month: string, by: number): string {
+  const y = Number(month.slice(0, 4)), m = Number(month.slice(5, 7)) - 1 + by;
+  const yy = y + Math.floor(m / 12), mm = ((m % 12) + 12) % 12;
+  return `${yy}-${String(mm + 1).padStart(2, "0")}-01`;
+}
+
+export const monthName = (month: string) => new Date(`${month.slice(0, 7)}-01T00:00:00Z`).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+
+export type LoadCell = { lines: JobLine[]; hours: number; capacity: number };
+export type LoadRow = { person: string; cells: LoadCell[] };
+
+/** Who has what, week by week: an Overdue column, then `weeks` weeks from this one. Jobs with no date or on hold are left out. */
+export function workload(lines: JobLine[], today: string, weeks: number, capacityFor: (monday: string) => number): { columns: { key: string; label: string; monday?: string }[]; rows: LoadRow[]; undated: number } {
+  const first = mondayOf(today);
+  const mondays = Array.from({ length: weeks }, (_, i) => addDays(first, i * 7));
+  const columns: { key: string; label: string; monday?: string }[] = [{ key: "late", label: "Overdue" }, ...mondays.map((m, i) => ({ key: m, monday: m, label: i === 0 ? "This week" : `w/c ${fmtDate(m, { year: false })}` }))];
+  const rows = new Map<string, LoadRow>();
+  let undated = 0;
+  const thisWeekCap = capacityFor(first);
+  for (const l of lines) {
+    if (l.state === "hold" || l.state === "done") continue;
+    if (!l.date) { undated++; continue; }
+    const col = l.state === "overdue" ? 0 : mondays.indexOf(mondayOf(l.date)) + 1;
+    if (col <= 0 && l.state !== "overdue") continue; // further ahead than the grid shows
+    const person = l.doer || "Not assigned";
+    const k = person.toLowerCase();
+    if (!rows.has(k)) rows.set(k, { person, cells: columns.map((c, i) => ({ lines: [], hours: 0, capacity: i === 0 ? thisWeekCap : capacityFor(c.monday!) })) });
+    const cell = rows.get(k)!.cells[col];
+    cell.lines.push(l); cell.hours += l.hours;
+  }
+  const out = [...rows.values()].sort((a, b) => (a.person === "Not assigned" ? 1 : b.person === "Not assigned" ? -1 : a.person.localeCompare(b.person)));
+  for (const r of out) for (const c of r.cells) c.hours = Math.round(c.hours * 10) / 10;
+  return { columns, rows: out, undated };
+}
+
+/** The visible lines as a spreadsheet (first row is the headings). */
+export function csvTable(lines: JobLine[]): string[][] {
+  return [
+    ["Client", "Job type", "Period end", "Next deadline", "Kind", "Internal deadline", "Statutory deadline", "Due state", "Stage", "Stage no.", "Records", "Status", "Who", "Owner", "Fee", "Urgent"],
+    ...lines.map((l) => [l.client, l.type, l.periodEnd, l.date, l.dateKind, l.internal, l.deadline, DUE_LABEL[l.state], l.stageName, `${l.stageNo} of ${l.stageCount}`, recordsText(l), STATUS_LABEL[l.status], l.doer, l.owner, l.fee ? String(l.fee) : "", l.urgent ? "Yes" : ""]),
+  ];
+}
+
+export const poundsWhole = (n: number) => `£${Math.round(n).toLocaleString("en-GB")}`;

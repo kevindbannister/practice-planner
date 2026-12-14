@@ -18,6 +18,11 @@ export const PRACTICE_ITEMS: NavItem[] = [
     V("Deadlines", [I("deadlines", "Deadlines", "#/plan/deadlines"), I("months", "Months ahead", "#/plan/months"), I("payroll", "Payroll", "#/plan/payroll")]),
     one("timesheet", "Timesheet", "#/plan/timesheet"),
   ] },
+  // every job, one way of reading it, five ways of laying it out; filters and saved views sit in the menu under the views
+  { key: "jobs", label: "Jobs", to: "#/jobs", views: [
+    one("list", "List", "#/jobs"), one("board", "Board", "#/jobs/board"), one("table", "Table", "#/jobs/table"),
+    one("calendar", "Calendar", "#/jobs/calendar"), one("workload", "Workload", "#/jobs/workload"),
+  ] },
   { key: "tasks", label: "Tasks", to: "#/plan/tasks", views: [
     V("Tasks", [I("tasks", "Open", "#/plan/tasks"), I("projects", "Projects", "#/plan/projects"), I("done", "Done", "#/plan/done")]),
     one("notes", "Notes", "#/practice/notes"),
@@ -72,7 +77,7 @@ const pathOf = (to: string) => to.replace(/^#\/?/, "").split("?")[0].replace(/\/
 const INDEX = new Map<string, { item: string; key: string }>();
 for (const it of PRACTICE_ITEMS) for (const v of it.views) for (const o of v.items) if (!INDEX.has(pathOf(o.to))) INDEX.set(pathOf(o.to), { item: it.key, key: o.key });
 /** Sections whose other pages (a client's own page, a note) still count as that item. */
-const SECTION_ITEM: Record<string, string> = { plan: "plan", clients: "clients", groups: "clients", registrations: "clients", sales: "sales", comms: "comms", files: "files", compliance: "compliance", aml: "compliance", practice: "reports", chase: "plan" };
+const SECTION_ITEM: Record<string, string> = { plan: "plan", jobs: "jobs", clients: "clients", groups: "clients", registrations: "clients", sales: "sales", comms: "comms", files: "files", compliance: "compliance", aml: "compliance", practice: "reports", chase: "plan" };
 
 /** The menu item and view a route is: `key` is "" when the route belongs to the item without being one of its tabs. */
 export function locate(parts: string[]): { item: string; key: string } | undefined {

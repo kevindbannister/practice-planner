@@ -5,7 +5,7 @@ import { PRACTICE_ITEMS, itemHref, locate } from "../src/lib/navItems";
 const at = (hash: string) => locate(hash.replace(/^#\/?/, "").split("/").filter(Boolean));
 
 test("each Practice menu item opens one page", () => {
-  assert.deepEqual(PRACTICE_ITEMS.map((i) => i.key), ["plan", "tasks", "clients", "sales", "comms", "correspondence", "files", "compliance", "reports"]);
+  assert.deepEqual(PRACTICE_ITEMS.map((i) => i.key), ["plan", "jobs", "tasks", "clients", "sales", "comms", "correspondence", "files", "compliance", "reports"]);
   assert.equal(itemHref("tasks"), "#/plan/tasks");
   assert.equal(itemHref("reports"), "#/practice");
 });
@@ -17,6 +17,9 @@ test("an address finds its menu item and view", () => {
   assert.deepEqual(at("#/comms/flagged"), { item: "comms", key: "flagged" });
   assert.deepEqual(at("#/comms/settings"), { item: "comms", key: "mailsettings" });
   assert.deepEqual(at("#/comms/letters"), { item: "correspondence", key: "letters" });
+  assert.deepEqual(at("#/jobs"), { item: "jobs", key: "list" });
+  assert.deepEqual(at("#/jobs/board"), { item: "jobs", key: "board" });
+  assert.deepEqual(at("#/jobs/workload"), { item: "jobs", key: "workload" });
   assert.deepEqual(at("#/comms/CM123"), { item: "correspondence", key: "letters" });
   assert.deepEqual(at("#/comms/new?kind=email"), { item: "correspondence", key: "letters" });
   assert.deepEqual(at("#/comms/meetings/M1"), { item: "correspondence", key: "meetings" });

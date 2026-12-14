@@ -74,6 +74,7 @@ function page<P extends object>(load: () => Promise<ComponentType<P>>) {
   });
 }
 const RegistrationsPage = page(() => import("./Registrations").then((m) => m.RegistrationsPage));
+const JobsPage = page(() => import("./JobsPage").then((m) => m.JobsPage));
 const ChasePage = page(() => import("./ChasePage").then((m) => m.ChasePage));
 const PayrollPage = page(() => import("./Payroll").then((m) => m.PayrollPage));
 const SettingsPage = page(() => import("./SettingsPage").then((m) => m.SettingsPage));
@@ -203,6 +204,8 @@ export function App({ demo }: { demo: boolean }) {
     body = <SettingsTabs current="checklists"><ChecklistsPage /></SettingsTabs>;
   } else if (section === "registrations") {
     body = <RegistrationsPage />;
+  } else if (section === "jobs") {
+    body = <JobsPage />;
   } else if (section === "focus") {
     body = <FocusPage />;
   } else if (section === "portal") {
@@ -326,7 +329,7 @@ function TopBar({ section, routeKey, demo, ready, scrolls = false }: { section: 
   const area = AREAS.find((a) => a.id === (shown || here || picked)) || AREAS[0];
   const current = navKeyOf(section);
   const pickArea = (id: AreaId) => { setShown(id); setPicked(id); try { localStorage.setItem("pp.nav.area", id); } catch { /* fine */ } };
-  const ICONS: Record<string, IconName> = { settings: "cog", tasks: "check", compliance: "scale", reports: "chart", plan: "plan", clients: "clients",  sales: "chart", comms: "mail", correspondence: "letter", files: "folder", practice: "layout", aml: "scale", papers: "list", tax: "calc", payroll: "coins", cosec: "building", reporting: "chart", advisory: "flag", taxplan: "calc" };
+  const ICONS: Record<string, IconName> = { settings: "cog", tasks: "check", compliance: "scale", reports: "chart", plan: "plan", jobs: "briefcase", clients: "clients",  sales: "chart", comms: "mail", correspondence: "letter", files: "folder", practice: "layout", aml: "scale", papers: "list", tax: "calc", payroll: "coins", cosec: "building", reporting: "chart", advisory: "flag", taxplan: "calc" };
   const AREA_ICONS: Record<AreaId, IconName> = { run: "layout", deliver: "check", grow: "chart" };
   const phoneMods = modeModules(menuKind, mode);
   const menuPrefs = useMenuPrefs();

@@ -1,0 +1,159 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  Ctx, DEFAULT_PREFS, Prefs, activeFilters, arrangeText, chipKind, csvTable, filterLines, groupLines, lineOf, monthGrid,
+  readPrefs, recordsText, shiftMonth, sortLines, totals, whenText, workload,
+} from "../src/lib/jobsView";
+import { Row } from "../src/lib/schema";
+
+const today = "2026-12-14"; // a Monday
+const stages: Record<string, Row[]> = {
+  ACCS_LTD: [1, 2, 3, 4, 5].map((n) => ({ StageNo: n, Title: ["Records in", "Records checked", "Prepare draft", "Manager review", "File"][n - 1] })),
+  VAT: [{ StageNo: 1, Title: "Import" }, { StageNo: 2, Title: "Reconcile" }, { StageNo: 3, Title: "Submit" }],
+};
+const ctx: Ctx = {
+  today, tightDays: 21,
+  clientName: (k) => ({ C1: "Harbour Joinery Ltd", C2: "Moss Architects", C3: "Calder Bakery" } as Record<string, string>)[k] || "",
+  serviceName: (k) => ({ ACCS_LTD: "Accounts", VAT: "VAT return" } as Record<string, string>)[k] || "",
+  statutory: () => true, stages: (k) => stages[k] || [], doer: (j) => String(j.Who || ""), owner: (j) => String(j.Owner || ""),
+  hours: (j) => Number(j.EstimateHours || 2), waitingForClient: (j) => j.Waiting === true, finalising: () => false,
+};
+const p = (x: Partial<Prefs> = {}): Prefs => ({ ...DEFAULT_PREFS, ...x });
+const job = (o: Row): Row => ({ Key: "J" + Math.random(), Status: "Open", StageNo: 1, ...o });
+
+test("next deadline: internal first unless ignored, statutory label, hold and overdue states", () => {
+  const j = job({ ClientKey: "C1", ServiceKey: "ACCS_LTD", InternalDeadline: "2026-12-18", Deadline: "2026-12-31", StageNo: 3, RecordsReceived: "2026-12-02", Who: "Tom" });
+  const l = lineOf(j, ctx, p());
+  assert.equal(l.date, "2026-12-18");
+  assert.equal(l.dateKind, "Internal");
+  assert.equal(l.state, "soon");
+  assert.equal(whenText(l), "in 4 days");
+  assert.equal(l.stageName, "Prepare draft");
+  assert.equal(l.lastStage, "Records checked");
+  assert.equal(l.status, "progress");
+  assert.equal(l.progress, 40);
+  const s = lineOf(j, ctx, p({ ignoreInternal: true }));
+  assert.equal(s.date, "2026-12-31");
+  assert.equal(s.dateKind, "Statutory");
+  const late = lineOf(job({ ClientKey: "C2", ServiceKey: "VAT", Deadline: "2026-12-07" }), ctx, p());
+  assert.equal(late.state, "overdue");
+  assert.equal(whenText(late), "7 days late");
+  assert.equal(late.status, "start");
+  const held = lineOf(job({ ClientKey: "C3", ServiceKey: "VAT", Deadline: "2026-12-07", Status: "On hold", HoldKind: "Client", HoldReason: "bank statements" }), ctx, p());
+  assert.equal(held.state, "hold");
+  assert.equal(held.status, "hold");
+  assert.equal(chipKind(held), "Waiting on Client");
+  assert.equal(whenText(held), "bank statements");
+  assert.equal(lineOf(held.job, ctx, p({ ignoreHolds: true })).state, "overdue");
+  // an internal date after the statutory one is ignored
+  assert.equal(lineOf(job({ InternalDeadline: "2027-02-01", Deadline: "2027-01-31" }), ctx, p()).dateKind, "Statutory");
+  // planned day
+  assert.equal(lineOf(job({ PlannedDate: "2026-12-16", Deadline: "2027-01-31" }), ctx, p({ dateUse: "planned" })).dateKind, "Planned");
+  assert.equal(lineOf(job({ ServiceKey: "VAT", Waiting: true, StageNo: 2 }), ctx, p()).status, "client");
+  assert.equal(lineOf(job({ Status: "Complete", CompletedDate: "2026-12-01" }), ctx, p()).state, "done");
+});
+
+test("records text", () => {
+  assert.equal(recordsText(lineOf(job({ RecordsReceived: "2026-12-02" }), ctx, p())), "Received 2 Dec");
+  assert.equal(recordsText(lineOf(job({ ChaseCount: 2 }), ctx, p())), "Chased 2 times");
+  assert.equal(recordsText(lineOf(job({}), ctx, p())), "Not received");
+});
+
+const sample = () => [
+  job({ Key: "a", ClientKey: "C1", ServiceKey: "ACCS_LTD", Deadline: "2026-12-31", Who: "Tom", Fee: 1450, StageNo: 2 }),
+  job({ Key: "b", ClientKey: "C2", ServiceKey: "VAT", Deadline: "2026-12-07", Who: "Amy", Fee: 180 }),
+  job({ Key: "c", ClientKey: "C3", ServiceKey: "ACCS_LTD", Deadline: "2027-05-31", Who: "Tom", Fee: 1100, Priority: "urgent" }),
+  job({ Key: "d", ClientKey: "C3", ServiceKey: "VAT", Deadline: "2026-12-18", Status: "On hold", Who: "Amy" }),
+  job({ Key: "e", ClientKey: "C1", ServiceKey: "VAT", Status: "Complete" }),
+].map((j) => lineOf(j, ctx, p()));
+
+test("filters: search, types, due, status, person, days ahead, completed", () => {
+  const ls = sample();
+  assert.deepEqual(filterLines(ls, p(), today).map((l) => l.key), ["a", "b", "c", "d"]);
+  assert.deepEqual(filterLines(ls, p({ showDone: true }), today).map((l) => l.key), ["a", "b", "c", "d", "e"]);
+  assert.deepEqual(filterLines(ls, p({ search: "calder" }), today).map((l) => l.key), ["c", "d"]);
+  assert.deepEqual(filterLines(ls, p({ types: ["VAT"] }), today).map((l) => l.key), ["b", "d"]);
+  assert.deepEqual(filterLines(ls, p({ due: "overdue" }), today).map((l) => l.key), ["b"]);
+  assert.deepEqual(filterLines(ls, p({ due: "soon" }), today).map((l) => l.key), ["a", "b"]);
+  assert.deepEqual(filterLines(ls, p({ due: "hold" }), today).map((l) => l.key), ["d"]);
+  assert.deepEqual(filterLines(ls, p({ person: "tom" }), today).map((l) => l.key), ["a", "c"]);
+  assert.deepEqual(filterLines(ls, p({ days: 30 }), today).map((l) => l.key), ["a", "b", "d"]);
+  assert.deepEqual(filterLines(ls, p({ status: "hold" }), today).map((l) => l.key), ["d"]);
+});
+
+test("ordering and grouping", () => {
+  const ls = filterLines(sample(), p(), today);
+  assert.deepEqual(sortLines(ls, "deadline").map((l) => l.key), ["b", "d", "a", "c"]);
+  assert.deepEqual(sortLines(ls, "priority").map((l) => l.key), ["c", "b", "a", "d"]);
+  assert.deepEqual(sortLines(ls, "client").map((l) => l.client), ["Calder Bakery", "Calder Bakery", "Harbour Joinery Ltd", "Moss Architects"]);
+  const byType = groupLines(sortLines(ls, "deadline"), "type", today);
+  assert.deepEqual(byType.map((g) => [g.label, g.lines.length, g.fee]), [["Accounts", 2, 2550], ["VAT return", 2, 180]]);
+  const byWeek = groupLines(sortLines(ls, "deadline"), "week", today);
+  assert.deepEqual(byWeek.map((g) => g.label), ["Overdue", "Week of Monday 14 Dec (this week)", "Week of Monday 28 Dec", "Week of Monday 31 May"]);
+  assert.equal(byWeek[0].tone, "overdue");
+  assert.deepEqual(groupLines(ls, "status", today).map((g) => g.label), ["Not started", "In progress", "On hold"]);
+  assert.deepEqual(groupLines(ls, "person", today).map((g) => g.label), ["Amy", "Tom"]);
+  assert.equal(groupLines(ls, "none", today).length, 1);
+  assert.deepEqual(groupLines([], "none", today), []);
+});
+
+test("totals, filter chips and the arrangement line", () => {
+  const ls = filterLines(sample(), p(), today);
+  assert.deepEqual(totals(ls), { count: 4, overdue: 1, soon: 1, hold: 1, fee: 2730 });
+  const chips = activeFilters(p({ search: " moss ", due: "overdue", types: ["VAT"], person: "Tom", days: 30 }), (k) => (k === "VAT" ? "VAT return" : k));
+  assert.deepEqual(chips.map((c) => `${c.label}: ${c.value}`), ["Search: moss", "Due: Overdue only", "Job types: VAT return", "Person: Tom", "Days ahead: 30"]);
+  assert.deepEqual(chips[0].clear, { search: "" });
+  assert.equal(activeFilters(p(), String).length, 0);
+  assert.equal(arrangeText("board", p({ group: "type" })), "Grouped by job type · ordered by deadline");
+  assert.equal(arrangeText("table", p({ group: "none", order: "client" })), "No grouping · ordered by client");
+  assert.match(arrangeText("calendar", p()), /next deadline/);
+});
+
+test("saved preferences are read safely", () => {
+  assert.deepEqual(readPrefs(null), DEFAULT_PREFS);
+  const r = readPrefs({ group: "nonsense", order: "priority", days: -4, types: ["VAT", 3], due: "hold", status: "zzz", show: { fee: true, stage: false }, ignoreHolds: "yes" });
+  assert.equal(r.group, "type");
+  assert.equal(r.order, "priority");
+  assert.equal(r.days, 365);
+  assert.deepEqual(r.types, ["VAT"]);
+  assert.equal(r.due, "hold");
+  assert.equal(r.status, "");
+  assert.equal(r.ignoreHolds, false);
+  assert.deepEqual(r.show, { stage: false, records: true, status: true, team: true, fee: true });
+  assert.equal(readPrefs({ days: 99999 }).days, 3650);
+});
+
+test("calendar month grid and month stepping", () => {
+  const ls = filterLines(sample(), p(), today);
+  const weeks = monthGrid("2026-12-01", ls);
+  assert.equal(weeks.length, 5);
+  assert.equal(weeks[0][0].iso, "2026-11-30");
+  assert.equal(weeks[0][0].inMonth, false);
+  assert.equal(weeks[4][6].iso, "2027-01-03");
+  const dec7 = weeks.flat().find((d) => d.iso === "2026-12-07")!;
+  assert.deepEqual(dec7.lines.map((l) => l.key), ["b"]);
+  assert.equal(shiftMonth("2026-12-01", 1), "2027-01-01");
+  assert.equal(shiftMonth("2026-01-01", -1), "2025-12-01");
+});
+
+test("workload: hours by person and week, overdue first, holds and far dates left out", () => {
+  const ls = filterLines(sample(), p(), today);
+  const w = workload(ls, today, 3, () => 37.5);
+  assert.deepEqual(w.columns.map((c) => c.label), ["Overdue", "This week", "w/c 21 Dec", "w/c 28 Dec"]);
+  assert.deepEqual(w.rows.map((r) => r.person), ["Amy", "Tom"]);
+  const amy = w.rows[0], tom = w.rows[1];
+  assert.deepEqual(amy.cells[0].lines.map((l) => l.key), ["b"]);
+  assert.equal(amy.cells[0].hours, 2);
+  assert.equal(amy.cells[1].lines.length, 0); // on hold isn't counted
+  assert.deepEqual(tom.cells[3].lines.map((l) => l.key), ["a"]); // 31 Dec is in the week of 28 Dec
+  assert.equal(tom.cells.flatMap((c) => c.lines).length, 1); // May is beyond the grid
+  assert.equal(tom.cells[1].capacity, 37.5);
+});
+
+test("export table", () => {
+  const t = csvTable(filterLines(sample(), p(), today));
+  assert.equal(t[0][0], "Client");
+  assert.equal(t.length, 5);
+  assert.equal(t[1][0], "Harbour Joinery Ltd");
+  assert.equal(t[1][9], "2 of 5");
+});

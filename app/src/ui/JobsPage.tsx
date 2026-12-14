@@ -1,0 +1,551 @@
+// Jobs: every open job in one place, as a list, a board, a table, a calendar or a workload grid. The views, saved views,
+// arrangement and filters live in the secondary menu (or a fold-out panel when that menu is folded away or on a phone);
+// the page keeps the same header, totals, actions and filter chips in every view, and a job reads the same everywhere.
+import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Row } from "../lib/schema";
+import { fmtDate, initials, resumePatch, todayIso } from "../lib/domain";
+import { readSettings, jobHours, mondayOf } from "../lib/planning";
+import { assigneeOf, ownerOf } from "../lib/jobBands";
+import { isStatutory } from "../lib/workGroups";
+import { inFinalise, waitingForClient } from "../lib/waiting";
+import {
+  DATE_USE, DEFAULT_PREFS, DUE_FILTERS, GROUP_BY, ORDER_BY, STATUSES, STATUS_LABEL, VIEWS, VIEW_GROUP,
+  Ctx, GroupBy, JobLine, Prefs, ViewKey, activeFilters, arrangeText, chipKind, csvTable, filterLines, groupLines,
+  lineOf, monthGrid, monthName, poundsWhole, readPrefs, recordsText, shiftMonth, sortLines, totals, whenText, workload,
+} from "../lib/jobsView";
+import { toCsv } from "../lib/timeReports";
+import { Icon, ItemTabs, href, useRoute } from "./bits";
+import { readSetting, useData, useIndex } from "./data";
+import { useEditor } from "./Editors";
+import { useMenuExtraSlot } from "./StripSlot";
+import { useSideFolded } from "./RailExtras";
+import { useMedia } from "./PageMenu";
+import { useStaff } from "./staffKit";
+import { downloadFile } from "./commsKit";
+
+const PREFS_KEY = "pp.jobs.prefs";
+const GROUPS_KEY = "pp.jobs.groups";
+const load = (k: string): unknown => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch { return null; } };
+const keep = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* this visit only */ } };
+
+type SavedView = { name: string; view: ViewKey; group: GroupBy; prefs: Prefs };
+const savedKey = (user: string) => `jobviews:${user.trim().toLowerCase() || "me"}`;
+const readSaved = (v: unknown): SavedView[] => (Array.isArray(v) ? v : []).filter((s) => s && typeof s.name === "string" && s.name.trim())
+  .map((s) => ({ name: String(s.name).slice(0, 60), view: (VIEWS.find(([k]) => k === s.view)?.[0] || "list") as ViewKey, group: (GROUP_BY.find(([k]) => k === s.group)?.[0] || "type") as GroupBy, prefs: readPrefs(s.prefs) })).slice(0, 30);
+
+export function JobsPage() {
+  const { parts } = useRoute();
+  const view: ViewKey = (VIEWS.find(([k]) => k === parts[1])?.[0] || "list") as ViewKey;
+  const { data, user, saveSetting, reload } = useData();
+  const idx = useIndex();
+  const { open } = useEditor();
+  const staff = useStaff();
+  const today = todayIso();
+  const settings = useMemo(() => readSettings(data.settings), [data.settings]);
+
+  const [prefs, setPrefsState] = useState<Prefs>(() => readPrefs(load(PREFS_KEY)));
+  const [groups, setGroupsState] = useState<Record<string, GroupBy>>(() => { const v = load(GROUPS_KEY); return v && typeof v === "object" ? v as Record<string, GroupBy> : {}; });
+  const group: GroupBy = GROUP_BY.some(([k]) => k === groups[view]) ? groups[view] : VIEW_GROUP[view];
+  const p: Prefs = { ...prefs, group };
+  const setPrefs = (patch: Partial<Prefs>) => setPrefsState((old) => { const next = { ...old, ...patch }; keep(PREFS_KEY, next); return next; });
+  const setGroup = (g: GroupBy) => setGroupsState((old) => { const next = { ...old, [view]: g }; keep(GROUPS_KEY, next); return next; });
+
+  const ctx: Ctx = useMemo(() => {
+    const stagesFor = (k: string) => idx.stagesByService.get(k) || [];
+    return {
+      today, tightDays: settings.tightDays,
+      clientName: (k) => String(idx.clientByKey.get(k)?.Title || ""), serviceName: (k) => idx.serviceName.get(k) || "",
+      statutory: (k) => isStatutory(data.services.find((s) => s.Key === k), k), stages: stagesFor,
+      doer: (j, n) => assigneeOf(data.clientStages, stagesFor(String(j.ServiceKey || "")), String(j.ClientKey || ""), String(j.ServiceKey || ""), n),
+      owner: (j) => ownerOf(j, idx.clientByKey.get(String(j.ClientKey || ""))), hours: (j) => jobHours(j as { EstimateHours?: number; ServiceKey?: string }, data.services),
+      waitingForClient: (j) => waitingForClient(j, stagesFor(String(j.ServiceKey || ""))), finalising: (j) => inFinalise(j),
+    };
+  }, [idx, data.services, data.clientStages, settings.tightDays, today]);
+
+  const all = useMemo(() => (prefs.showDone ? (data.jobs as Row[]) : (idx.openJobs as Row[])).map((j) => lineOf(j, ctx, prefs)),
+    [data.jobs, idx.openJobs, ctx, prefs.showDone, prefs.dateUse, prefs.ignoreInternal, prefs.ignoreHolds]); // eslint-disable-line react-hooks/exhaustive-deps
+  const lines = useMemo(() => sortLines(filterLines(all, p, today), p.order), [all, p.search, p.days, p.types, p.due, p.status, p.person, p.showDone, p.order, today]); // eslint-disable-line react-hooks/exhaustive-deps
+  const t = totals(lines);
+  const typeOptions = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const l of all) if (l.serviceKey && !seen.has(l.serviceKey)) seen.set(l.serviceKey, l.type);
+    return [...seen.entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  }, [all]);
+  const people = useMemo(() => {
+    const set = new Map<string, string>();
+    for (const n of [...staff.names, ...all.map((l) => l.doer), ...all.map((l) => l.owner)]) if (n.trim()) set.set(n.trim().toLowerCase(), n.trim());
+    return [...set.values()].sort((a, b) => a.localeCompare(b));
+  }, [staff.names, all]);
+
+  const saved = useMemo(() => readSaved(readSetting(data.settings, savedKey(user || ""))), [data.settings, user]);
+  const saveViews = (list: SavedView[]) => void saveSetting(savedKey(user || ""), list);
+  const [naming, setNaming] = useState(false);
+  const applySaved = (s: SavedView) => {
+    setPrefsState(() => { keep(PREFS_KEY, s.prefs); return s.prefs; });
+    setGroupsState((old) => { const next = { ...old, [s.view]: s.group }; keep(GROUPS_KEY, next); return next; });
+    if (s.view !== view) window.location.hash = viewHref(s.view);
+  };
+  const sameAs = (s: SavedView) => s.view === view && s.group === group && JSON.stringify(s.prefs) === JSON.stringify(prefs);
+
+  // where the controls go: the secondary menu when it's showing, else a fold-out panel above the jobs
+  const menuSlot = useMenuExtraSlot();
+  const folded = useSideFolded();
+  const wide = useMedia("(min-width: 901px)");
+  const inMenu = !!menuSlot && wide && !folded;
+
+  const controls = (
+    <JobsControls view={view} p={p} setPrefs={setPrefs} setGroup={setGroup} typeOptions={typeOptions} people={people} me={user || ""}
+      saved={saved} isSaved={sameAs} onApply={applySaved} onDelete={(s) => saveViews(saved.filter((x) => x !== s))}
+      naming={naming} setNaming={setNaming} onSave={(name) => { saveViews([...saved.filter((s) => s.name !== name), { name, view, group, prefs }]); setNaming(false); }} />
+  );
+
+  const chips = activeFilters(p, (k) => idx.serviceName.get(k) || k);
+  const exportCsv = () => downloadFile(new TextEncoder().encode("﻿" + toCsv(csvTable(lines))), `Jobs ${today}.csv`, "text/csv;charset=utf-8");
+  const openJob = (l: JobLine) => open({ kind: "job", key: l.key });
+
+  return (
+    <div className="page jb-page">
+      <ItemTabs item="jobs" />
+      {inMenu && menuSlot ? createPortal(<div className="jb-menu">{controls}</div>, menuSlot) : (
+        <details className="jb-fold">
+          <summary><Icon name="sliders" size={16} /> Views, filters and layout{chips.length ? <span className="jb-fold-n">{chips.length} on</span> : null}</summary>
+          <div className="jb-fold-body">{controls}</div>
+        </details>
+      )}
+      <div className="jb-head">
+        <div>
+          <h1>Jobs</h1>
+          <p className="muted jb-sub">{p.showDone ? "Open and completed jobs" : "Open jobs"} · next {p.days} days</p>
+        </div>
+        <div className="jb-stats" aria-label="Totals">
+          <div className="jb-stat"><b>{t.count}</b><span>{t.count === 1 ? "job" : "jobs"}</span></div>
+          <div className="jb-stat"><b className={t.overdue ? "red" : ""}>{t.overdue}</b><span>overdue</span></div>
+          <div className="jb-stat"><b>{t.soon}</b><span>due in {settings.tightDays} days</span></div>
+          <div className="jb-stat"><b className={t.hold ? "purple" : ""}>{t.hold}</b><span>on hold</span></div>
+          {t.fee > 0 && <div className="jb-stat"><b>{poundsWhole(t.fee)}</b><span>in fees</span></div>}
+        </div>
+        <div className="jb-actions">
+          <button type="button" className="btn icon-btn" aria-label="Refresh" title="Refresh" onClick={() => void reload()}><Icon name="refresh" size={16} /></button>
+          <button type="button" className="btn" onClick={exportCsv} disabled={!lines.length}><Icon name="download" size={16} /> Export</button>
+          <NewJob />
+        </div>
+      </div>
+      <div className="jb-active">
+        {chips.map((c) => (
+          <span key={c.key} className="jb-ac">{c.label}: <b>{c.value}</b>
+            <button type="button" aria-label={`Remove the ${c.label.toLowerCase()} filter`} onClick={() => setPrefs(c.clear)}><Icon name="close" size={11} /></button>
+          </span>
+        ))}
+        {chips.length > 1 && <button type="button" className="linkbtn" onClick={() => setPrefs({ ...DEFAULT_PREFS, show: prefs.show, dateUse: prefs.dateUse, order: prefs.order, ignoreHolds: prefs.ignoreHolds, ignoreInternal: prefs.ignoreInternal })}>Clear all</button>}
+        <span className="jb-arr">{arrangeText(view, p)}</span>
+      </div>
+
+      {!lines.length ? (
+        <div className="card empty jb-empty">
+          <p><strong>{all.length ? "No jobs match these filters." : "No open jobs yet."}</strong></p>
+          {all.length > 0 && chips.length > 0 && <button type="button" className="btn" onClick={() => setPrefs({ search: "", due: "all", types: [], status: "", person: "", days: DEFAULT_PREFS.days })}>Clear the filters</button>}
+        </div>
+      ) : view === "board" ? <BoardView lines={lines} p={p} today={today} onOpen={openJob} />
+        : view === "table" ? <TableView lines={lines} p={p} today={today} onOpen={openJob} />
+          : view === "calendar" ? <CalendarView lines={lines} p={p} today={today} onOpen={openJob} />
+            : view === "workload" ? <WorkloadView lines={lines} today={today} weekHours={Object.values(settings.hours).reduce((s, h) => s + Number(h || 0), 0)} onOpen={openJob} />
+              : <ListView lines={lines} p={p} today={today} onOpen={openJob} />}
+    </div>
+  );
+}
+
+const viewHref = (v: ViewKey) => (v === "list" ? "#/jobs" : `#/jobs/${v}`);
+
+/* ---------------- the controls: in the secondary menu or the fold-out panel ---------------- */
+
+function JobsControls(props: {
+  view: ViewKey; p: Prefs; setPrefs: (x: Partial<Prefs>) => void; setGroup: (g: GroupBy) => void; typeOptions: [string, string][]; people: string[]; me: string;
+  saved: SavedView[]; isSaved: (s: SavedView) => boolean; onApply: (s: SavedView) => void; onDelete: (s: SavedView) => void;
+  naming: boolean; setNaming: (b: boolean) => void; onSave: (name: string) => void;
+}) {
+  const { view, p, setPrefs, setGroup, typeOptions, people, me } = props;
+  const [name, setName] = useState("");
+  const groupable = view === "list" || view === "board" || view === "table";
+  const toggleType = (k: string) => setPrefs({ types: p.types.includes(k) ? p.types.filter((x) => x !== k) : [...p.types, k] });
+  return (
+    <div className="jb-ctl">
+      <section className="jb-sec">
+        <h2 className="jb-sec-t">Saved views</h2>
+        {props.saved.length === 0 && <p className="muted jb-note">Set the view up as you like it, then save it here.</p>}
+        <ul className="jb-saved">
+          {props.saved.map((s) => (
+            <li key={s.name}>
+              <button type="button" className={props.isSaved(s) ? "on" : ""} aria-pressed={props.isSaved(s)} onClick={() => props.onApply(s)}><Icon name="star" size={14} /><span>{s.name}</span><small>{VIEWS.find(([k]) => k === s.view)![1]}</small></button>
+              <button type="button" className="jb-x" aria-label={`Delete the saved view ${s.name}`} onClick={() => props.onDelete(s)}><Icon name="close" size={11} /></button>
+            </li>
+          ))}
+        </ul>
+        {props.naming ? (
+          <form className="jb-name" onSubmit={(e) => { e.preventDefault(); if (name.trim()) { props.onSave(name.trim().slice(0, 60)); setName(""); } }}>
+            <label className="sr-only" htmlFor="jb-view-name">Name for this view</label>
+            <input id="jb-view-name" className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. My year-end accounts" autoFocus />
+            <button type="submit" className="btn small primary" disabled={!name.trim()}>Save</button>
+            <button type="button" className="btn small" onClick={() => props.setNaming(false)}>Cancel</button>
+          </form>
+        ) : <button type="button" className="btn small" onClick={() => props.setNaming(true)}><Icon name="star" size={14} /> Save this view</button>}
+      </section>
+
+      <section className="jb-sec">
+        <h2 className="jb-sec-t">Arrange</h2>
+        {groupable && (
+          <label className="jb-field"><span>Group by</span>
+            <select className="input" aria-label="Group by" value={p.group} onChange={(e) => setGroup(e.target.value as GroupBy)}>{GROUP_BY.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+          </label>
+        )}
+        {view !== "calendar" && view !== "workload" && (
+          <label className="jb-field"><span>Order by</span>
+            <select className="input" aria-label="Order by" value={p.order} onChange={(e) => setPrefs({ order: e.target.value as Prefs["order"] })}>{ORDER_BY.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+          </label>
+        )}
+        <div className="jb-field"><span id="jb-date-l">Date to use</span>
+          <div className="jb-seg" role="group" aria-labelledby="jb-date-l">
+            {DATE_USE.map(([k, l]) => <button key={k} type="button" aria-pressed={p.dateUse === k} onClick={() => setPrefs({ dateUse: k })}>{l}</button>)}
+          </div>
+        </div>
+        <Switch label="Ignore internal deadlines" on={p.ignoreInternal} set={(v) => setPrefs({ ignoreInternal: v })} />
+        <Switch label="Ignore hold-ups" on={p.ignoreHolds} set={(v) => setPrefs({ ignoreHolds: v })} />
+        <Switch label="Show completed jobs" on={p.showDone} set={(v) => setPrefs({ showDone: v })} />
+      </section>
+
+      <section className="jb-sec">
+        <h2 className="jb-sec-t">Filters</h2>
+        <div className="jb-two jb-wide">
+          <label className="jb-field"><span>Search</span><input className="input" aria-label="Search" type="search" value={p.search} onChange={(e) => setPrefs({ search: e.target.value })} placeholder="Client or job" /></label>
+          <label className="jb-field"><span>Days ahead</span><input className="input" aria-label="Days ahead" type="number" min={1} max={3650} value={p.days} onChange={(e) => { const n = Number(e.target.value); if (n > 0) setPrefs({ days: Math.min(Math.round(n), 3650) }); }} /></label>
+        </div>
+        {typeOptions.length > 1 && (
+          <div className="jb-field"><span id="jb-types-l">Job types{p.types.length ? "" : " (all)"}</span>
+            <div className="jb-chips" role="group" aria-labelledby="jb-types-l">
+              {typeOptions.map(([k, l]) => <button key={k} type="button" className="jb-fc" aria-pressed={p.types.includes(k)} onClick={() => toggleType(k)}>{p.types.includes(k) && <Icon name="check" size={12} />}{l}</button>)}
+            </div>
+          </div>
+        )}
+        <div className="jb-two">
+          <label className="jb-field"><span>Due</span>
+            <select className="input" aria-label="Due" value={p.due} onChange={(e) => setPrefs({ due: e.target.value as Prefs["due"] })}>{DUE_FILTERS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+          </label>
+          <label className="jb-field"><span>Status</span>
+            <select className="input" aria-label="Status" value={p.status} onChange={(e) => setPrefs({ status: e.target.value as Prefs["status"] })}>
+              <option value="">Any</option>{STATUSES.filter(([k]) => k !== "done" || p.showDone).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            </select>
+          </label>
+        </div>
+        <label className="jb-field"><span>Person</span>
+          <select className="input" aria-label="Person" value={p.person} onChange={(e) => setPrefs({ person: e.target.value })}>
+            <option value="">Anyone</option>
+            {me && !people.some((n) => n.toLowerCase() === me.toLowerCase()) && <option value={me}>Me ({me})</option>}
+            {people.map((n) => <option key={n} value={n}>{n}{me && n.toLowerCase() === me.toLowerCase() ? " (me)" : ""}</option>)}
+          </select>
+        </label>
+      </section>
+
+      <section className="jb-sec">
+        <h2 className="jb-sec-t">Show on every view</h2>
+        <div className="jb-checks">
+          {([["stage", "Stage and progress"], ["records", "Records"], ["status", "Status"], ["team", "Who's doing it"], ["fee", "Fee"]] as [keyof Prefs["show"], string][]).map(([k, l]) => (
+            <label key={k}><input type="checkbox" checked={p.show[k]} onChange={(e) => setPrefs({ show: { ...p.show, [k]: e.target.checked } })} />{l}</label>
+          ))}
+        </div>
+        <button type="button" className="linkbtn jb-reset" onClick={() => setPrefs({ ...DEFAULT_PREFS })}>Reset everything</button>
+      </section>
+    </div>
+  );
+}
+
+function Switch({ label, on, set }: { label: string; on: boolean; set: (v: boolean) => void }) {
+  return <label className="jb-sw"><span>{label}</span><input type="checkbox" role="switch" checked={on} onChange={(e) => set(e.target.checked)} /></label>;
+}
+
+/* ---------------- a job, the same in every view ---------------- */
+
+export function DueChip({ l }: { l: JobLine }) {
+  const kind = chipKind(l);
+  const when = whenText(l);
+  const icon = l.state === "overdue" ? "alert" : l.state === "done" ? "check" : "clock";
+  if (!l.date && l.state !== "hold" && l.state !== "done") return <span className="jb-dl none">No deadline</span>;
+  return (
+    <span className={`jb-dl ${l.state}`}>
+      <Icon name={icon} size={12} />
+      {kind && <span className="jb-dk">{kind}</span>}
+      {l.date && <b>{fmtDate(l.date, { year: false })}</b>}
+      {when && <span>{when}</span>}
+    </span>
+  );
+}
+
+const Who = ({ l }: { l: JobLine }) => (l.doer ? <span className="jb-av" title={`${l.doer}${l.owner && l.owner !== l.doer ? ` · owner ${l.owner}` : ""}`} aria-label={l.doer}>{initials(l.doer)}</span> : <span className="muted jb-none">Not assigned</span>);
+const Records = ({ l }: { l: JobLine }) => <span className={`jb-rec${l.recordsIn ? "" : " no"}`}><Icon name="box" size={13} />{recordsText(l)}</span>;
+const Stage = ({ l, slim }: { l: JobLine; slim?: boolean }) => (
+  <div className="jb-stage">
+    {!slim && <div className="jb-stage-t"><span>{l.stageName}</span><span className="muted">{l.stageNo}/{l.stageCount}</span></div>}
+    <span className="jb-bar" role="img" aria-label={`Stage ${l.stageNo} of ${l.stageCount}`}><i style={{ width: `${Math.max(l.progress, 4)}%` }} /></span>
+    {slim && <span className="muted jb-stage-s">{l.stageName} · {l.stageNo}/{l.stageCount}</span>}
+  </div>
+);
+
+/** The same menu of things to do from every card and row; the status button opens it too. */
+function JobActions({ l, children, label, className }: { l: JobLine; children: ReactNode; label: string; className: string }) {
+  const { update } = useData();
+  const { open } = useEditor();
+  const [shown, setShown] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const ref = useRef<HTMLSpanElement>(null);
+  const today = todayIso();
+  useEffect(() => {
+    if (!shown) return;
+    const off = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setShown(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { setShown(false); ref.current?.querySelector<HTMLButtonElement>("button")?.focus(); } };
+    document.addEventListener("mousedown", off); document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", off); document.removeEventListener("keydown", esc); };
+  }, [shown]);
+  useEffect(() => { if (shown) ref.current?.querySelector<HTMLElement>(".jb-qm [role=menuitem]")?.focus(); }, [shown]);
+  const save = async (patch: Row) => { setBusy(true); try { await update("Jobs", l.job, patch); } finally { setBusy(false); setShown(false); } };
+  const openIt = () => { setShown(false); open({ kind: "job", key: l.key }); };
+  const chase = `#/comms/new?kind=email&client=${encodeURIComponent(l.clientKey)}&job=${encodeURIComponent(l.key)}&brief=${encodeURIComponent(`Chase the records for ${l.title}${l.periodEnd ? `, period to ${fmtDate(l.periodEnd)}` : ""}`)}`;
+  const done = l.state === "done";
+  return (
+    <span className="jb-qwrap" ref={ref}>
+      <button type="button" className={className} aria-haspopup="menu" aria-expanded={shown} aria-label={label} onClick={(e) => { e.stopPropagation(); setShown((s) => !s); }}>{children}</button>
+      {shown && (
+        <span className="jb-qm" role="menu" aria-label={`${l.client}: ${l.type}`} onClick={(e) => e.stopPropagation()}>
+          <button type="button" role="menuitem" onClick={openIt}><Icon name="edit" size={14} /><span>Open job</span></button>
+          {!done && l.status === "hold" && <button type="button" role="menuitem" disabled={busy} onClick={() => void save(resumePatch(l.job as Parameters<typeof resumePatch>[0], today))}><Icon name="refresh" size={14} /><span>Take off hold</span></button>}
+          {!done && l.status !== "hold" && <button type="button" role="menuitem" onClick={openIt}><Icon name="clock" size={14} /><span>Put on hold…<small>Opens the job to give a reason</small></span></button>}
+          {!done && !l.recordsIn && <button type="button" role="menuitem" disabled={busy} onClick={() => void save({ RecordsReceived: today })}><Icon name="box" size={14} /><span>Records received today</span></button>}
+          {!done && !l.recordsIn && <a role="menuitem" href={chase}><Icon name="mail" size={14} /><span>Chase records{l.lastChased ? <small>Last chased {fmtDate(l.lastChased, { year: false })}</small> : null}</span></a>}
+          {!done && <button type="button" role="menuitem" disabled={busy} onClick={() => void save({ Priority: l.urgent ? "" : "urgent" })}><Icon name="flag" size={14} /><span>{l.urgent ? "Not urgent" : "Mark as urgent"}</span></button>}
+          <span className="jb-qsep" aria-hidden="true" />
+          <a role="menuitem" href={href("clients", l.clientKey, "work")}><Icon name="user" size={14} /><span>Client's work</span></a>
+        </span>
+      )}
+    </span>
+  );
+}
+
+const Status = ({ l }: { l: JobLine }) => (
+  <JobActions l={l} className={`jb-st st-${l.status}`} label={`Status: ${STATUS_LABEL[l.status]}. Actions`}>{STATUS_LABEL[l.status]}<Icon name="down" size={11} /></JobActions>
+);
+const More = ({ l }: { l: JobLine }) => <JobActions l={l} className="jb-more" label={`Actions for ${l.client}, ${l.type}`}><Icon name="menu" size={16} /></JobActions>;
+
+function JobCard({ l, p, onOpen }: { l: JobLine; p: Prefs; onOpen: (l: JobLine) => void }) {
+  return (
+    <article className={`jb-card${l.urgent ? " urgent" : ""}`}>
+      <div className="jb-c1">
+        <div className="jb-who">
+          <button type="button" className="jb-cn" onClick={() => onOpen(l)}>{l.client}</button>
+          <div className="jb-jl">{l.type}{l.period ? ` · ${l.period}` : ""}</div>
+        </div>
+        {p.show.team && <Who l={l} />}
+        <More l={l} />
+      </div>
+      <div className="jb-c2"><DueChip l={l} />{l.urgent && <span className="jb-urgent"><Icon name="flag" size={11} />Urgent</span>}</div>
+      {p.show.stage && <Stage l={l} />}
+      {(p.show.records || p.show.status || p.show.fee) && (
+        <div className="jb-c3">
+          {p.show.records && <Records l={l} />}
+          {p.show.fee && l.fee > 0 && <span className="jb-fee">{poundsWhole(l.fee)}</span>}
+          {p.show.status && <Status l={l} />}
+        </div>
+      )}
+    </article>
+  );
+}
+
+/* ---------------- the views ---------------- */
+
+type ViewProps = { lines: JobLine[]; p: Prefs; today: string; onOpen: (l: JobLine) => void };
+
+function BoardView({ lines, p, today, onOpen }: ViewProps) {
+  const groups = groupLines(lines, p.group, today);
+  return (
+    <div className="jb-board" style={{ gridTemplateColumns: `repeat(${groups.length}, minmax(232px, 1fr))`, ["--cols" as string]: groups.length }}>
+      {groups.map((g) => (
+        <section key={g.key} className={`jb-col${g.tone ? " " + g.tone : ""}`} aria-label={g.label}>
+          <div className="jb-col-h"><h3>{g.label}</h3><span className="jb-cnt">{g.lines.length}</span>{p.show.fee && g.fee > 0 && <span className="jb-colv">{poundsWhole(g.fee)}</span>}</div>
+          {g.lines.map((l) => <JobCard key={l.key} l={l} p={p} onOpen={onOpen} />)}
+        </section>
+      ))}
+    </div>
+  );
+}
+
+function ListView({ lines, p, today, onOpen }: ViewProps) {
+  const groups = groupLines(lines, p.group, today);
+  return (
+    <div className="jb-list">
+      {groups.map((g) => (
+        <section key={g.key} className="jb-lgroup">
+          {p.group !== "none" && <div className={`jb-gh${g.tone ? " " + g.tone : ""}`}><h3>{g.label}</h3><span className="muted">{g.lines.length} {g.lines.length === 1 ? "job" : "jobs"}{g.fee > 0 ? ` · ${poundsWhole(g.fee)}` : ""}</span></div>}
+          <div className="jb-tw">
+            <table className="jb-t">
+              <thead><tr>
+                <th scope="col">Client and job</th><th scope="col">Next deadline</th>
+                {p.show.stage && <th scope="col">Stage</th>}{p.show.records && <th scope="col">Records</th>}{p.show.status && <th scope="col">Status</th>}
+                {p.show.team && <th scope="col">Who</th>}{p.show.fee && <th scope="col" className="num">Fee</th>}<th scope="col"><span className="sr-only">Actions</span></th>
+              </tr></thead>
+              <tbody>
+                {g.lines.map((l) => (
+                  <tr key={l.key}>
+                    <th scope="row"><button type="button" className="jb-cn" onClick={() => onOpen(l)}>{l.client}</button><span className="jb-jl">{l.type}{l.period ? ` · ${l.period}` : ""}</span></th>
+                    <td><DueChip l={l} />{l.urgent && <span className="jb-urgent"><Icon name="flag" size={11} />Urgent</span>}</td>
+                    {p.show.stage && <td className="jb-stage-cell"><Stage l={l} /></td>}
+                    {p.show.records && <td><Records l={l} /></td>}
+                    {p.show.status && <td><Status l={l} /></td>}
+                    {p.show.team && <td><Who l={l} /></td>}
+                    {p.show.fee && <td className="num">{l.fee ? poundsWhole(l.fee) : ""}</td>}
+                    <td className="jb-act"><More l={l} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+function TableView({ lines, p, today, onOpen }: ViewProps) {
+  const groups = groupLines(lines, p.group, today);
+  const d = (iso: string) => (iso ? fmtDate(iso) : "");
+  return (
+    <div className="jb-list">
+      {groups.map((g) => (
+        <section key={g.key} className="jb-lgroup">
+          {p.group !== "none" && <div className={`jb-gh${g.tone ? " " + g.tone : ""}`}><h3>{g.label}</h3><span className="muted">{g.lines.length} · {poundsWhole(g.fee)}</span></div>}
+          <div className="jb-tw">
+            <table className="jb-t jb-tt">
+              <thead><tr>
+                <th scope="col">Client</th><th scope="col">Job type</th><th scope="col">Period end</th><th scope="col">Next deadline</th><th scope="col">Internal</th><th scope="col">Statutory</th>
+                {p.show.stage && <><th scope="col">Stage</th><th scope="col">Last done</th></>}{p.show.records && <th scope="col">Records</th>}{p.show.status && <th scope="col">Status</th>}
+                {p.show.team && <><th scope="col">Who</th><th scope="col">Owner</th></>}<th scope="col" className="num">Fee</th><th scope="col"><span className="sr-only">Actions</span></th>
+              </tr></thead>
+              <tbody>
+                {g.lines.map((l) => (
+                  <tr key={l.key}>
+                    <th scope="row"><button type="button" className="jb-cn" onClick={() => onOpen(l)}>{l.client}</button></th>
+                    <td>{l.type}</td><td>{d(l.periodEnd)}</td><td><DueChip l={l} />{l.urgent && <span className="jb-urgent"><Icon name="flag" size={11} />Urgent</span>}</td>
+                    <td className={l.dateKind === "Internal" && l.state === "overdue" ? "jb-late" : ""}>{d(l.internal)}</td>
+                    <td className={l.dateKind !== "Internal" && l.state === "overdue" ? "jb-late" : ""}>{d(l.deadline)}</td>
+                    {p.show.stage && <><td className="jb-stage-cell"><Stage l={l} slim /></td><td>{l.lastStage}</td></>}
+                    {p.show.records && <td><Records l={l} /></td>}
+                    {p.show.status && <td><Status l={l} /></td>}
+                    {p.show.team && <><td>{l.doer || <span className="muted">Not assigned</span>}</td><td>{l.owner}</td></>}
+                    <td className="num">{l.fee ? poundsWhole(l.fee) : ""}</td>
+                    <td className="jb-act"><More l={l} /></td>
+                  </tr>
+                ))}
+              </tbody>
+              {groups.length === 1 && <tfoot><tr><th scope="row">{g.lines.length} jobs</th><td colSpan={5 + (p.show.stage ? 2 : 0) + (p.show.records ? 1 : 0) + (p.show.status ? 1 : 0) + (p.show.team ? 2 : 0)} /><td className="num">{poundsWhole(g.fee)}</td><td /></tr></tfoot>}
+            </table>
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+function CalendarView({ lines, p, today, onOpen }: ViewProps) {
+  const [month, setMonth] = useState(`${today.slice(0, 7)}-01`);
+  const [picked, setPicked] = useState(today);
+  const weeks = monthGrid(month, lines);
+  const day = lines.filter((l) => l.date === picked);
+  const undated = lines.filter((l) => !l.date).length;
+  return (
+    <>
+      <div className="jb-calbar">
+        <button type="button" className="btn icon-btn" aria-label="Previous month" onClick={() => setMonth(shiftMonth(month, -1))}><Icon name="left" size={16} /></button>
+        <button type="button" className="btn icon-btn" aria-label="Next month" onClick={() => setMonth(shiftMonth(month, 1))}><Icon name="right" size={16} /></button>
+        <h2>{monthName(month)}</h2>
+        <button type="button" className="btn small" onClick={() => { setMonth(`${today.slice(0, 7)}-01`); setPicked(today); }}>Today</button>
+        <span className="jb-legend"><span className="jb-dl overdue">Overdue</span><span className="jb-dl soon">Due soon</span><span className="jb-dl hold">On hold</span><span className="jb-dl later">Later</span></span>
+      </div>
+      <div className="jb-calwrap">
+        <div className="jb-cal" role="grid" aria-label={monthName(month)}>
+          <div className="jb-dow" role="row">{["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => <span key={d} role="columnheader">{d}</span>)}</div>
+          {weeks.map((w) => (
+            <div className="jb-week" role="row" key={w[0].iso}>
+              {w.map((c) => (
+                <div key={c.iso} role="gridcell" className={`jb-day${c.inMonth ? "" : " out"}${c.iso === today ? " today" : ""}${c.iso === picked ? " picked" : ""}`}>
+                  <button type="button" className="jb-dn" aria-label={`${fmtDate(c.iso, { weekday: true })}${c.lines.length ? `, ${c.lines.length} job${c.lines.length === 1 ? "" : "s"}` : ""}`} aria-pressed={c.iso === picked} onClick={() => setPicked(c.iso)}>{Number(c.iso.slice(8))}</button>
+                  {c.lines.slice(0, 3).map((l) => <button key={l.key} type="button" className={`jb-ev ${l.state}`} title={`${l.client} · ${l.type}`} onClick={() => onOpen(l)}>{l.client} · {l.type}</button>)}
+                  {c.lines.length > 3 && <button type="button" className="jb-more-ev" onClick={() => setPicked(c.iso)}>{c.lines.length - 3} more</button>}
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+        <aside className="jb-dayp" aria-label={fmtDate(picked, { weekday: true })}>
+          <div><h3>{fmtDate(picked, { weekday: true })}</h3><p className="muted">{day.length ? `${day.length} job${day.length === 1 ? "" : "s"}` : "Nothing due"}{undated ? ` · ${undated} with no date not shown` : ""}</p></div>
+          {day.map((l) => <JobCard key={l.key} l={l} p={p} onOpen={onOpen} />)}
+        </aside>
+      </div>
+    </>
+  );
+}
+
+function WorkloadView({ lines, today, weekHours, onOpen }: { lines: JobLine[]; today: string; weekHours: number; onOpen: (l: JobLine) => void }) {
+  const { columns, rows, undated } = workload(lines, today, 6, () => weekHours);
+  const thisWeek = mondayOf(today);
+  // late work still has to be done, so it counts towards this week
+  const nowHours = (r: (typeof rows)[number]) => Math.round((r.cells[0].hours + r.cells[1].hours) * 10) / 10;
+  const over = rows.filter((r) => nowHours(r) > r.cells[1].capacity && r.person !== "Not assigned");
+  return (
+    <>
+      {over.length > 0 && <div className="jb-alert" role="status"><Icon name="alert" size={16} /><span><b>{over.map((r) => r.person).join(", ")} {over.length === 1 ? "has" : "have"} more booked this week than {weekHours} hours.</b> Open a job to move it to someone else.</span></div>}
+      <div className="jb-tw">
+        <table className="jb-t jb-wl">
+          <thead><tr><th scope="col">Person</th>{columns.map((c) => <th key={c.key} scope="col" aria-current={c.monday === thisWeek ? "date" : undefined}>{c.label}</th>)}</tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.person}>
+                <th scope="row"><span className="jb-pers">{r.person !== "Not assigned" ? <span className="jb-av">{initials(r.person)}</span> : null}<b>{r.person}</b></span></th>
+                {r.cells.map((c, i) => {
+                  const hrs = i === 1 ? nowHours(r) : c.hours;
+                  const pc = c.capacity ? Math.min(100, Math.round((hrs / c.capacity) * 100)) : 0;
+                  const lvl = hrs > c.capacity ? "over" : pc >= 75 ? "mid" : "";
+                  return (
+                    <td key={columns[i].key}>
+                      <div className="jb-wcell">
+                        {i === 0 ? (c.hours > 0 && <div className="jb-hrs over">{c.hours}h late</div>) : <div className={`jb-hrs${lvl === "over" ? " over" : ""}`}>{hrs}h of {c.capacity}h{i === 1 && r.cells[0].hours > 0 ? " (with late work)" : ""}</div>}
+                        {i > 0 && <span className={`jb-hb ${lvl}`} role="img" aria-label={`${pc}% booked`}><i style={{ width: `${pc}%` }} /></span>}
+                        {c.lines.map((l) => <button key={l.key} type="button" className={`jb-ev ${l.state}`} title={`${l.client} · ${l.type} · ${l.hours}h`} onClick={() => onOpen(l)}>{l.client} · {l.type}</button>)}
+                      </div>
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="muted jb-note">Hours come from each job's estimate; a week holds {weekHours} hours, from the working hours in Settings. Jobs on hold{undated ? `, and ${undated} with no date,` : ""} aren't shown.</p>
+    </>
+  );
+}
+
+function NewJob() {
+  const { data } = useData();
+  const { open } = useEditor();
+  const [asking, setAsking] = useState(false);
+  const [client, setClient] = useState("");
+  const clients = useMemo(() => data.clients.filter((c) => c.Status !== "Archived" && c.Archived !== true).sort((a, b) => String(a.Title).localeCompare(String(b.Title))), [data.clients]);
+  if (!asking) return <button type="button" className="btn primary" onClick={() => setAsking(true)}><Icon name="plus" size={16} /> New job</button>;
+  return (
+    <form className="jb-new" onSubmit={(e) => { e.preventDefault(); if (client) { open({ kind: "newJob", clientKey: client }); setAsking(false); setClient(""); } }}>
+      <label className="sr-only" htmlFor="jb-new-client">Client for the new job</label>
+      <select id="jb-new-client" className="input" value={client} onChange={(e) => setClient(e.target.value)} autoFocus>
+        <option value="">Choose a client…</option>
+        {clients.map((c) => <option key={String(c.Key)} value={String(c.Key)}>{String(c.Title)}</option>)}
+      </select>
+      <button type="submit" className="btn primary" disabled={!client}>Next</button>
+      <button type="button" className="btn" onClick={() => setAsking(false)}>Cancel</button>
+    </form>
+  );
+}

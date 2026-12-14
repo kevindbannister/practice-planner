@@ -1,0 +1,90 @@
+import { boot, url } from '../harness.mjs';
+import { mkdirSync } from 'node:fs';
+const results = []; const check = (n, ok, x = '') => results.push(`${ok ? 'PASS' : 'FAIL'} ${n}${x ? ` — ${x}` : ''}`);
+const { b, page, errs, base } = await boot({ width: 1440, height: 900 });
+mkdirSync(`${base}/jobs`, { recursive: true });
+
+await page.goto(url('#/jobs')); await page.waitForTimeout(2500);
+check('list opens with the Jobs heading', await page.locator('.jb-head h1', { hasText: 'Jobs' }).count() === 1);
+const views = await page.locator('.rail .rail-link, .rail .rail-sub a').allInnerTexts();
+check('views in the secondary menu', ['List', 'Board', 'Table', 'Calendar', 'Workload'].every((v) => views.some((t) => t.trim() === v)), views.join(', '));
+check('filters sit in the secondary menu', await page.locator('.rail-extra .jb-ctl').count() === 1);
+const rows = await page.locator('.jb-t tbody tr').count();
+check('list shows jobs', rows > 0, String(rows));
+check('list grouped by week', await page.locator('.jb-gh h3').count() > 0, (await page.locator('.jb-gh h3').allInnerTexts()).join(' / '));
+const count = Number(await page.locator('.jb-stat b').first().innerText());
+check('totals agree with the rows', count === rows, `${count} vs ${rows}`);
+await page.screenshot({ path: `${base}/jobs/list.png` });
+
+// the same job reads the same way on the board
+const first = (await page.locator('.jb-t tbody th .jb-cn').first().innerText()).trim();
+await page.locator('.rail a', { hasText: /^Board$/ }).click(); await page.waitForTimeout(1200);
+check('board view', /#\/jobs\/board/.test(page.url()) && await page.locator('.jb-col').count() > 0);
+check('board cards match the list', await page.locator('.jb-card .jb-cn').count() === rows);
+check('first job is on the board', await page.locator('.jb-card .jb-cn', { hasText: first }).count() > 0, first);
+check('board grouped by job type', /Grouped by job type/.test(await page.locator('.jb-arr').innerText()));
+await page.screenshot({ path: `${base}/jobs/board.png` });
+
+// grouping is per view; filters are shared
+await page.locator('.rail-extra').getByLabel('Group by').selectOption('status'); await page.waitForTimeout(500);
+check('board regroups by status', /Grouped by status/.test(await page.locator('.jb-arr').innerText()));
+await page.locator('.rail-extra').getByLabel('Search').fill(first.slice(0, 6)); await page.waitForTimeout(500);
+const found = await page.locator('.jb-card').count();
+check('search filters and shows a chip', found > 0 && found <= rows && await page.locator('.jb-ac', { hasText: 'Search' }).count() === 1, String(found));
+await page.locator('.jb-ac button').first().click(); await page.waitForTimeout(400);
+check('removing the chip clears the search', await page.locator('.jb-card').count() === rows && await page.locator('.rail-extra').getByLabel('Search').inputValue() === '');
+
+// actions menu and status button
+await page.locator('.jb-card .jb-more').first().click(); await page.waitForTimeout(300);
+const items = await page.locator('.jb-qm [role=menuitem]').allInnerTexts();
+check('actions menu', items.some((t) => /Open job/.test(t)) && items.some((t) => /urgent/i.test(t)), items.join(' | '));
+await page.screenshot({ path: `${base}/jobs/actions.png` });
+await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+check('escape closes it', await page.locator('.jb-qm').count() === 0);
+await page.locator('.jb-card .jb-st').first().click(); await page.waitForTimeout(200);
+await page.locator('.jb-qm [role=menuitem]', { hasText: 'Open job' }).click(); await page.waitForTimeout(1200);
+check('status opens the same menu; Open job opens the job panel', await page.locator('.drawer, [role=dialog]').count() > 0);
+await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+
+// urgent toggle saves
+await page.goto(url('#/jobs/table')); await page.waitForTimeout(1500);
+check('table view', await page.locator('.jb-tt').count() === 1 && await page.locator('.jb-tt tbody tr').count() === rows);
+const urgentBefore = await page.locator('.jb-tt .jb-urgent').count();
+await page.locator('.jb-tt .jb-more').first().click(); await page.waitForTimeout(200);
+await page.locator('.jb-qm [role=menuitem]', { hasText: /urgent/i }).click(); await page.waitForTimeout(1200);
+check('marking urgent saves and shows', Math.abs(await page.locator('.jb-tt .jb-urgent').count() - urgentBefore) === 1, `${urgentBefore} -> ${await page.locator('.jb-tt .jb-urgent').count()}`);
+await page.screenshot({ path: `${base}/jobs/table.png` });
+
+await page.goto(url('#/jobs/calendar')); await page.waitForTimeout(1500);
+check('calendar month', await page.locator('.jb-week').count() >= 4 && await page.locator('.jb-day.today').count() === 1);
+await page.screenshot({ path: `${base}/jobs/calendar.png` });
+await page.locator('.jb-cal button[aria-label="Next month"], .jb-calbar button[aria-label="Next month"]').click(); await page.waitForTimeout(300);
+check('calendar moves month', await page.locator('.jb-day.today').count() === 0);
+
+await page.goto(url('#/jobs/workload')); await page.waitForTimeout(1500);
+check('workload grid', await page.locator('.jb-wl thead th').count() === 8, String(await page.locator('.jb-wl thead th').count()));
+await page.screenshot({ path: `${base}/jobs/workload.png` });
+
+// save a view and use it
+await page.goto(url('#/jobs/board')); await page.waitForTimeout(1200);
+await page.locator('.rail-extra').getByLabel('Due', { exact: true }).selectOption('soon'); await page.waitForTimeout(300);
+await page.getByRole('button', { name: 'Save this view' }).click();
+await page.getByLabel('Name for this view').fill('Urgent board'); await page.getByRole('button', { name: 'Save', exact: true }).click(); await page.waitForTimeout(1200);
+check('saved view listed and lit', await page.locator('.jb-saved button.on', { hasText: 'Urgent board' }).count() === 1);
+await page.locator('.rail-extra').getByLabel('Due', { exact: true }).selectOption('all'); await page.waitForTimeout(300);
+await page.goto(url('#/jobs')); await page.waitForTimeout(1200);
+await page.locator('.jb-saved button', { hasText: 'Urgent board' }).click(); await page.waitForTimeout(1200);
+check('saved view returns to the board with its filter', /#\/jobs\/board/.test(page.url()) && await page.locator('.rail-extra').getByLabel('Due', { exact: true }).inputValue() === 'soon');
+
+// export
+const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export' }).click()]);
+check('export downloads a CSV', /^Jobs .*\.csv$/.test(dl.suggestedFilename()), dl.suggestedFilename());
+
+// menu folded away / phone: the controls fold out on the page
+await page.setViewportSize({ width: 390, height: 844 }); await page.goto(url('#/jobs')); await page.waitForTimeout(1500);
+check('phone: controls fold out on the page', await page.locator('details.jb-fold').count() === 1);
+check('phone: no sideways scroll', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+await page.screenshot({ path: `${base}/jobs/phone.png`, fullPage: true });
+check('no page errors', errs.length === 0, errs.join(' | '));
+console.log(results.join('\n'));
+await b.close();
