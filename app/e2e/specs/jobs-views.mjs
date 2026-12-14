@@ -46,7 +46,15 @@ check('Columns sit beside Export, not in the menu', await page.locator('.jb-acti
 check('no separate Due dropdown or internal-deadline switch', await page.locator('.rail-extra').getByLabel('Due', { exact: true }).count() === 0 && await page.locator('.rail-extra', { hasText: 'Ignore internal deadlines' }).count() === 0);
 await arrange();
 check('the Arrange panel opens under the search row', await arrBtn.getAttribute('aria-expanded') === 'true' && await page.locator('.rail-extra .jb-arrp').getByLabel('Group by').count() === 1);
-check('Ignore hold-ups is in the Arrange panel', await page.locator('.rail-extra .jb-arrp').getByRole('switch', { name: 'Ignore hold-ups' }).count() === 1);
+check('Ignore on-hold jobs is in the Arrange panel', await page.locator('.rail-extra .jb-arrp').getByRole('switch', { name: 'Ignore on-hold jobs' }).count() === 1);
+{
+  const held = await page.locator('.jb-t tbody tr', { hasText: 'ON HOLD' }).count();
+  const before = await page.locator('.jb-t tbody tr').count();
+  await page.locator('.rail-extra .jb-arrp').getByRole('switch', { name: 'Ignore on-hold jobs' }).click(); await page.waitForTimeout(300);
+  check('ignoring on-hold jobs leaves them out altogether', held > 0 && await page.locator('.jb-t tbody tr', { hasText: 'ON HOLD' }).count() === 0 && await page.locator('.jb-t tbody tr').count() === before - held && await page.locator('.jb-ac', { hasText: 'on-hold jobs' }).count() === 1, `${held} held of ${before}`);
+  await page.locator('.rail-extra .jb-arrp').getByRole('switch', { name: 'Ignore on-hold jobs' }).click(); await page.waitForTimeout(300);
+  check('and turning it off brings them back', await page.locator('.jb-t tbody tr').count() === before);
+}
 const sizes = await page.evaluate(() => ({ sel: document.querySelector('.rail-extra select').getBoundingClientRect().height, sw: document.querySelector('.rail-extra .jb-sw input').getBoundingClientRect().height }));
 check('search box is compact', (await page.locator('.rail-extra .jb-search input').boundingBox()).height <= 32);
 check('menu controls are compact', sizes.sel <= 32 && sizes.sw <= 18, JSON.stringify(sizes));
@@ -88,6 +96,13 @@ check('quick picks fit without clipping', await page.evaluate(() => { const m = 
   const xmas = await page.locator('.jb-card').count();
   check('Xmas shows jobs due by 31 Dec', /due by Xmas \(31 Dec/.test(await page.locator('.jb-sub').innerText()) && xmas <= rows && await page.locator('.jb-ac', { hasText: 'Due by' }).count() === 1, `${xmas} of ${rows}`);
   check('picking a date swaps days ahead for a date box', await ex.getByLabel('Due by', { exact: true }).count() === 1 && await ex.getByLabel('Days ahead', { exact: true }).count() === 0 && await ex.getByRole('button', { name: 'By a date' }).getAttribute('aria-pressed') === 'true');
+  await ex.getByRole('button', { name: 'Due by 31 January' }).click(); await page.waitForTimeout(300);
+  const jan = await page.locator('.jb-card').count();
+  await ex.getByRole('button', { name: 'Due by Xmas' }).click(); await page.waitForTimeout(300);
+  const back = await page.locator('.jb-card').count();
+  await page.reload(); await page.waitForTimeout(2500);
+  const fresh = await page.locator('.jb-card').count();
+  check('switching 31 Jan to Xmas recalculates the list', jan >= xmas && back === xmas && fresh === xmas, `xmas ${xmas}, jan ${jan}, back ${back}, fresh ${fresh}`);
   await ex.getByLabel('Due by', { exact: true }).fill('2099-01-01'); await page.waitForTimeout(300);
   check('a typed due date is used', /due by 1 Jan 2099/.test(await page.locator('.jb-sub').innerText()) && await ex.locator('.jb-pick[aria-pressed="true"]').count() === 0);
   await ex.getByRole('button', { name: 'Days ahead' }).click(); await page.waitForTimeout(300);
@@ -143,7 +158,7 @@ check('calendar moves month', await page.locator('.jb-day.today').count() === 0)
 
 await page.goto(url('#/jobs/workload')); await page.waitForTimeout(1500);
 check('workload grid', await page.locator('.jb-wl thead th').count() === 8, String(await page.locator('.jb-wl thead th').count()));
-await arrange(); check('Ignore hold-ups is there on Workload too', await page.locator('.rail-extra .jb-arrp').getByRole('switch', { name: 'Ignore hold-ups' }).count() === 1); await page.keyboard.press('Escape');
+await arrange(); check('Ignore on-hold jobs is there on Workload too', await page.locator('.rail-extra .jb-arrp').getByRole('switch', { name: 'Ignore on-hold jobs' }).count() === 1); await page.keyboard.press('Escape');
 await page.screenshot({ path: `${base}/jobs/workload.png` });
 
 // save a view and use it

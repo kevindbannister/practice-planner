@@ -44,7 +44,8 @@ test("next deadline: internal first unless ignored, statutory label, hold and ov
   assert.equal(held.status, "hold");
   assert.equal(chipKind(held), "Waiting on Client");
   assert.equal(whenText(held), "bank statements");
-  assert.equal(lineOf(held.job, ctx, p({ ignoreHolds: true })).state, "overdue");
+  assert.equal(filterLines([held], p({ ignoreHolds: true }), today).length, 0); // ignored altogether
+  assert.equal(filterLines([held], p(), today).length, 1);
   // an internal date after the statutory one is ignored
   assert.equal(lineOf(job({ InternalDeadline: "2027-02-01", Deadline: "2027-01-31" }), ctx, p()).dateKind, "Statutory");
   // planned day

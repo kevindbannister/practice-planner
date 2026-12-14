@@ -67,8 +67,8 @@ export function JobsPage() {
   }, [idx, data.services, data.clientStages, settings.tightDays, today]);
 
   const all = useMemo(() => (prefs.showDone ? (data.jobs as Row[]) : (idx.openJobs as Row[])).map((j) => lineOf(j, ctx, prefs)),
-    [data.jobs, idx.openJobs, ctx, prefs.showDone, prefs.dateUse, prefs.ignoreHolds]); // eslint-disable-line react-hooks/exhaustive-deps
-  const lines = useMemo(() => sortLines(filterLines(all, p, today), p.order), [all, p.search, p.days, p.types, p.due, p.status, p.person, p.showDone, p.order, today]); // eslint-disable-line react-hooks/exhaustive-deps
+    [data.jobs, idx.openJobs, ctx, prefs.showDone, prefs.dateUse]); // eslint-disable-line react-hooks/exhaustive-deps
+  const lines = useMemo(() => sortLines(filterLines(all, p, today), p.order), [all, p.search, p.days, p.until, p.types, p.due, p.status, p.person, p.showDone, p.ignoreHolds, p.order, today]); // eslint-disable-line react-hooks/exhaustive-deps
   const t = totals(lines);
   const typeOptions = useMemo(() => {
     const seen = new Map<string, string>();
@@ -225,7 +225,7 @@ function JobsControls(props: {
               </div>
               <small className="muted jb-help">{DATE_HELP[p.dateUse]}</small>
             </div>
-            <Switch label="Ignore hold-ups" on={p.ignoreHolds} set={(v) => setPrefs({ ignoreHolds: v })} />
+            <Switch label="Ignore on-hold jobs" on={p.ignoreHolds} set={(v) => setPrefs(v && p.status === "hold" ? { ignoreHolds: v, status: "" } : { ignoreHolds: v })} />
             {view === "list" && <Switch label="Compact rows, every column" on={p.compact} set={(v) => setPrefs({ compact: v })} />}
             {view !== "workload" && <Switch label="Show completed jobs" on={p.showDone} set={(v) => setPrefs({ showDone: v })} />}
           </div>
@@ -290,7 +290,7 @@ function JobsControls(props: {
           )}
           <label className="jb-field"><span>Status</span>
             <select className="input" aria-label="Status" value={p.status} onChange={(e) => setPrefs({ status: e.target.value as Prefs["status"] })}>
-              <option value="">Any</option>{STATUSES.filter(([k]) => k !== "done" || p.showDone).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+              <option value="">Any</option>{STATUSES.filter(([k]) => (k !== "done" || p.showDone) && (k !== "hold" || !p.ignoreHolds)).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
             </select>
           </label>
           <label className="jb-field"><span>Someone else's jobs</span>

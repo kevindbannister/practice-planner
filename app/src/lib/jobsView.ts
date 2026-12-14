@@ -89,7 +89,7 @@ const str = (v: unknown) => (v === undefined || v === null ? "" : String(v)).tri
 const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
 
 /** One job, read the same way for every view. */
-export function lineOf(job: Row, c: Ctx, p: Pick<Prefs, "dateUse" | "ignoreHolds">): JobLine {
+export function lineOf(job: Row, c: Ctx, p: Pick<Prefs, "dateUse">): JobLine {
   const serviceKey = str(job.ServiceKey);
   const stages = c.stages(serviceKey);
   const stageNo = Math.max(1, num(job.StageNo) || 1);
@@ -108,7 +108,7 @@ export function lineOf(job: Row, c: Ctx, p: Pick<Prefs, "dateUse" | "ignoreHolds
   const days = date ? daysBetween(c.today, date) : undefined;
   let state: DueState;
   if (!open) state = "done";
-  else if (held && !p.ignoreHolds) state = "hold";
+  else if (held) state = "hold";
   else if (days === undefined) state = "none";
   else if (days < 0) state = "overdue";
   else if (days <= c.tightDays) state = "soon";
@@ -196,6 +196,8 @@ export function filterLines(lines: JobLine[], p: Prefs, today: string): JobLine[
   const sunday = addDays(mondayOf(today), 6);
   return lines.filter((l) => {
     if (l.state === "done" && !p.showDone) return false;
+    // "Ignore on-hold jobs": they're left out altogether
+    if (p.ignoreHolds && l.state === "hold") return false;
     if (q && ![l.client, l.type, l.title].some((t) => t.toLowerCase().includes(q))) return false;
     if (p.types.length && !p.types.includes(l.serviceKey)) return false;
     if (p.status && l.status !== p.status) return false;
@@ -271,12 +273,13 @@ export function activeFilters(p: Prefs, typeName: (k: string) => string, today: 
   if (p.person) out.push({ key: "person", label: "Person", value: p.person, clear: { person: "" } });
   if (p.until) out.push({ key: "days", label: "Due by", value: rangeText(p, today).replace(/^due by /, ""), clear: { until: "" } });
   else if (p.days !== DEFAULT_PREFS.days) out.push({ key: "days", label: "Days ahead", value: String(p.days), clear: { days: DEFAULT_PREFS.days } });
+  if (p.ignoreHolds) out.push({ key: "holds", label: "Hiding", value: "on-hold jobs", clear: { ignoreHolds: false } });
   if (p.showDone) out.push({ key: "done", label: "Showing", value: "completed jobs", clear: { showDone: false } });
   return out;
 }
 
 /** What the Filters heading's "Clear" and the page's "Clear all" reset: the filters, not how the jobs are arranged or shown. */
-export const CLEAR_FILTERS: Partial<Prefs> = { search: "", due: "all", types: [], status: "", person: "", days: DEFAULT_PREFS.days, until: "", showDone: false };
+export const CLEAR_FILTERS: Partial<Prefs> = { search: "", due: "all", types: [], status: "", person: "", days: DEFAULT_PREFS.days, until: "", showDone: false, ignoreHolds: false };
 
 /** The one-tap filters at the top of the menu. Each says whether it's on and what pressing it changes. */
 export function quickFilters(p: Prefs, me: string): { key: string; label: string; short: string; on: boolean; patch: Partial<Prefs> }[] {
@@ -307,7 +310,7 @@ export function arrangeShort(view: ViewKey, p: Prefs): string {
   if (view === "list" || view === "board") bits.push(GROUP_BY.find(([k]) => k === p.group)![1], ORDER_BY.find(([k]) => k === p.order)![1]);
   if (p.dateUse !== "next") bits.push(p.dateUse === "statutory" ? "Statutory" : "Planned");
   if (view === "list" && p.compact) bits.push("Compact");
-  if (p.ignoreHolds) bits.push("Holds ignored");
+  if (p.ignoreHolds) bits.push("On-hold hidden");
   if (p.showDone && view !== "workload") bits.push("With completed");
   return bits.join(" · ") || "Next deadline";
 }
