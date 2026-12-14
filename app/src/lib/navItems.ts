@@ -23,9 +23,11 @@ export const PRACTICE_ITEMS: NavItem[] = [
     one("list", "List", "#/jobs"), one("board", "Board", "#/jobs/board"),
     one("calendar", "Calendar", "#/jobs/calendar"), one("workload", "Workload", "#/jobs/workload"),
   ] },
+  // every client's tasks, laid out like Jobs: the views are buttons, with Projects, Done and Notes as pages under them
   { key: "tasks", label: "Tasks", to: "#/plan/tasks", views: [
-    V("Tasks", [I("tasks", "Open", "#/plan/tasks"), I("projects", "Projects", "#/plan/projects"), I("done", "Done", "#/plan/done")]),
-    one("notes", "Notes", "#/practice/notes"),
+    one("tasks", "List", "#/plan/tasks"), one("board", "Board", "#/plan/tasks/board"), one("calendar", "Calendar", "#/plan/tasks/calendar"),
+    one("timeline", "Timeline", "#/plan/tasks/timeline"), one("map", "Mind map", "#/plan/tasks/map"),
+    one("projects", "Projects", "#/plan/projects"), one("done", "Done", "#/plan/done"), one("notes", "Notes", "#/practice/notes"),
   ] },
   { key: "clients", label: "Clients", to: "#/clients", views: [
     one("groups", "Groups", "#/clients"), one("all", "All clients", "#/clients/all"), one("active", "Active clients", "#/clients/active"),
@@ -66,7 +68,7 @@ export const itemHref = (key: string): string => navItem(key)?.to || `#/${key}`;
 
 /** Addresses that belong to a view without being its own tab (a lead's page is under Leads). Matched on the path's start. */
 const ALIAS: [string, string][] = [
-  ["jobs/table", "jobs"],
+  ["jobs/table", "jobs"], ["plan/tasks/table", "plan/tasks"], ["plan/tasks/mindmap", "plan/tasks/map"],
   ["plan/week", "plan"], ["plan/inbox", "plan/today"], ["plan/unblock", "plan/today"], ["plan/history", "plan/done"], ["chase", "plan/today"],
   ["practice/overview", "practice"], ["practice/notes", "practice/notes"],
   ["sales/reports", "sales"], ["sales/onboarding", "sales/engagements"], ["sales/onboard", "sales/engagements"], ["sales/engagement", "sales/engagements"],

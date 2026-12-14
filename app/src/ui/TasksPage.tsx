@@ -1,0 +1,327 @@
+// The Tasks page, laid out like Jobs: the views (List, Board, Calendar, Timeline, Mind map) are buttons in the secondary menu, with
+// search, one-tap filters, saved views and filters under them, and the arrangement behind an icon beside search. The page has a heading
+// with totals, the filters that are on as removable chips, and the tasks. Tasks are the same records as everywhere else and change only
+// through useTaskChanges (so undo and the rules about who can move a task where still apply). Pure logic is in lib/work/taskPage.ts.
+import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { fmtDate, todayIso } from "../lib/domain";
+import { Row } from "../lib/schema";
+import { WorkTask, readTask, statusLabel } from "../lib/work/model";
+import { DUE_OPTIONS, Extra, applyExtra, peopleOf } from "../lib/work/taskFilters";
+import { blockedTaskKeys } from "../lib/work/readiness";
+import { FILTERS, GroupBy, childProgress, filterCounts, filterTasks, groupTasks } from "../lib/work/tasks";
+import { START_KEY, readStartRules } from "../lib/jobBands";
+import { isJobItem, jobKeyOf, nestUnderJobs, readyJobItems } from "../lib/work/jobItems";
+import {
+  DEFAULT_TASK_PREFS, PRIORITIES, TASK_GROUPS, TASK_VIEWS, TaskPrefs, TaskView, clearTaskFilters, readTaskPrefs, readyTaskViews,
+  taskArrangeShort, taskArrangeText, taskChips, taskCsv, taskQuick, taskTotals, taskViewHref, taskViewOf,
+} from "../lib/work/taskPage";
+import { toCsv } from "../lib/timeReports";
+import { Icon, ItemTabs, useRoute } from "./bits";
+import { readSetting, useData } from "./data";
+import { useWorld } from "./DependencyPanel";
+import { useEditor } from "./Editors";
+import { useMenuExtraSlot } from "./StripSlot";
+import { useSideFolded } from "./RailExtras";
+import { useMedia } from "./PageMenu";
+import { downloadFile } from "./commsKit";
+import { BulkAdd, QuickAdd, TaskLine, UndoBar, useTaskChanges } from "./taskKit";
+import { BoardView, CalendarView, MindMapView, TableView, TimelineView } from "./ClientTaskViews";
+import { Switch, useDismiss } from "./JobsPage";
+
+const PREFS_KEY = "pp.tasks.prefs";
+const load = (k: string): unknown => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : undefined; } catch { return undefined; } };
+const keep = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* this visit only */ } };
+
+type SavedView = { name: string; view: TaskView; prefs: TaskPrefs };
+const savedKey = (user: string) => `taskviews:${user.trim().toLowerCase() || "me"}`;
+const readSaved = (v: unknown): SavedView[] => (Array.isArray(v) ? v : []).filter((s) => s && typeof s.name === "string" && s.name.trim())
+  .map((s) => { const v = taskViewOf(s.view); const prefs = readTaskPrefs(s.prefs); return { name: String(s.name).slice(0, 60), view: v.view, prefs: v.compact ? { ...prefs, compact: true } : prefs }; }).slice(0, 30);
+
+export function TasksPage() {
+  const { parts } = useRoute();
+  const { view } = taskViewOf(parts[2]);
+  const { data, user, saveSetting, reload } = useData();
+  const k = useTaskChanges();
+  const { open } = useEditor();
+  const today = todayIso();
+  const me = user || "";
+
+  const [p, setP] = useState<TaskPrefs>(() => readTaskPrefs(load(PREFS_KEY)));
+  const setPrefs = (next: TaskPrefs) => { setP(next); keep(PREFS_KEY, next); };
+  const patch = (x: Partial<TaskPrefs>) => setPrefs({ ...p, ...x });
+  const setEx = (x: Partial<Extra>) => setPrefs({ ...p, ex: { ...p.ex, ...x } });
+  // old links to the Table and Mind map views
+  useEffect(() => {
+    if (parts[2] === "table") { setPrefs({ ...p, compact: true }); window.history.replaceState(null, "", "#/plan/tasks"); window.dispatchEvent(new HashChangeEvent("hashchange")); }
+    else if (parts[2] === "mindmap") { window.history.replaceState(null, "", "#/plan/tasks/map"); window.dispatchEvent(new HashChangeEvent("hashchange")); }
+  }, [parts[2]]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const clientTitle = (key: string) => String(data.clients.find((c) => c.Key === key)?.Title || "");
+  const jobTitle = (key: string) => { const j = data.jobs.find((x) => x.Key === key); return j ? String(j.Title || j.ServiceKey || key) : key; };
+  const rules = useMemo(() => readStartRules(readSetting(data.settings, START_KEY)), [data.settings]);
+  const world = useWorld();
+  const blocked = useMemo(() => blockedTaskKeys(world), [world]);
+  const allTasks = useMemo(() => k.rows.filter((r) => !!r.ClientKey).map(readTask), [k.rows]);
+  const allJobs = useMemo(() => readyJobItems(data.jobs as Row[], undefined, rules, today), [data.jobs, rules, today]);
+
+  /** The tasks (and jobs ready to do) that a set of preferences shows: the same rules as a client's Tasks tab. */
+  const pick = (q: TaskPrefs) => {
+    const tasks = filterTasks(applyExtra(allTasks, q.ex, today, clientTitle), q.show, today, blocked);
+    const jobs = q.jobs && ["outstanding", "ours", "overdue"].includes(q.show)
+      ? applyExtra(allJobs, q.ex, today, clientTitle).filter((j) => q.show !== "overdue" || (!!j.dueDate && j.dueDate < today)) : [];
+    return { tasks, jobs };
+  };
+  const { tasks: shown, jobs: jobItems } = useMemo(() => pick(p), [allTasks, allJobs, p, blocked, data.clients, today]); // eslint-disable-line react-hooks/exhaustive-deps
+  const countWith = (q: TaskPrefs) => { const r = pick(q); return r.tasks.length + r.jobs.length; };
+  const itemsRaw = useMemo(() => [...jobItems, ...nestUnderJobs(shown, jobItems)], [jobItems, shown]);
+  // every item says whose it is, except in the list grouped by client (its headings say so)
+  const byClient = (view === "list" && !p.compact && p.group === "client") || (view === "map" && p.mapGroup === "client");
+  const items = useMemo(() => itemsRaw.map((t) => (t.clientKey && !byClient ? { ...t, title: `${clientTitle(t.clientKey)} · ${t.title}` } : t)), [itemsRaw, byClient, data.clients]); // eslint-disable-line react-hooks/exhaustive-deps
+  const t = taskTotals(itemsRaw, today);
+  const counts = filterCounts(applyExtra(allTasks, p.ex, today, clientTitle), today, blocked);
+
+  const saved = useMemo(() => readSaved(readSetting(data.settings, savedKey(me))), [data.settings, me]);
+  const saveViews = (list: SavedView[]) => void saveSetting(savedKey(me), list);
+  const [naming, setNaming] = useState(false);
+  const ready = readyTaskViews(me, p);
+  const applySaved = (s: SavedView) => { setPrefs(s.prefs); if (s.view !== view) window.location.hash = taskViewHref(s.view); };
+  const sameAs = (s: SavedView) => s.view === view && JSON.stringify(s.prefs) === JSON.stringify(p);
+
+  const menuSlot = useMenuExtraSlot();
+  const folded = useSideFolded();
+  const wide = useMedia("(min-width: 901px)");
+  const inMenu = !!menuSlot && wide && !folded;
+  const chips = taskChips(p, clientTitle);
+
+  const controls = (
+    <TasksControls view={view} p={p} setPrefs={setPrefs} patch={patch} setEx={setEx} me={me} countWith={countWith} filtersOn={chips.length} counts={counts}
+      clients={data.clients} people={peopleOf(allTasks)} ready={ready} saved={saved} isSaved={sameAs} onApply={applySaved}
+      onDelete={(s) => saveViews(saved.filter((x) => x !== s))} naming={naming} setNaming={setNaming}
+      onSave={(name) => { saveViews([...saved.filter((s) => s.name !== name), { name, view, prefs: p }]); setNaming(false); }} />
+  );
+
+  const exportCsv = () => downloadFile(new TextEncoder().encode("﻿" + toCsv(taskCsv(itemsRaw, clientTitle, jobTitle))), `Tasks ${today}.csv`, "text/csv;charset=utf-8");
+  const change = (key: string, spec: Parameters<typeof k.one>[1], label: string) => void k.one(key, spec, label);
+  const common = { tasks: items, change, toggle: (x: WorkTask) => void k.toggle(x), jobTitle };
+  const jobLine = (x: WorkTask) => [x.jobKey ? `Job: ${jobTitle(x.jobKey)}` : "", x.followUpDate ? `Follow up ${x.followUpDate}` : "", x.blockedReason ? `Blocked: ${x.blockedReason}` : ""].filter(Boolean).join(" · ");
+  const groups = groupTasks(p.group === "none" ? items.filter((x) => !x.parentKey || !items.some((q) => q.key === x.parentKey)) : items, p.group, { today, jobTitle, clientTitle });
+  const kids = (key: string) => items.filter((x) => x.parentKey === key);
+  const mapGroups = useMemo(() => { const g = groupTasks(items, p.mapGroup, { today, jobTitle, clientTitle }); return p.mapGroup === "job" && jobItems.length ? g.map((x) => ({ ...x, label: "" })) : g; }, [items, p.mapGroup, jobItems]); // eslint-disable-line react-hooks/exhaustive-deps
+  const line = (x: WorkTask, nested = false) => isJobItem(x) ? (
+    <li key={x.key} className="tk-jobrow" onClick={() => open({ kind: "job", key: jobKeyOf(x) })}>
+      <span className="chip tv-jobtag">Job</span>
+      <button type="button" className="linkbtn tk-jobt" onClick={(e) => { e.stopPropagation(); open({ kind: "job", key: jobKeyOf(x) }); }}>{x.title}</button>
+      {x.owner && <span className="muted">{x.owner}</span>}
+      {x.dueDate && <span className={`chip${x.dueDate < today ? " red" : ""}`}>{x.dueDate < today ? "Was due" : "Due"} {fmtDate(x.dueDate, { year: false })}</span>}
+    </li>
+  ) : <TaskLine key={x.key} t={nested ? x : { ...x, parentKey: p.group === "none" ? "" : x.parentKey }} onToggle={() => void k.toggle(x)} onPriority={(pr) => void k.one(x.key, { priority: pr }, "Priority set")} onDue={(d) => void k.one(x.key, { due: d || null }, "Due date set")} subline={jobLine(x)} childCount={childProgress(k.rows, x.key)} />;
+
+  return (
+    <div className="page jb-page tk-page">
+      <ItemTabs item="tasks" />
+      {inMenu && menuSlot ? createPortal(<div className="jb-menu">{controls}</div>, menuSlot) : (
+        <details className="jb-fold">
+          <summary><Icon name="sliders" size={16} /> Views, filters and layout{chips.length ? <span className="jb-fold-n">{chips.length} on</span> : null}</summary>
+          <div className="jb-fold-body">{controls}</div>
+        </details>
+      )}
+      <div className="jb-head">
+        <div>
+          <h1>Tasks</h1>
+          <p className="muted jb-sub">{FILTERS.find(([f]) => f === p.show)![1]} for every client{p.jobs ? ", with jobs ready to do" : ""}</p>
+        </div>
+        <div className="jb-stats" aria-label="Totals">
+          <div className="jb-stat"><b>{t.count}</b><span>{t.count === 1 ? "item" : "items"}</span></div>
+          <div className="jb-stat"><b className={t.overdue ? "red" : ""}>{t.overdue}</b><span>overdue</span></div>
+          <div className="jb-stat"><b>{t.week}</b><span>due in 7 days</span></div>
+          <div className="jb-stat"><b className={t.high ? "red" : ""}>{t.high}</b><span>high priority</span></div>
+          <div className="jb-stat"><b className={t.waiting ? "purple" : ""}>{t.waiting}</b><span>waiting</span></div>
+        </div>
+        <div className="jb-actions">
+          <button type="button" className="btn icon-btn" aria-label="Refresh" title="Refresh" onClick={() => void reload()}><Icon name="refresh" size={16} /></button>
+          <button type="button" className="btn" onClick={exportCsv} disabled={!itemsRaw.length}><Icon name="download" size={16} /> Export</button>
+          <NewTask clients={data.clients} chosen={p.ex.client} />
+        </div>
+      </div>
+      <div className="jb-active">
+        {chips.map((c) => (
+          <span key={c.key} className="jb-ac">{c.label}: <b>{c.value}</b>
+            <button type="button" aria-label={`Remove the ${c.label.toLowerCase()} filter`} onClick={() => setPrefs(c.next)}><Icon name="close" size={11} /></button>
+          </span>
+        ))}
+        {chips.length > 1 && <button type="button" className="linkbtn" onClick={() => setPrefs(clearTaskFilters(p))}>Clear all</button>}
+        <span className="jb-arr">{taskArrangeText(view, p)}</span>
+      </div>
+      {p.ex.client && <QuickAdd key={p.ex.client} context={{ clientKey: p.ex.client }} placeholder={`Add a task for ${clientTitle(p.ex.client)} and press Enter`} />}
+      <UndoBar undo={k.undo} error={k.error} onUndo={() => void k.undoNow()} onClose={k.dismissUndo} />
+
+      {items.length === 0 ? (
+        <div className="card empty jb-empty">
+          <p><strong>{allTasks.length || allJobs.length ? "Nothing matches these filters." : "No tasks yet."}</strong></p>
+          {chips.length > 0 && <button type="button" className="btn" onClick={() => setPrefs(clearTaskFilters(p))}>Clear the filters</button>}
+        </div>
+      ) : view === "board" ? <BoardView {...common} />
+        : view === "calendar" ? <CalendarView {...common} />
+          : view === "timeline" ? <TimelineView {...common} />
+            : view === "map" ? <MindMapView client="All clients" groups={mapGroups} />
+              : p.compact ? <TableView {...common} />
+                : (
+                  <div className="tk-list">
+                    {groups.map((g) => (
+                      <section key={g.key} className="cu-group tk-group" data-status={p.group === "status" ? g.key : undefined} aria-label={g.label || "Tasks"}>
+                        {g.label && <h3 className="cu-gh"><span className="cu-pill">{p.group === "status" ? statusLabel(g.label) : g.label}</span> <span className="cu-count">{g.tasks.length}</span></h3>}
+                        <ul className="plain" style={{ margin: 0 }}>{g.tasks.map((x) => <span key={x.key} style={{ display: "contents" }}>{line(x)}{p.group === "none" && kids(x.key).map((c) => line(c, true))}</span>)}</ul>
+                      </section>
+                    ))}
+                  </div>
+                )}
+      {p.ex.client && <BulkAdd context={{ clientKey: p.ex.client }} />}
+    </div>
+  );
+}
+
+/* ---------------- the controls: in the secondary menu or the fold-out panel ---------------- */
+
+const FOLDS_KEY = "pp.tasks.folds";
+
+function TasksControls(props: {
+  view: TaskView; p: TaskPrefs; setPrefs: (x: TaskPrefs) => void; patch: (x: Partial<TaskPrefs>) => void; setEx: (x: Partial<Extra>) => void; me: string;
+  countWith: (q: TaskPrefs) => number; filtersOn: number; counts: Record<string, number>; clients: Row[]; people: string[];
+  ready: SavedView[]; saved: SavedView[]; isSaved: (s: SavedView) => boolean; onApply: (s: SavedView) => void; onDelete: (s: SavedView) => void;
+  naming: boolean; setNaming: (b: boolean) => void; onSave: (name: string) => void;
+}) {
+  const { view, p, setPrefs, patch, setEx, me } = props;
+  const [name, setName] = useState("");
+  const [folds, setFoldsState] = useState<Record<string, boolean>>(() => { const v = load(FOLDS_KEY); return v && typeof v === "object" ? v as Record<string, boolean> : {}; });
+  const isOpenFold = (k: string, d: boolean) => (typeof folds[k] === "boolean" ? folds[k] : d);
+  const toggleFold = (k: string, d: boolean) => setFoldsState((old) => { const next = { ...old, [k]: !isOpenFold(k, d) }; keep(FOLDS_KEY, next); return next; });
+  const [arranging, setArranging] = useState(false);
+  const topRef = useRef<HTMLDivElement>(null);
+  useDismiss(topRef, arranging, () => setArranging(false));
+  const arrangeChanged = (view === "list" && (p.compact || p.group !== DEFAULT_TASK_PREFS.group)) || (view === "map" && p.mapGroup !== DEFAULT_TASK_PREFS.mapGroup) || !p.jobs;
+  const quick = taskQuick(p, me);
+  const clients = useMemo(() => [...props.clients].filter((c) => c.Status !== "Archived" && c.Archived !== true).sort((a, b) => String(a.Title).localeCompare(String(b.Title))), [props.clients]);
+  const fold = (k: string, d: boolean, title: string, summary: string, extra: ReactNode, body: ReactNode) => {
+    const isOpen = isOpenFold(k, d);
+    return (
+      <section className={`jb-sec jb-fsec${isOpen ? " open" : ""}`}>
+        <h2 className="jb-sec-t jb-sec-row">
+          <button type="button" className="jb-fbtn" aria-expanded={isOpen} aria-controls={`tk-f-${k}`} onClick={() => toggleFold(k, d)}>
+            <span className="jb-chev" aria-hidden="true"><Icon name="right" size={12} /></span>{title}{summary && <small>{summary}</small>}
+          </button>
+          {extra}
+        </h2>
+        {isOpen && <div className="jb-fbody" id={`tk-f-${k}`}>{body}</div>}
+      </section>
+    );
+  };
+  const savedItem = (s: SavedView, own: boolean) => (
+    <li key={s.name}>
+      <button type="button" className={props.isSaved(s) ? "on" : ""} aria-pressed={props.isSaved(s)} onClick={() => props.onApply(s)}><Icon name={own ? "star" : "spark"} size={14} /><span>{s.name}</span><small>{TASK_VIEWS.find(([k]) => k === s.view)![1]}</small></button>
+      {own && <button type="button" className="jb-x" aria-label={`Delete the saved view ${s.name}`} onClick={() => props.onDelete(s)}><Icon name="close" size={11} /></button>}
+    </li>
+  );
+  return (
+    <div className="jb-ctl">
+      <div className="jb-top" ref={topRef}>
+        <div className="jb-toprow">
+          <label className="jb-search"><Icon name="search" size={14} />
+            <input className="input" aria-label="Search" type="search" value={p.ex.q} onChange={(e) => setEx({ q: e.target.value })} placeholder="Search" title="Search tasks or clients" />
+          </label>
+          <button type="button" className={`jb-arrbtn${arrangeChanged ? " changed" : ""}`} aria-label="Arrange" aria-expanded={arranging} aria-controls="tk-arrp" title={`Arrange: ${taskArrangeShort(view, p)}`} onClick={() => setArranging(!arranging)}><Icon name="sliders" size={16} /></button>
+        </div>
+        {arranging && (
+          <div className="jb-arrp" id="tk-arrp" role="group" aria-label="Arrange">
+            <div className="jb-arrh"><b>Arrange</b><button type="button" className="jb-x" aria-label="Close arrange" onClick={() => setArranging(false)}><Icon name="close" size={11} /></button></div>
+            {view === "list" && !p.compact && (
+              <label className="jb-field"><span>Group by</span>
+                <select className="input" aria-label="Group by" value={p.group} onChange={(e) => patch({ group: e.target.value as GroupBy })}>{TASK_GROUPS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+              </label>
+            )}
+            {view === "map" && (
+              <label className="jb-field"><span>Branches</span>
+                <select className="input" aria-label="Branches" value={p.mapGroup} onChange={(e) => patch({ mapGroup: e.target.value as GroupBy })}>{TASK_GROUPS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+              </label>
+            )}
+            {view === "list" && <Switch label="Compact rows, every column" on={p.compact} set={(v) => patch({ compact: v })} />}
+            <Switch label="Show jobs ready to do" on={p.jobs} set={(v) => patch({ jobs: v })} />
+            <small className="muted jb-help">Jobs that can be worked on now and aren't finished. Change them on the job.</small>
+          </div>
+        )}
+        <div className="jb-quick" role="group" aria-label="Quick filters">
+          {quick.map((q) => {
+            const n = q.on ? props.countWith(p) : props.countWith(q.next);
+            return <button key={q.key} type="button" className="jb-qf" aria-pressed={q.on} aria-label={`${q.label}, ${n}`} title={q.label} onClick={() => setPrefs(q.next)}><span>{q.short}</span><b>{n}</b></button>;
+          })}
+        </div>
+      </div>
+
+      {fold("saved", true, "Saved views", props.saved.length ? String(props.saved.length) : "",
+        <button type="button" className="jb-add" aria-label="Save this view" title="Save this view" aria-expanded={props.naming} onClick={() => { props.setNaming(!props.naming); if (!isOpenFold("saved", true)) toggleFold("saved", true); }}><Icon name="plus" size={14} /></button>,
+        <>
+          {props.naming ? (
+            <form className="jb-name" onSubmit={(e) => { e.preventDefault(); if (name.trim()) { props.onSave(name.trim().slice(0, 60)); setName(""); } }}>
+              <label className="sr-only" htmlFor="tk-view-name">Name for this view</label>
+              <input id="tk-view-name" className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. My client chasers" autoFocus />
+              <button type="submit" className="btn small primary" disabled={!name.trim()}>Save</button>
+              <button type="button" className="btn small" onClick={() => props.setNaming(false)}>Cancel</button>
+            </form>
+          ) : null}
+          <ul className="jb-saved">{props.saved.map((s) => savedItem(s, true))}</ul>
+          {props.saved.length === 0 && !props.naming && <p className="muted jb-note">Set the view up as you like it, then press + to save it. Or start from one of these:</p>}
+          <ul className="jb-saved jb-ready" aria-label="Ready-made views">{props.ready.filter((r) => !props.saved.some((s) => s.name === r.name)).map((s) => savedItem(s, false))}</ul>
+        </>)}
+
+      {fold("filters", true, "Filters", props.filtersOn ? `${props.filtersOn} on` : "",
+        props.filtersOn ? <button type="button" className="jb-clear" onClick={() => setPrefs(clearTaskFilters(p))}>Clear</button> : null,
+        <>
+          <label className="jb-field"><span>Show</span>
+            <select className="input" aria-label="Show" value={p.show} onChange={(e) => patch({ show: e.target.value as TaskPrefs["show"] })}>
+              {FILTERS.map(([f, l]) => <option key={f} value={f}>{l} ({props.counts[f] ?? 0})</option>)}
+            </select>
+          </label>
+          <label className="jb-field"><span>Client</span>
+            <select className="input" aria-label="Client" value={p.ex.client} onChange={(e) => setEx({ client: e.target.value })}>
+              <option value="">All clients</option>{clients.map((c) => <option key={String(c.Key)} value={String(c.Key)}>{String(c.Title)}</option>)}
+            </select>
+          </label>
+          <label className="jb-field"><span>Someone else's tasks</span>
+            <select className="input" aria-label="Person" value={p.ex.person} onChange={(e) => setEx({ person: e.target.value })}>
+              <option value="">Anyone</option>{props.people.map((n) => <option key={n} value={n}>{n}{me && n.toLowerCase() === me.toLowerCase() ? " (me)" : ""}</option>)}
+            </select>
+          </label>
+          <div className="jb-two">
+            <label className="jb-field"><span>Priority</span>
+              <select className="input" aria-label="Priority" value={p.ex.priority} onChange={(e) => setEx({ priority: e.target.value })}>{PRIORITIES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+            </label>
+            <label className="jb-field"><span>Due</span>
+              <select className="input" aria-label="Due" value={p.ex.due} onChange={(e) => setEx({ due: e.target.value as Extra["due"] })}>{DUE_OPTIONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+            </label>
+          </div>
+        </>)}
+
+      <button type="button" className="linkbtn jb-reset" onClick={() => setPrefs({ ...DEFAULT_TASK_PREFS })}>Reset everything</button>
+    </div>
+  );
+}
+
+/** "New task": choose the client, then type the task. */
+function NewTask({ clients, chosen }: { clients: Row[]; chosen: string }) {
+  const [asking, setAsking] = useState(false);
+  const [client, setClient] = useState(chosen);
+  const list = useMemo(() => clients.filter((c) => c.Status !== "Archived" && c.Archived !== true).sort((a, b) => String(a.Title).localeCompare(String(b.Title))), [clients]);
+  if (!asking) return <button type="button" className="btn primary" onClick={() => { setClient(chosen); setAsking(true); }}><Icon name="plus" size={16} /> New task</button>;
+  const name = String(list.find((c) => c.Key === client)?.Title || "");
+  return (
+    <div className="jb-new tk-new">
+      <label className="sr-only" htmlFor="tk-new-client">Client for the new task</label>
+      <select id="tk-new-client" className="input" value={client} onChange={(e) => setClient(e.target.value)} autoFocus={!client}>
+        <option value="">Choose a client…</option>
+        {list.map((c) => <option key={String(c.Key)} value={String(c.Key)}>{String(c.Title)}</option>)}
+      </select>
+      {client && <QuickAdd key={client} context={{ clientKey: client }} placeholder={`A task for ${name}, then Enter`} />}
+      <button type="button" className="btn" onClick={() => setAsking(false)}>Done</button>
+    </div>
+  );
+}

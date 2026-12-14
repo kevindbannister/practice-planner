@@ -315,7 +315,7 @@ const DATE_HELP: Record<Prefs["dateUse"], string> = {
 };
 
 /** Closes a pop-out when you click outside it or press Escape. */
-function useDismiss(ref: { current: HTMLElement | null }, open: boolean, close: () => void) {
+export function useDismiss(ref: { current: HTMLElement | null }, open: boolean, close: () => void) {
   useEffect(() => {
     if (!open) return;
     const away = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) close(); };
@@ -372,7 +372,7 @@ function Columns({ show, set }: { show: Prefs["show"]; set: (s: Prefs["show"]) =
   );
 }
 
-function Switch({ label, on, set }: { label: string; on: boolean; set: (v: boolean) => void }) {
+export function Switch({ label, on, set }: { label: string; on: boolean; set: (v: boolean) => void }) {
   return <label className="jb-sw"><span>{label}</span><input type="checkbox" role="switch" checked={on} onChange={(e) => set(e.target.checked)} /></label>;
 }
 

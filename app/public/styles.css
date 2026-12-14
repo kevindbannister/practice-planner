@@ -8021,3 +8021,19 @@ html[data-text] .dtype-pick, html[data-text] .dtype-pick select { max-width: 100
 .jb-st { max-width: 100%; }
 .jb-stl { min-width: 0; max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
 .jb-st svg { flex: none; }
+
+/* V44.1 Tasks laid out like Jobs (the shell uses the jb-* styles; these are the task list's own pieces) */
+.tk-list { display: flex; flex-direction: column; gap: 14px; }
+.tk-group { background: var(--surface); border: 1px solid var(--line-2); border-radius: 14px; padding: 10px 14px 6px; box-shadow: 0 1px 2px rgba(0, 0, 0, .03); }
+.tk-group .cu-gh { margin: 2px 0 6px; }
+.tk-jobrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line, #e3e7ee); cursor: pointer; }
+.tk-jobrow:last-child { border-bottom: 0; }
+.tk-jobt { flex: 1 1 180px; text-align: left; min-height: 36px; font-weight: 600; }
+.tk-new { flex-wrap: wrap; }
+.tk-new .input:first-child { max-width: 220px; }
+.tk-new > :nth-child(3) { flex: 1 1 260px; min-width: 220px; }
+.tk-page > .row-wrap:has(> input) { max-width: 720px; }
+/* every block of view buttons: slim rectangles, two to a row (Jobs has four, Tasks five) */
+.rail-btns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.rail-btns .rail-btn { flex-direction: row; justify-content: flex-start; gap: 6px; min-height: 32px; padding: 0 8px; border-radius: 8px; font-size: 12.5px; }
+.rail-btns .rail-btn svg { flex: none; }

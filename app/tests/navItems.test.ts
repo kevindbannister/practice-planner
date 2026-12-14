@@ -28,6 +28,10 @@ test("an address finds its menu item and view", () => {
   assert.deepEqual(at("#/comms/payments"), { item: "sales", key: "payments" });
   assert.deepEqual(at("#/plan/week"), { item: "plan", key: "week" });
   assert.deepEqual(at("#/plan/tasks"), { item: "tasks", key: "tasks" });
+  assert.deepEqual(at("#/plan/tasks/board"), { item: "tasks", key: "board" });
+  assert.deepEqual(at("#/plan/tasks/map"), { item: "tasks", key: "map" });
+  assert.deepEqual(at("#/plan/tasks/table"), { item: "tasks", key: "tasks" });
+  assert.deepEqual(at("#/plan/tasks/mindmap"), { item: "tasks", key: "map" });
   assert.deepEqual(at("#/plan/history"), { item: "tasks", key: "done" });
   assert.deepEqual(at("#/plan/overview"), { item: "reports", key: "overview" });
   assert.deepEqual(at("#/sales/fees"), { item: "reports", key: "fees" });
