@@ -57,7 +57,7 @@ export function DeadlineChip({ job, today = todayIso() }: { job: Job; today?: st
 
 export type IconName =
   | "check" | "close" | "search" | "left" | "right" | "alert" | "plan" | "clients" | "groups" | "settings" | "sun" | "moon"
-  | "plus" | "grip" | "mail" | "print" | "download" | "spark" | "home" | "clock" | "chart" | "building" | "list" | "flag" | "up" | "down" | "letter" | "refresh" | "copy" | "cog" | "layout" | "user" | "box" | "bank" | "coins" | "calc" | "book" | "scale" | "form" | "edit" | "briefcase" | "menu" | "star" | "sliders" | "folder" | "file" | "tree" | "cal31";
+  | "plus" | "grip" | "mail" | "print" | "download" | "spark" | "home" | "clock" | "chart" | "building" | "list" | "flag" | "up" | "down" | "letter" | "refresh" | "copy" | "cog" | "layout" | "user" | "box" | "bank" | "coins" | "calc" | "book" | "scale" | "form" | "edit" | "briefcase" | "menu" | "star" | "sliders" | "folder" | "file" | "tree" | "cal31" | "reply" | "replyAll" | "forward" | "trash" | "junk" | "popout" | "more";
 
 export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
   const common = { width: size, height: size, viewBox: "0 0 16 16", fill: "none", "aria-hidden": true } as const;
@@ -136,6 +136,20 @@ export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
       return <svg {...common}><path d="M4 1.8h5.5L12.5 5v9.2H4z" {...stroke} /><path d="M9.3 1.8V5h3.2M6 8h4.5M6 10.5h4.5" {...stroke} /></svg>;
     case "mail":
       return <svg {...common}><rect x="1.5" y="3" width="13" height="10" rx="2" {...stroke} /><path d="M2 4.5l6 4.5 6-4.5" {...stroke} /></svg>;
+    case "reply":
+      return <svg {...common}><path d="M6.5 3.5L2.5 7.5l4 4" {...stroke} /><path d="M2.8 7.5h6.7a4 4 0 0 1 4 4v1" {...stroke} /></svg>;
+    case "replyAll":
+      return <svg {...common}><path d="M8 3.5L4 7.5l4 4M4.5 3.5L.8 7.5l3.7 4" {...stroke} /><path d="M4.3 7.5h5.7a4 4 0 0 1 4 4v1" {...stroke} /></svg>;
+    case "forward":
+      return <svg {...common}><path d="M9.5 3.5l4 4-4 4" {...stroke} /><path d="M13.2 7.5H6.5a4 4 0 0 0-4 4v1" {...stroke} /></svg>;
+    case "trash":
+      return <svg {...common}><path d="M2.5 4.2h11M6.3 4V2.4h3.4V4M4 4.2l.7 9.4h6.6l.7-9.4M6.7 6.7v4.4M9.3 6.7v4.4" {...stroke} /></svg>;
+    case "junk":
+      return <svg {...common}><circle cx="8" cy="8" r="6" {...stroke} /><path d="M3.8 3.8l8.4 8.4" {...stroke} /></svg>;
+    case "popout":
+      return <svg {...common}><path d="M9.5 2h4.5v4.5M14 2L8 8" {...stroke} /><path d="M12.5 9.5v3.5a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1h3.5" {...stroke} /></svg>;
+    case "more":
+      return <svg {...common}><circle cx="3.5" cy="8" r="1.1" fill="currentColor" /><circle cx="8" cy="8" r="1.1" fill="currentColor" /><circle cx="12.5" cy="8" r="1.1" fill="currentColor" /></svg>;
     case "print":
       return <svg {...common}><path d="M4 6V1.5h8V6M4 12H2.5a1 1 0 01-1-1V7a1 1 0 011-1h11a1 1 0 011 1v4a1 1 0 01-1 1H12" {...stroke} /><rect x="4" y="9.5" width="8" height="5" rx="0.5" {...stroke} /></svg>;
     case "download":
@@ -191,6 +205,8 @@ const VIEW_BUTTONS: Record<string, Record<string, IconName>> = {
   tasks: { tasks: "list", board: "layout", calendar: "plan", timeline: "chart", map: "spark" },
   // Plan: the calendar views are buttons; Deadlines, Months ahead, Payroll and Timesheet stay as pages under them
   plan: { today: "sun", week: "plan", month: "cal31", rolling: "layout" },
+  // Email: the mailbox and the flagged list are buttons; settings stays a page under them
+  comms: { mail: "mail", flagged: "flag" },
 };
 const SECTION_ICONS: Record<string, IconName> = { Clients: "clients", "Practice view": "layout", Chase: "mail", "Action Centre": "check", Plan: "plan", Jobs: "briefcase", Sales: "chart", Settings: "cog", AML: "scale", Compliance: "scale", Email: "mail", Correspondence: "letter", Tasks: "check", Reports: "chart" };
 export function GroupedTabs({ groups, current, label, heading, plain, menu, itemKey }: { groups: TabGroup[]; current: string; label: string; heading?: string; plain?: boolean; menu?: boolean; itemKey?: string }) {

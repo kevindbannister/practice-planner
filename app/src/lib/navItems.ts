@@ -75,7 +75,7 @@ const ALIAS: [string, string][] = [
   ["sales/lead", "sales/leads"], ["sales/opp", "sales/pipeline"], ["sales/proposal", "sales/proposals"],
   ["comms/mail", "comms"], ["registrations", "registrations"], ["comms/files", "files/drive"], ["groups", "clients"], ["aml", "aml/overview"], ["compliance/overview", "compliance"],
 ];
-const MAILBOX_PAGES = ["mail", "flagged", "settings", "files"];
+const MAILBOX_PAGES = ["mail", "flagged", "settings", "files", "read"];
 const pathOf = (to: string) => to.replace(/^#\/?/, "").split("?")[0].replace(/\/$/, "");
 const INDEX = new Map<string, { item: string; key: string }>();
 for (const it of PRACTICE_ITEMS) for (const v of it.views) for (const o of v.items) if (!INDEX.has(pathOf(o.to))) INDEX.set(pathOf(o.to), { item: it.key, key: o.key });

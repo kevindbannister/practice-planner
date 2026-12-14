@@ -119,6 +119,12 @@ export async function fetchPage(graph: Graph, folderId: string, next?: string): 
   return { items: (page.value || []).map((m: any) => toMailItem(m, folderId)), next: page["@odata.nextLink"] };
 }
 
+/** One message by its id (for a message opened in a window of its own). */
+export async function fetchMessage(graph: Graph, id: string): Promise<MailItem> {
+  const m = await graph.get<any>(`/me/messages/${encodeURIComponent(id)}?$select=${MESSAGE_SELECT},parentFolderId`);
+  return toMailItem(m, String(m.parentFolderId || ""));
+}
+
 export type Body = { html: boolean; content: string; cc: string[] };
 
 export async function fetchBody(graph: Graph, id: string): Promise<Body> {

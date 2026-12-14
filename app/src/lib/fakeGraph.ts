@@ -207,10 +207,32 @@ export class FakeGraph implements Graph {
     if (move && method === "POST") {
       const x = all.find((y) => y.id === move[1]);
       if (!x) return undefined;
-      x.folder = String(body?.destinationId || "archive").replace(/^fld-/, "");
+      const WELL_KNOWN: Record<string, string> = { deleteditems: "deleted", junkemail: "junk", archive: "archive", inbox: "inbox", drafts: "drafts", sentitems: "sent" };
+      const dest = String(body?.destinationId || "archive").replace(/^fld-/, "");
+      x.folder = WELL_KNOWN[dest.toLowerCase()] || dest;
       this.save();
       return this.mailItem(x);
     }
+    // reply, reply all and forward: a new draft in Drafts with the typed words above the quoted email
+    const respond = path.match(/^\/me\/messages\/([^/]+)\/(createReply|createReplyAll|createForward)$/);
+    if (respond && method === "POST") {
+      const x = all.find((y) => y.id === respond[1]);
+      if (!x) throw new GraphError(404, "Message not found");
+      const me = { name: "Demo User", address: "demo@example.com" };
+      const fwd = respond[2] === "createForward";
+      const to = fwd ? (body?.message?.toRecipients || []).map((r: any) => ({ name: r.emailAddress?.address, address: r.emailAddress?.address }))
+        : respond[2] === "createReplyAll" ? [{ name: x.name, address: x.address }, ...x.to.filter((t) => t.address !== me.address)]
+        : [{ name: x.name, address: x.address }];
+      const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+      const id = `dr-${all.length + 1}-${Date.now() % 100000}`;
+      all.push({ id, folder: "drafts", name: me.name, address: me.address, subject: `${fwd ? "FW" : "RE"}: ${x.subject}`,
+        body: `<p>${esc(String(body?.comment || ""))}</p><hr><p>From: ${esc(x.name)}</p>${x.body}`, html: true, to, at: new Date().toISOString(), read: true, flagged: false, attach: fwd && x.attach });
+      this.save();
+      return { id, webLink: `https://outlook.office.com/mail/drafts/id/${id}` };
+    }
+    const sendDraft = path.match(/^\/me\/messages\/([^/]+)\/send$/);
+    const held = sendDraft && method === "POST" && all.find((y) => y.id === sendDraft[1] && y.folder === "drafts");
+    if (held) { held.folder = "sent"; held.at = new Date().toISOString(); this.save(); return {}; }
     if (method === "GET" && path === "/me/messages") {
       // every folder at once, newest first, paged with $top and $skip
       const mine = [...all].sort((a, b) => b.at.localeCompare(a.at));

@@ -7,12 +7,12 @@
 // turn one into a task. Message bodies are shown in a locked-down frame: no scripts, nothing loaded
 // from the internet.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CLIENT_VIEW, Filter, MailFolder, MailItem, Body, WHY, applyFilter, bodyDoc, fetchBody, fetchClientMail, fetchFolders, fetchPage, flagMany, isInboxName, isOutgoing, originOf, setFlag, setRead, skippedFolders } from "../lib/mailbox";
+import { CLIENT_VIEW, Filter, MailFolder, MailItem, Body, applyFilter, fetchBody, fetchClientMail, fetchFolders, fetchPage, flagMany, isInboxName, isOutgoing, originOf, setRead, skippedFolders } from "../lib/mailbox";
 import { useRoute } from "./bits";
-import { taskFromSuggestion } from "../lib/emailTasks";
-import { todayIso } from "../lib/domain";
-import { addDays, newKey, weekday } from "../lib/planning";
+import { Job, fmtDate, todayIso } from "../lib/domain";
 import { addScope } from "../lib/auth";
+import { BIN_LABEL, Bin, moveTo } from "../lib/mailActions";
+import { MailReader, clientJobs } from "./MailReader";
 import { CommsTabs, MAIL_SCOPE, mailAllowed } from "./commsKit";
 import { useData } from "./data";
 import { Icon } from "./bits";
@@ -32,13 +32,9 @@ const when = (iso: string) => {
     ? t.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })
     : t.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 };
-const whenLong = (iso: string) => {
-  const t = new Date(iso);
-  return Number.isNaN(t.getTime()) ? "" : t.toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-};
 
 export function MailPage() {
-  const { data, store, create } = useData();
+  const { data, store } = useData();
   const ok = mailAllowed();
   const [folders, setFolders] = useState<MailFolder[] | null>(null);
   const [folderId, setFolderId] = useState<string>();
@@ -52,6 +48,7 @@ export function MailPage() {
   const [pane, setPane] = useState<Pane>("list");
   const [body, setBody] = useState<{ id: string; body?: Body; error?: boolean }>();
   const [note, setNote] = useState<string>();
+  const [undo, setUndo] = useState<{ text: string; run?: () => Promise<void> }>();
   const [added, setAdded] = useState<Set<string>>(new Set());
   const [scanned, setScanned] = useState(0);
   const [onlyClient, setOnlyClient] = useState("");
@@ -134,7 +131,7 @@ export function MailPage() {
   useEffect(() => {
     if (!ok || !folderId) return;
     if (folderId === CLIENT_VIEW && !folders) return; // needs the folders, to leave out Sent, Deleted and Junk
-    setItems([]); setNext(undefined); setSelId(undefined); setBody(undefined); setNote(undefined); setOnlyClient(""); setScanned(0);
+    setItems([]); setNext(undefined); setSelId(undefined); setBody(undefined); setNote(undefined); setUndo(undefined); setOnlyClient(""); setScanned(0);
     void loadPage(folderId);
   }, [ok, folderId, !!folders]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -161,14 +158,6 @@ export function MailPage() {
     }
   };
 
-  const toggleFlag = async (m: MailItem) => {
-    patch(m.id, { flagged: !m.flagged });
-    try { await setFlag(store.graph, m.id, !m.flagged); } catch { patch(m.id, { flagged: m.flagged }); setNote("Couldn't change the flag in Outlook. Nothing was changed."); }
-  };
-  const toggleRead = async (m: MailItem) => {
-    patch(m.id, { isRead: !m.isRead }); bumpUnread(m.isRead ? 1 : -1, m.folderId);
-    try { await setRead(store.graph, m.id, !m.isRead); } catch { patch(m.id, { isRead: m.isRead }); bumpUnread(m.isRead ? -1 : 1, m.folderId); setNote("Couldn't change that in Outlook. Nothing was changed."); }
-  };
   const flagClients = async () => {
     const ids = toFlag.map((m) => m.id);
     setNote(undefined);
@@ -177,19 +166,32 @@ export function MailPage() {
     failed.forEach((id) => patch(id, { flagged: false }));
     setNote(failed.length ? `Flagged ${ids.length - failed.length} in Outlook; ${failed.length} couldn't be flagged.` : `Flagged ${ids.length} client email${ids.length === 1 ? "" : "s"} in Outlook.`);
   };
-  const addTask = async (m: MailItem) => {
-    const o = origins.get(m.id);
-    const who = (o?.clientKey && clientName(o.clientKey)) || m.from;
-    let d = todayIso();
-    while (weekday(d) > 5) d = addDays(d, 1);
-    try {
-      await create("Tasks", taskFromSuggestion({ mail: m, kind: o?.clientKey ? "client" : "other", clientKey: o?.clientKey, title: `Reply to ${who || "email"}: ${m.subject}`.slice(0, 120), why: "", score: 0 }, data.clients, d, newKey("T"), { area: "inbox" }));
-      setAdded((s) => new Set(s).add(m.id));
-      setNote("Task added for today. Find it on the plan.");
-    } catch {
-      setNote("Couldn't add that task. Nothing was changed; try again.");
-    }
+  // deleted, reported as junk or archived: out of this list, on to the next email, with Undo
+  const moved = (m: MailItem, bin: Bin, newId: string) => {
+    const at = shown.findIndex((x) => x.id === m.id);
+    const after = shown[at + 1] || shown[at - 1];
+    setItems((cur) => cur.filter((x) => x.id !== m.id));
+    setFolders((cur) => cur && cur.map((f) => (f.id === m.folderId ? { ...f, total: Math.max(0, f.total - 1), unread: Math.max(0, f.unread - (m.isRead ? 0 : 1)) } : f)));
+    const back = m.folderId;
+    setUndo({
+      text: `Moved to ${BIN_LABEL[bin]}.`,
+      run: back ? async () => {
+        setUndo(undefined);
+        try { await moveTo(store.graph, newId, back); setUndo({ text: `Moved back to ${folderName(back) || "where it was"}.` }); refresh(); } catch { setUndo({ text: "Couldn't move it back. It's in " + BIN_LABEL[bin] + " in Outlook." }); }
+      } : undefined,
+    });
+    if (after) void open(after); else { setSelId(undefined); setBody(undefined); setPane("list"); }
   };
+  // a client's next deadline, for the chip on their emails
+  const nextDue = useMemo(() => {
+    const out = new Map<string, string>();
+    const today = todayIso();
+    for (const c of new Set([...origins.values()].map((o) => o?.clientKey).filter(Boolean) as string[])) {
+      const j = clientJobs(data.jobs as Job[], c).find((x) => x.Deadline);
+      if (j) out.set(c, `${String(j.Title).replace(/\s*\(.*\)\s*$/, "").slice(0, 28)} ${String(j.Deadline).slice(0, 10) < today ? "late" : "due"} ${fmtDate(String(j.Deadline).slice(0, 10))}`);
+    }
+    return out;
+  }, [origins, data.jobs]);
 
   if (!ok) {
     return (
@@ -199,7 +201,8 @@ export function MailPage() {
         <section className="card pad stack" style={{ maxWidth: 640 }}>
           <strong>Mail needs permission to use your Outlook</strong>
           <p className="muted" style={{ margin: 0, fontSize: 13 }}>
-            It lets the planner show your folders and messages, mark them read and flag them. It never sends or deletes anything.
+            It lets the planner show your folders and messages, mark them read, flag them and move them when you press Delete, Junk or Archive.
+            It writes replies as Outlook drafts; sending needs a separate permission you're asked for the first time you press Send.
             It's the same Outlook permission used for drafting letters.
           </p>
           <div><button type="button" className="btn primary" onClick={() => void addScope(MAIL_SCOPE, true)}>Allow Outlook</button></div>
@@ -210,7 +213,6 @@ export function MailPage() {
 
 
   const bodyFor = body && selected && body.id === selected.id ? body : undefined;
-  const so = selected ? origins.get(selected.id) : undefined;
   const person = (m: MailItem) => (outgoing ? `To: ${m.toNames.join(", ") || m.to.join(", ") || "no recipient"}` : m.from || m.address);
   const visible = folders ? visibleFolders(folders, prefs) : [];
   const hiddenCount = folders ? folders.length - visible.length : 0;
@@ -324,7 +326,7 @@ export function MailPage() {
             )}
           </div>
           {error && <p className="error-text" role="alert" style={{ margin: "8px 14px" }}>{error}</p>}
-          {note && !selected && <p className="muted" role="status" style={{ margin: "8px 14px", fontSize: 13 }}>{note}</p>}
+          {note && <p className="muted" role="status" style={{ margin: "8px 14px", fontSize: 13 }}>{note}</p>}
           <ul className="mail-rows">
             {shown.map((m) => {
               const o = origins.get(m.id);
@@ -350,7 +352,7 @@ export function MailPage() {
                       {prefs.preview && m.preview && <span className="mail-preview">{m.preview}</span>}
                       {(o?.clientKey || (clientView && folderName(m.folderId) && !isInboxName(folderName(m.folderId)))) && (
                         <span className="mail-tags">
-                          {o?.clientKey && <span className="chip blue">{clientName(o.clientKey)}</span>}
+                          {o?.clientKey && <span className="chip blue mail-client-chip" title={nextDue.get(o.clientKey) ? `Next deadline: ${nextDue.get(o.clientKey)}` : undefined}>{clientName(o.clientKey)}{nextDue.get(o.clientKey) && <span className="mail-chip-due"> · {nextDue.get(o.clientKey)}</span>}</span>}
                           {clientView && folderName(m.folderId) && !isInboxName(folderName(m.folderId)) && <span className="chip">In {folderName(m.folderId)}</span>}
                         </span>
                       )}
@@ -377,48 +379,22 @@ export function MailPage() {
             <div className="mail-empty mail-empty-read">
               <Icon name="letter" size={34} />
               <p>Choose a message to read it.</p>
-              <span className="muted">Client emails have a blue edge. Flag them in Outlook or turn one into a task from here.</span>
+              <span className="muted">Client emails have a blue edge. Reply, make a task, flag, delete or print from here.</span>
             </div>
           ) : (
-            <>
-              <div className="mail-read-head">
-                <div className="mail-read-bar">
-                  <button type="button" className="mail-ib only-phone" onClick={() => setPane("list")} aria-label="Back to the list"><Icon name="left" size={16} /></button>
-                  <div className="mail-actions" role="toolbar" aria-label="Message actions">
-                    <button type="button" className="btn small" aria-pressed={selected.flagged} onClick={() => void toggleFlag(selected)}><Icon name="flag" size={14} /> {selected.flagged ? "Remove flag" : "Flag"}</button>
-                    <button type="button" className="btn small" onClick={() => void toggleRead(selected)}><Icon name="mail" size={14} /> {selected.isRead ? "Mark unread" : "Mark read"}</button>
-                    <button type="button" className="btn small" disabled={added.has(selected.id)} onClick={() => void addTask(selected)}><Icon name={added.has(selected.id) ? "check" : "plus"} size={14} /> {added.has(selected.id) ? "Task added" : "Add as a task"}</button>
-                    {selected.link && <a className="btn small" href={selected.link} target="_blank" rel="noreferrer">Open in Outlook</a>}
-                  </div>
-                </div>
-                <h2>{selected.subject}</h2>
-                <div className="mail-sender">
-                  <span className={`mail-av big${so?.clientKey ? " client" : ""}`} aria-hidden="true">{initials(outgoing ? selected.toNames[0] || selected.to[0] || "" : selected.from || selected.address)}</span>
-                  <div className="mail-sender-text">
-                    {outgoing
-                      ? <strong>To {selected.toNames.join(", ") || selected.to.join(", ") || "nobody yet"}</strong>
-                      : <><strong>{selected.from || selected.address}</strong>{selected.from !== selected.address && selected.address ? <span className="muted"> &lt;{selected.address}&gt;</span> : null}</>}
-                    <span className="muted">{whenLong(selected.received)}{bodyFor?.body?.cc.length ? ` · Cc ${bodyFor.body.cc.join(", ")}` : ""}</span>
-                  </div>
-                </div>
-                {so?.clientKey && (
-                  <div className="mail-client-line">
-                    <a className="chip blue" href={`#/clients/${so.clientKey}`}><Icon name="user" size={12} /> {clientName(so.clientKey)}</a>
-                    <span className="muted">Matched by {WHY[so.by || "address"]}</span>
-                  </div>
-                )}
-                {note && <p className="muted" role="status" style={{ margin: 0, fontSize: 13 }}>{note}</p>}
-              </div>
-              {!bodyFor ? null : bodyFor.error ? (
-                <p className="error-text" role="alert" style={{ margin: 16 }}>Couldn't load the message. Use Open in Outlook.</p>
-              ) : !bodyFor.body ? (
-                <div className="mail-skel" aria-label="Loading">{[0, 1, 2].map((i) => <span key={i} />)}</div>
-              ) : (
-                <iframe className="mail-frame" title={`Message: ${selected.subject}`} sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={bodyDoc(bodyFor.body)} />
-              )}
-            </>
+            <MailReader key={selected.id} m={selected} body={bodyFor} origin={origins.get(selected.id)} outgoing={outgoing}
+              taskMade={added.has(selected.id)} onTaskMade={() => setAdded((x) => new Set(x).add(selected.id))}
+              onBack={() => setPane("list")} onPatch={(p) => patch(selected.id, p)} onUnread={(n) => bumpUnread(n, selected.folderId)}
+              onMoved={(bin, id) => moved(selected, bin, id)} />
           )}
         </section>
+        {undo && (
+          <div className="mail-toast" role="status">
+            <span>{undo.text}</span>
+            {undo.run && <button type="button" className="btn small" onClick={() => void undo.run!()}>Undo</button>}
+            <button type="button" className="mail-ib" aria-label="Dismiss" onClick={() => setUndo(undefined)}><Icon name="close" size={13} /></button>
+          </div>
+        )}
       </div>
     </div>
   );
