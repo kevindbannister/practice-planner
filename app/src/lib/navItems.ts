@@ -76,7 +76,7 @@ const ALIAS: [string, string][] = [
   ["plan/week", "plan"], ["plan/inbox", "plan/today"], ["plan/unblock", "plan/today"], ["plan/history", "plan/done"], ["chase", "plan/today"],
   ["practice/overview", "practice"], ["practice/notes", "practice/notes"],
   ["sales/onboarding", "sales/engagements"], ["sales/onboard", "sales/engagements"], ["sales/engagement", "sales/engagements"],
-  ["sales/lead", "sales/leads"], ["sales/opp", "sales/pipeline"], ["sales/proposal", "sales/proposals"],
+  ["sales/lead", "sales/leads"], ["sales/opp", "sales/pipeline"], ["sales/proposal", "sales/proposals"], ["sales/proposals", "sales/proposals"], ["sales/billing", "sales/billing"],
   ["comms/mail", "comms"], ["registrations", "registrations"], ["comms/files", "files/drive"], ["groups", "clients"], ["aml", "aml/overview"], ["compliance/overview", "compliance"], ["compliance/board", "compliance"],
 ];
 const MAILBOX_PAGES = ["mail", "flagged", "settings", "files", "read"];

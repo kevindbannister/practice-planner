@@ -99,3 +99,9 @@ test("logging on a deal can set the next step and its date in the same change", 
     assert.equal(r.log.length, 1); assert.equal(r.activities[0].Summary, "Sent the fee summary");
   }
 });
+
+test("Billing's pages and every proposal stay under their menu buttons", () => {
+  const at = (h: string) => locate(h.replace(/^#\/?/, "").split("/").filter(Boolean));
+  assert.deepEqual(at("#/sales/billing/invoice"), { item: "sales", key: "billing" });
+  assert.deepEqual(at("#/sales/proposals/all"), { item: "sales", key: "proposals" });
+});

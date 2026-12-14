@@ -12,7 +12,9 @@ import { readCharge } from "../lib/fees";
 import { Row } from "../lib/schema";
 import { InvoiceRow } from "../lib/xeroInvoices";
 import { BillingPage as RecurringBilling, useAdfin, useAdfinConnected, useAdfinSettings, useCustomerLinks } from "./Billing";
-import { Icon, href } from "./bits";
+import { Icon, href, useRoute } from "./bits";
+import { JbMenu } from "./JbMenu";
+import { usePaymentReminderCount } from "./TaxPayments";
 import { mailAllowed, outlookDraft, useCommsPrefs } from "./commsKit";
 import { readSetting, useData } from "./data";
 import { useSales } from "./salesKit";
@@ -119,7 +121,10 @@ export function BillingPage() {
   const settings = useAdfinSettings();
   const ledger = useLedger();
   const today = todayIso();
-  const [tab, setTab] = useState<Tab>("overview");
+  const { parts } = useRoute();
+  const tab: Tab = TABS.find(([k]) => k === parts[2])?.[0] || "overview";
+  const setTab = (t: Tab) => { window.location.hash = t === "overview" ? "#/sales/billing" : `#/sales/billing/${t}`; };
+  const reminders = usePaymentReminderCount();
   const [health, setHealth] = useState<Health[] | null>(null);
   const [checking, setChecking] = useState("");
   const [err, setErr] = useState("");
@@ -152,37 +157,61 @@ export function BillingPage() {
 
   if (!s.can("view")) return null;
   const needsXero = !ledger.ready;
+  const refreshBoth = () => { if (connected) void check(); else void ledger.reload(); };
+  const tabCount = (k: Tab) => (k === "invoice" && waiting.length ? waiting.length : k === "collect" && toChase.length ? toChase.length : 0);
   return (
-    <div className="stack" style={{ gap: 12 }}>
-      <div className="row-wrap" role="tablist" aria-label="Billing" style={{ gap: 8 }}>
-        {TABS.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className="btn small" aria-pressed={tab === k} onClick={() => setTab(k)}>{l}{k === "invoice" && waiting.length ? ` (${waiting.length})` : k === "collect" && toChase.length ? ` (${toChase.length} to chase)` : ""}</button>)}
-        <span style={{ flex: 1 }} />
-        <button type="button" className="btn small" disabled={!!ledger.busy || needsXero} onClick={() => void ledger.reload()}><Icon name="refresh" /> Refresh from Xero</button>
-        <button type="button" className="btn small" disabled={!connected || !!checking} onClick={() => void check()}><Icon name="refresh" /> Check Adfin</button>
+    <div className="bl-wrap">
+      <JbMenu label="Billing pages and connections">
+        <div className="jb-ctl">
+          <nav className="bl-tabs" aria-label="Billing pages">
+            {TABS.map(([k, l]) => <a key={k} href={k === "overview" ? "#/sales/billing" : `#/sales/billing/${k}`} aria-current={tab === k ? "page" : undefined}><span>{l}</span>{tabCount(k) ? <b>{tabCount(k)}</b> : null}</a>)}
+            <a href="#/comms/payments"><span>Clients' tax reminders</span>{reminders ? <b>{reminders}</b> : null}</a>
+          </nav>
+          <section className="jb-sec bl-conn" aria-label="Connections">
+            <h2 className="jb-sec-t">Connections</h2>
+            <div className="bl-cn"><span className={`bl-dot${ledger.ready ? " on" : ""}`} aria-hidden="true" /><span><b>Xero</b> {ledger.ready ? "· your practice's invoices" : ledger.practice ? "· connected" : "· not set up"}</span>{!ledger.ready && <a href={href("settings", "xero")}>Set up</a>}</div>
+            <div className="bl-cn"><span className={`bl-dot${connected ? " on" : ""}`} aria-hidden="true" /><span><b>Adfin</b> {connected ? "· collecting payments" : "· not connected"}</span>{!connected && <a href="#/settings/adfin">Connect</a>}</div>
+            <button type="button" className="btn small" disabled={!!ledger.busy || !!checking || (needsXero && !connected)} onClick={refreshBoth}><Icon name="refresh" size={14} /> Refresh both</button>
+          </section>
+        </div>
+      </JbMenu>
+      <div className="jb-head">
+        <div>
+          <h1>Billing</h1>
+          <p className="muted jb-sub">{TABS.find(([k]) => k === tab)![1]}{tab === "overview" ? " · from agreed fee to money in the bank" : ""}</p>
+        </div>
+        <div className="jb-stats" aria-label="Totals">
+          <button type="button" className="jb-stat bl-stat" onClick={() => setTab("invoice")}><b className={waiting.length ? "red" : ""}>{gbp(waitingGross)}</b><span>to invoice · {waiting.length}</span></button>
+          <button type="button" className="jb-stat bl-stat" onClick={() => setTab("recurring")}><b>{gbp(monthly)}</b><span>billing a month</span></button>
+          <button type="button" className="jb-stat bl-stat" onClick={() => setTab("collect")}><b>{needsXero ? "—" : gbp(age.total)}</b><span>awaiting payment</span></button>
+          <button type="button" className="jb-stat bl-stat" onClick={() => setTab("collect")}><b className={lateTotal ? "red" : ""}>{needsXero ? "—" : gbp(lateTotal)}</b><span>overdue{needsXero ? "" : ` · ${lateClients} client${lateClients === 1 ? "" : "s"}`}</span></button>
+          <div className="jb-stat"><b className={!needsXero && collectedSince(debts, today, 30) ? "green" : ""}>{needsXero ? "—" : gbp(collectedSince(debts, today, 30))}</b><span>collected, 30 days</span></div>
+        </div>
       </div>
-      {(ledger.busy || checking) && <p role="status" className="muted" style={{ margin: 0 }}>{checking || ledger.busy}</p>}
-      {(ledger.error || err) && <p role="alert" style={{ color: "var(--red-ink)", margin: 0 }}>{ledger.error || err}</p>}
-      {needsXero && tab !== "recurring" && tab !== "invoice" && <p className="import-list warn" role="note" style={{ margin: 0 }}>Payments are read from your own practice's Xero, where Adfin puts every invoice. {ledger.ready ? "" : <>Connect Xero and mark your own organisation in <a href={href("settings", "xero")}>Settings › Xero</a> to see what is paid, owed and overdue.</>}</p>}
+      {(ledger.busy || checking) && <p role="status" className="muted bl-msg">{checking || ledger.busy}</p>}
+      {(ledger.error || err) && <p role="alert" className="error-text bl-msg">{ledger.error || err}</p>}
+      {needsXero && tab !== "recurring" && tab !== "invoice" && <p className="bl-note" role="note"><Icon name="alert" size={14} /> Paid, owed and overdue come from your own practice's Xero. <a href={href("settings", "xero")}>Connect Xero and mark your practice</a> to see them.</p>}
 
       {tab === "overview" && (
-        <>
-          <div className="tl-summary" role="list" aria-label="From invoice to paid">
-            <button type="button" role="listitem" className="tl-sum" onClick={() => setTab("invoice")}><span className="tl-sum-label">To invoice</span><strong className={waiting.length ? "warn" : ""}>{gbp(waitingGross)}</strong><span className="muted tl-sum-sub">{waiting.length} agreed charge{waiting.length === 1 ? "" : "s"}</span></button>
-            <button type="button" role="listitem" className="tl-sum" onClick={() => setTab("recurring")}><span className="tl-sum-label">Billing now</span><strong>{gbp(monthly)}</strong><span className="muted tl-sum-sub">{live.length} schedule{live.length === 1 ? "" : "s"}, a month</span></button>
-            <button type="button" role="listitem" className="tl-sum" onClick={() => setTab("collect")}><span className="tl-sum-label">Awaiting payment</span><strong>{needsXero ? "—" : gbp(age.total)}</strong><span className="muted tl-sum-sub">{needsXero ? "needs Xero" : `${age.count} invoice${age.count === 1 ? "" : "s"}`}</span></button>
-            <button type="button" role="listitem" className="tl-sum" onClick={() => setTab("collect")}><span className="tl-sum-label">Overdue</span><strong className={lateTotal ? "warn" : ""}>{needsXero ? "—" : gbp(lateTotal)}</strong><span className="muted tl-sum-sub">{needsXero ? "" : `${lateClients} client${lateClients === 1 ? "" : "s"}`}</span></button>
-            <div role="listitem" className="tl-sum"><span className="tl-sum-label">Collected, 30 days</span><strong>{needsXero ? "—" : gbp(collectedSince(debts, today, 30))}</strong><span className="muted tl-sum-sub">settled invoices</span></div>
-          </div>
-          <div className="card pad stack" style={{ gap: 8 }}>
-            <strong>Needs doing</strong>
-            {!waiting.length && !toChase.length && !(health || []).length && <p className="muted" style={{ margin: 0 }}>Nothing waiting. {health ? "" : "Press Check Adfin to look at direct debits and invoiced charges."}</p>}
-            {waiting.length > 0 && <div className="row-wrap" style={{ gap: 8 }}><span>{waiting.length} agreed charge{waiting.length === 1 ? " has" : "s have"} not been invoiced ({gbp(waitingGross)}).</span><button type="button" className="linkbtn" onClick={() => setTab("invoice")}>Invoice them</button></div>}
-            {toChase.slice(0, 6).map(({ b, st }) => <div key={b.clientKey} className="row-wrap" style={{ gap: 8 }}><a href={href("clients", b.clientKey)}>{name(b.clientKey)}</a><span>{gbp(b.overdue)} overdue, {b.oldestLate} days late.</span><span className="chip amber">{st.state === "chase" ? st.label : ""}</span></div>)}
+        <div className="bl-grid">
+          <section className="card bl-card" aria-label="Needs doing">
+            <div className="sh-ch"><h2>Needs doing</h2></div>
+            {!waiting.length && !toChase.length && !(health || []).length && <p className="muted sh-none">Nothing waiting. {health ? "" : "Refresh both to look at direct debits and invoiced charges."}</p>}
+            <ul className="sh-rows">
+              {waiting.length > 0 && <li className="sh-row"><span className="sh-rt"><b>{waiting.length} agreed charge{waiting.length === 1 ? "" : "s"} not invoiced</b><small className="muted">{gbp(waitingGross)} including VAT</small></span><span /><button type="button" className="btn small" onClick={() => setTab("invoice")}>Invoice them</button></li>}
+              {toChase.slice(0, 6).map(({ b, st }) => <li key={b.clientKey} className="sh-row"><span className="sh-rt"><a href={href("clients", b.clientKey)}><b>{name(b.clientKey)}</b></a><small className="muted">{gbp(b.overdue)} overdue, {b.oldestLate} days late</small></span><span className="jb-dl overdue">{st.state === "chase" ? st.label : ""}</span><button type="button" className="btn small" onClick={() => setTab("collect")}>Chase</button></li>)}
+              {(health || []).map((h) => <li key={h.scheduleNo + h.clientKey} className="sh-row"><span className="sh-rt"><a href={href("clients", h.clientKey)}><b>{name(h.clientKey)}</b></a><small className="muted">{h.scheduleNo}: {h.problem}</small></span><span className={`jb-dl ${h.level === "red" ? "overdue" : "soon"}`}>{h.level === "red" ? "Won't collect" : "Waiting"}</span><button type="button" className="btn small" onClick={() => setTab("recurring")}>Open</button></li>)}
+            </ul>
             {toChase.length > 6 && <button type="button" className="linkbtn" onClick={() => setTab("collect")}>and {toChase.length - 6} more to chase</button>}
-            {(health || []).map((h) => <div key={h.scheduleNo + h.clientKey} className="row-wrap" style={{ gap: 8 }}><a href={href("clients", h.clientKey)}>{name(h.clientKey)}</a><span>{h.scheduleNo}: {h.problem}</span><span className={`chip ${h.level}`}>{h.level === "red" ? "Won't collect" : "Waiting"}</span></div>)}
-          </div>
-          {unmatched.length > 0 && <p className="muted" style={{ margin: 0 }}>{unmatched.length} invoice{unmatched.length === 1 ? "" : "s"} in Xero ({gbp(unmatched.filter((u) => u.state === "outstanding" || u.state === "overdue").reduce((a, u) => a + u.balance, 0))} unpaid) could not be matched to a client by name. Open the client's Fees & invoices page and choose the Xero contact to link them.</p>}
-        </>
+            {unmatched.length > 0 && <p className="muted sh-none">{unmatched.length} invoice{unmatched.length === 1 ? "" : "s"} in Xero ({gbp(unmatched.filter((u) => u.state === "outstanding" || u.state === "overdue").reduce((a, u) => a + u.balance, 0))} unpaid) could not be matched to a client by name. Open the client's Fees & invoices page and choose the Xero contact to link them.</p>}
+          </section>
+          <section className="card bl-card bl-tax" aria-label="Clients' tax reminders">
+            <div className="sh-ch"><h2>Clients' tax reminders</h2></div>
+            <p className="muted sh-none">Reminders to clients about the tax they have to pay HMRC in the next 30 days. Nothing is sent without a click.</p>
+            <p className="bl-big"><b>{reminders}</b> <span className="muted">{reminders === 1 ? "client to remind" : "clients to remind"}</span></p>
+            <a className="btn small" href="#/comms/payments">Open tax reminders</a>
+          </section>
+        </div>
       )}
 
       {tab === "invoice" && <ToInvoice name={name} />}

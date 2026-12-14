@@ -35,10 +35,10 @@ export function SalesPage() {
   const sub = parts[1] || "";
   if (!s.can("view")) return <div className="page"><div className="card empty"><p>Sales isn't open to your role. Ask a manager or partner if you need it.</p></div></div>;
   const current = sub === "reports" ? "" : sub === "onboarding" || sub === "onboard" ? "engagements" : sub === "lead" ? "leads" : sub === "opp" ? "pipeline" : sub === "proposal" ? "proposals" : sub === "engagement" ? "engagements" : sub === "onboard" ? "onboarding" : sub;
-  const jb = !sub || sub === "pipeline" || sub === "leads" || sub === "opp" || (sub === "proposals" && parts[2] !== "all");
+  const jb = !sub || sub === "pipeline" || sub === "leads" || sub === "opp" || sub === "billing" || (sub === "proposals" && parts[2] !== "all");
   const nl = (close: () => void) => <NewLead onClose={close} />;
   return (
-    <div className={`page${jb ? ` jb-page ${!sub ? "sh-page" : sub === "leads" ? "ld-page" : sub === "opp" ? "dp-page" : sub === "proposals" ? "pb-page" : "dl-page"}` : ""}`}>
+    <div className={`page${jb ? ` jb-page ${!sub ? "sh-page" : sub === "leads" ? "ld-page" : sub === "opp" ? "dp-page" : sub === "proposals" ? "pb-page" : sub === "billing" ? "bl-page" : "dl-page"}` : ""}`}>
       <SectionTabs groups={SALES_GROUPS} current={current} label="Sales" heading="Sales" />
       {!sub && <SalesHome newLead={nl} />}
       {sub === "pipeline" && <DealsPage newLead={nl} />}
