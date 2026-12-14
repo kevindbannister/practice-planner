@@ -144,10 +144,41 @@ check('actions menu', items.some((t) => /Open job/.test(t)) && items.some((t) =>
 await page.screenshot({ path: `${base}/jobs/actions.png` });
 await page.keyboard.press('Escape'); await page.waitForTimeout(200);
 check('escape closes it', await page.locator('.jb-qm').count() === 0);
-await page.locator('.jb-card .jb-st').first().click(); await page.waitForTimeout(200);
-await page.locator('.jb-qm [role=menuitem]', { hasText: 'Open job' }).click(); await page.waitForTimeout(1200);
-check('status opens the same menu; Open job opens the job panel', await page.locator('.drawer, [role=dialog]').count() > 0);
-await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+// the status button lists the job's stages; choosing one moves the job there
+{
+  const cards = page.locator('.jb-card');
+  const n = await cards.count();
+  let card = null, at = 0, of = 0;
+  for (let i = 0; i < n && !card; i++) {
+    const c = cards.nth(i);
+    if (await c.locator('.jb-st.st-hold, .jb-st.st-client, .jb-st.st-finalise').count()) continue;
+    const m = /(\d+)\/(\d+)/.exec(await c.locator('.jb-stage-t .muted').innerText());
+    if (m && Number(m[1]) < Number(m[2]) - 1) { card = c; at = Number(m[1]); of = Number(m[2]); }
+  }
+  check('found a job part-way through its stages', !!card);
+  const client = (await card.locator('.jb-cn').innerText()).trim();
+  const type = (await card.locator('.jb-jl').innerText()).trim();
+  await card.locator('.jb-st').click(); await page.waitForTimeout(200);
+  const items = page.locator('.jb-stm .jb-sti');
+  check('status opens a menu of the stages', await items.count() === of && await page.locator('.jb-stm .jb-sti[aria-current=step]').count() === 1 && await page.locator('.jb-stm .jb-sti.past').count() === at - 1, `${await items.count()} of ${of}`);
+  check('stage markers are neat circles', await page.evaluate(() => [...document.querySelectorAll('.jb-stm .jb-stn')].every((x) => { const r = x.getBoundingClientRect(); return Math.round(r.width) === 20 && Math.round(r.height) === 20; })));
+  check('the menu offers to complete the job', await page.locator('.jb-stm [role=menuitem]', { hasText: 'Complete the job' }).count() === 1);
+  const next = items.nth(at);
+  const opensJob = await next.locator('small').count() > 0;
+  const nextName = (await next.locator('span:not(.jb-stn)').first().innerText()).split('\n')[0].trim();
+  await next.click(); await page.waitForTimeout(1200);
+  if (opensJob) {
+    check('a move that needs more opens the job', await page.locator('.drawer, [role=dialog]').count() > 0, nextName);
+    await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+  } else {
+    const moved = page.locator('.jb-card', { hasText: client }).filter({ hasText: type.split(' · ')[0] }).filter({ hasText: nextName });
+    check('choosing the next stage moves the job there', await page.locator('.jb-stm').count() === 0 && await moved.count() > 0 && /(\d+)\//.exec(await moved.first().locator('.jb-stage-t .muted').innerText())[1] === String(at + 1), `${client}: ${nextName}`);
+  }
+  await page.locator('.jb-card .jb-st').first().click(); await page.waitForTimeout(200);
+  await page.locator('.jb-stm [role=menuitem]', { hasText: /Complete the job|Open job/ }).click(); await page.waitForTimeout(1200);
+  check('Complete the job opens the job panel', await page.locator('.drawer, [role=dialog]').count() > 0);
+  await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+}
 
 // urgent toggle saves
 await page.goto(url('#/jobs/table')); await page.waitForTimeout(1500);

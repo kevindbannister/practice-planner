@@ -22,6 +22,8 @@ import { useMenuExtraSlot } from "./StripSlot";
 import { useSideFolded } from "./RailExtras";
 import { useMedia } from "./PageMenu";
 import { useStaff } from "./staffKit";
+import { useStageRules } from "./StageMail";
+import { currentStage, orderedStages, stageMove } from "../lib/stageMove";
 import { downloadFile } from "./commsKit";
 
 const PREFS_KEY = "pp.jobs.prefs";
@@ -441,9 +443,60 @@ function JobActions({ l, children, label, className }: { l: JobLine; children: R
   );
 }
 
-const Status = ({ l }: { l: JobLine }) => (
-  <JobActions l={l} className={`jb-st st-${l.status}`} label={`Status: ${STATUS_LABEL[l.status]}. Actions`}>{STATUS_LABEL[l.status]}<Icon name="down" size={11} /></JobActions>
-);
+/** The status button: a menu of the job's stages. Choosing one moves the job there (the status follows from the stage). */
+function Status({ l }: { l: JobLine }) {
+  const { update } = useData();
+  const { open } = useEditor();
+  const idx = useIndex();
+  const rules = useStageRules();
+  const [shown, setShown] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const ref = useRef<HTMLSpanElement>(null);
+  const today = todayIso();
+  useDismiss(ref, shown, () => setShown(false));
+  useEffect(() => { if (shown) ref.current?.querySelector<HTMLElement>(".jb-qm [aria-current=step], .jb-qm [role=menuitem]")?.focus(); }, [shown]);
+  const stages = orderedStages(idx.stagesByService.get(l.serviceKey) || []);
+  const current = currentStage(l.job, stages);
+  const done = l.state === "done";
+  const openIt = () => { setShown(false); open({ kind: "job", key: l.key }); };
+  const choose = async (n: number) => {
+    const m = stageMove(l.job, stages, n, today, rules);
+    if (m.kind === "none") { setShown(false); return; }
+    if (m.kind === "open") { openIt(); return; }
+    setBusy(true);
+    try { await update("Jobs", l.job, m.patch); } finally { setBusy(false); setShown(false); }
+  };
+  const needs = (n: number) => { const m = stageMove(l.job, stages, n, today, rules); return m.kind === "open" ? (m.why === "wait" ? "Opens the job to say when you'll speak to them" : "Opens the job to send the email") : ""; };
+  return (
+    <span className="jb-qwrap" ref={ref}>
+      <button type="button" className={`jb-st st-${l.status}`} aria-haspopup="menu" aria-expanded={shown} aria-label={`Status: ${STATUS_LABEL[l.status]}, stage ${current} of ${Math.max(stages.length, 1)}. Change the stage`}
+        onClick={(e) => { e.stopPropagation(); setShown((x) => !x); }}>{STATUS_LABEL[l.status]}<Icon name="down" size={11} /></button>
+      {shown && (
+        <span className="jb-qm jb-stm" role="menu" aria-label={`Stages for ${l.client}: ${l.type}`} onClick={(e) => e.stopPropagation()}>
+          <span className="jb-qh" aria-hidden="true">Move to stage</span>
+          {l.status === "hold" && !done && <button type="button" role="menuitem" disabled={busy} onClick={() => { setBusy(true); void update("Jobs", l.job, resumePatch(l.job as Parameters<typeof resumePatch>[0], today)).finally(() => { setBusy(false); setShown(false); }); }}><Icon name="refresh" size={14} /><span>Take off hold</span></button>}
+          {stages.length === 0 && <span className="jb-qnote">This type of work has no stages set up.</span>}
+          {stages.map((st, i) => {
+            const n = i + 1;
+            const at = n === current && !done;
+            const past = done || n < current;
+            const note = done || at ? "" : needs(n);
+            return (
+              <button key={n} type="button" role="menuitem" className={`jb-sti${at ? " at" : ""}${past ? " past" : ""}`} aria-current={at ? "step" : undefined} disabled={busy || done} onClick={() => void choose(n)}>
+                <span className="jb-stn" aria-hidden="true">{past ? <Icon name="check" size={11} /> : n}</span>
+                <span>{String(st.Title || `Stage ${n}`)}{at ? <small>Current stage</small> : note ? <small>{note}</small> : null}</span>
+              </button>
+            );
+          })}
+          <span className="jb-qsep" aria-hidden="true" />
+          {done
+            ? <button type="button" role="menuitem" onClick={openIt}><Icon name="edit" size={14} /><span>Open job<small>This job is complete</small></span></button>
+            : <button type="button" role="menuitem" onClick={openIt}><Icon name="check" size={14} /><span>Complete the job…<small>Opens the job to finish it</small></span></button>}
+        </span>
+      )}
+    </span>
+  );
+}
 const More = ({ l }: { l: JobLine }) => <JobActions l={l} className="jb-more" label={`Actions for ${l.client}, ${l.type}`}><Icon name="menu" size={16} /></JobActions>;
 
 function JobCard({ l, p, onOpen }: { l: JobLine; p: Prefs; onOpen: (l: JobLine) => void }) {

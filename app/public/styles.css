@@ -8003,3 +8003,17 @@ html[data-text] .dtype-pick, html[data-text] .dtype-pick select { max-width: 100
 /* V43.8 a click anywhere on a job card opens the job */
 .jb-card { cursor: pointer; transition: border-color .12s, box-shadow .12s; }
 .jb-card:hover { border-color: color-mix(in srgb, #2F6FD6 35%, var(--line-2)); box-shadow: 0 1px 2px rgba(0, 0, 0, .05), 0 6px 20px rgba(0, 0, 0, .08); }
+
+/* V43.9 the status button's stage menu */
+.jb-stm { width: 260px; max-height: 360px; overflow: auto; }
+.jb-qh { padding: 4px 10px 6px; font-size: 11.5px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.jb-qnote { padding: 6px 10px; font-size: 12.5px; color: var(--muted); }
+.jb-stm .jb-sti { align-items: flex-start; }
+.jb-stn { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; margin-top: 1px; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--ink) 25%, transparent); font-size: 11px; font-weight: 700; color: var(--ink-2); }
+.jb-sti.past { color: var(--ink-2); }
+.jb-sti.past .jb-stn { border-color: #2e8b57; background: #2e8b57; color: #fff; }
+.jb-sti.at { background: color-mix(in srgb, #2F6FD6 11%, #fff); }
+.jb-sti.at .jb-stn { border-color: #2F6FD6; background: #2F6FD6; color: #fff; }
+.jb-sti.at span:not(.jb-stn) { font-weight: 600; }
+.jb-sti:disabled { cursor: default; opacity: 1; }
+.jb-qm [role="menuitem"] .jb-stn { flex: none; display: inline-grid; flex-direction: row; width: 20px; height: 20px; }
