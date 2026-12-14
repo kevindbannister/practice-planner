@@ -180,6 +180,8 @@ export type TabItem = { key: string; label: string; to: string; badge?: number }
 export type TabGroup = { label: string; items: TabItem[] };
 /** Two rows of tabs: the main row has a handful of groups, and the row under it has the views in the group you're in (shown only when the group has more than one).
  *  Every view keeps its own address, so older links and bookmarks still land on the right screen. */
+/** Sections whose views are ways of looking at the same thing: shown as a block of buttons rather than a list of pages. */
+const VIEW_BUTTONS: Record<string, Record<string, IconName>> = { jobs: { list: "list", board: "layout", table: "form", calendar: "plan", workload: "clients" } };
 const SECTION_ICONS: Record<string, IconName> = { Clients: "clients", "Practice view": "layout", Chase: "mail", "Action Centre": "check", Plan: "plan", Jobs: "briefcase", Sales: "chart", Settings: "cog", AML: "scale", Compliance: "scale", Email: "mail", Correspondence: "letter", Tasks: "check", Reports: "chart" };
 export function GroupedTabs({ groups, current, label, heading, plain, menu, itemKey }: { groups: TabGroup[]; current: string; label: string; heading?: string; plain?: boolean; menu?: boolean; itemKey?: string }) {
   const wideScreen = useMedia("(min-width: 721px)");
@@ -257,7 +259,15 @@ export function GroupedTabs({ groups, current, label, heading, plain, menu, item
           <nav className="rail" aria-label={label}>
             <div className="rail-head"><span className="rail-icon" aria-hidden="true"><Icon name={icon} size={18} /></span><strong>{label}</strong>{itemKey && MENU_PREF_ITEMS.includes(itemKey) && <MenuPrefsButton itemKey={itemKey} />}</div>
             <SideFavourites />
-            {groups.map((g) => (
+            {itemKey && VIEW_BUTTONS[itemKey] ? (
+              <div className="rail-btns" role="group" aria-label={`${label} views`}>
+                {groups.flatMap((g) => g.items).map((i) => (
+                  <a key={i.key} className="rail-btn" href={i.to} aria-current={current === i.key ? "page" : undefined}>
+                    <Icon name={VIEW_BUTTONS[itemKey][i.key] || "list"} size={15} /><span>{i.label}</span>
+                  </a>
+                ))}
+              </div>
+            ) : groups.map((g) => (
               <div key={g.label} className="rail-group">
                 <a className={`rail-link${g.items.length > 1 ? " multi" : ""}${g === active && g.items.length > 1 ? " open" : ""}`} href={g.items[0].to} aria-current={g === active && g.items.length === 1 && current !== NONE_LIT ? "page" : undefined} aria-expanded={g.items.length > 1 ? g === active : undefined}>
                   {g.items.length > 1 && <span className="rail-chev" aria-hidden="true">{g === active ? "▾" : "▸"}</span>}<span className="rail-name">{g.label}</span>{badge(count(g))}

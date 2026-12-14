@@ -7886,3 +7886,34 @@ html[data-text] .dtype-pick, html[data-text] .dtype-pick select { max-width: 100
   .jb-day { min-height: 72px; }
   .jb-ev { font-size: 0; height: 6px; padding: 0; }
 }
+
+/* V42.8: a section's views as a block of buttons in the side menu (Jobs), and the Jobs controls sized to the menu's text */
+.rail-btns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 2px 0 10px; }
+.rail-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 52px; padding: 6px 4px; border-radius: 10px;
+  background: var(--surface); border: 1px solid var(--line); color: var(--ink-2); font-size: 12px; font-weight: 600; text-decoration: none; text-align: center; }
+.rail-btn span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rail-btn:hover { border-color: var(--line-strong, #D1D1D6); color: var(--ink); }
+.rail-btn[aria-current] { background: color-mix(in srgb, #2F6FD6 13%, #fff); border-color: var(--blue-line); color: var(--ink); font-weight: 700; }
+.rail-btn:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+:root[data-theme="dark"] .rail-btn[aria-current] { background: color-mix(in srgb, #8fb4ff 18%, var(--surface)); color: #fff; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .rail-btn[aria-current] { background: color-mix(in srgb, #8fb4ff 18%, var(--surface)); color: #fff; } }
+
+.jb-ctl { gap: 16px; }
+.jb-sec { gap: 8px; }
+.jb-sec-t { font-size: 13.5px; padding-bottom: 5px; }
+.jb-field { gap: 3px; font-size: 12px; font-weight: 500; color: var(--muted); }
+.jb-field .input { height: 30px; min-height: 30px; font-size: 12.5px; padding: 0 6px; border-radius: 8px; }
+.jb-field select.input { padding-right: 22px; background-position: right 6px center; }
+.jb-seg { padding: 2px; border-radius: 8px; }
+.jb-seg button { height: 24px; font-size: 11.5px; border-radius: 6px; }
+.jb-sw { min-height: 28px; font-size: 12.5px; }
+.jb-sw input { width: 28px; height: 16px; border-radius: 8px; }
+.jb-sw input::after { width: 12px; height: 12px; }
+.jb-sw input:checked::after { left: 14px; }
+.jb-fc { min-height: 24px; padding: 0 8px; border-radius: 12px; font-size: 11.5px; }
+.jb-checks label { min-height: 26px; font-size: 12.5px; }
+.jb-checks input { width: 14px; height: 14px; }
+.jb-saved li > button:first-child { min-height: 30px; font-size: 13px; }
+.jb-sec > .btn.small { min-height: 30px; padding: 0 10px; font-size: 12.5px; }
+.jb-name .input { height: 30px; }
+.jb-reset { font-size: 12.5px; min-height: 30px; }

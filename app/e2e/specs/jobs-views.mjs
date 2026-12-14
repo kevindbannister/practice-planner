@@ -6,9 +6,12 @@ mkdirSync(`${base}/jobs`, { recursive: true });
 
 await page.goto(url('#/jobs')); await page.waitForTimeout(2500);
 check('list opens with the Jobs heading', await page.locator('.jb-head h1', { hasText: 'Jobs' }).count() === 1);
-const views = await page.locator('.rail .rail-link, .rail .rail-sub a').allInnerTexts();
+const views = await page.locator('.rail .rail-btns .rail-btn').allInnerTexts();
 check('views in the secondary menu', ['List', 'Board', 'Table', 'Calendar', 'Workload'].every((v) => views.some((t) => t.trim() === v)), views.join(', '));
 check('filters sit in the secondary menu', await page.locator('.rail-extra .jb-ctl').count() === 1);
+check('current view button is lit', (await page.locator('.rail-btn[aria-current]').innerText()).trim() === 'List');
+const sizes = await page.evaluate(() => ({ sel: document.querySelector('.rail-extra select').getBoundingClientRect().height, sw: document.querySelector('.rail-extra .jb-sw input').getBoundingClientRect().height }));
+check('menu controls are compact', sizes.sel <= 32 && sizes.sw <= 18, JSON.stringify(sizes));
 const rows = await page.locator('.jb-t tbody tr').count();
 check('list shows jobs', rows > 0, String(rows));
 check('list grouped by week', await page.locator('.jb-gh h3').count() > 0, (await page.locator('.jb-gh h3').allInnerTexts()).join(' / '));
