@@ -22,7 +22,6 @@ import { useMenuExtraSlot } from "./StripSlot";
 import { useSideFolded } from "./RailExtras";
 import { useMedia } from "./PageMenu";
 import { useStaff } from "./staffKit";
-import { useStageRules } from "./StageMail";
 import { currentStage, orderedStages, stageMove } from "../lib/stageMove";
 import { downloadFile } from "./commsKit";
 
@@ -445,10 +444,9 @@ function JobActions({ l, children, label, className }: { l: JobLine; children: R
 
 /** The status button: a menu of the job's stages. Choosing one moves the job there (the status follows from the stage). */
 function Status({ l }: { l: JobLine }) {
-  const { update } = useData();
+  const { update, data } = useData();
   const { open } = useEditor();
   const idx = useIndex();
-  const rules = useStageRules();
   const [shown, setShown] = useState(false);
   const [busy, setBusy] = useState(false);
   const ref = useRef<HTMLSpanElement>(null);
@@ -460,17 +458,17 @@ function Status({ l }: { l: JobLine }) {
   const done = l.state === "done";
   const openIt = () => { setShown(false); open({ kind: "job", key: l.key }); };
   const choose = async (n: number) => {
-    const m = stageMove(l.job, stages, n, today, rules);
+    const m = stageMove(l.job, stages, n, today, data.services);
     if (m.kind === "none") { setShown(false); return; }
-    if (m.kind === "open") { openIt(); return; }
     setBusy(true);
     try { await update("Jobs", l.job, m.patch); } finally { setBusy(false); setShown(false); }
   };
-  const needs = (n: number) => { const m = stageMove(l.job, stages, n, today, rules); return m.kind === "open" ? (m.why === "wait" ? "Opens the job to say when you'll speak to them" : "Opens the job to send the email") : ""; };
+  // the button reads "Not started" until work begins, then the stage the job is on ("On hold" and "Complete" say so)
+  const label = l.status === "start" || l.status === "hold" || l.status === "done" ? STATUS_LABEL[l.status] : l.stageName;
   return (
     <span className="jb-qwrap" ref={ref}>
-      <button type="button" className={`jb-st st-${l.status}`} aria-haspopup="menu" aria-expanded={shown} aria-label={`Status: ${STATUS_LABEL[l.status]}, stage ${current} of ${Math.max(stages.length, 1)}. Change the stage`}
-        onClick={(e) => { e.stopPropagation(); setShown((x) => !x); }}>{STATUS_LABEL[l.status]}<Icon name="down" size={11} /></button>
+      <button type="button" className={`jb-st st-${l.status}`} aria-haspopup="menu" aria-expanded={shown} aria-label={`${label}, stage ${current} of ${Math.max(stages.length, 1)}. Change the stage`}
+        title={label} onClick={(e) => { e.stopPropagation(); setShown((x) => !x); }}><span className="jb-stl">{label}</span><Icon name="down" size={11} /></button>
       {shown && (
         <span className="jb-qm jb-stm" role="menu" aria-label={`Stages for ${l.client}: ${l.type}`} onClick={(e) => e.stopPropagation()}>
           <span className="jb-qh" aria-hidden="true">Move to stage</span>
@@ -480,11 +478,10 @@ function Status({ l }: { l: JobLine }) {
             const n = i + 1;
             const at = n === current && !done;
             const past = done || n < current;
-            const note = done || at ? "" : needs(n);
             return (
               <button key={n} type="button" role="menuitem" className={`jb-sti${at ? " at" : ""}${past ? " past" : ""}`} aria-current={at ? "step" : undefined} disabled={busy || done} onClick={() => void choose(n)}>
                 <span className="jb-stn" aria-hidden="true">{past ? <Icon name="check" size={11} /> : n}</span>
-                <span>{String(st.Title || `Stage ${n}`)}{at ? <small>Current stage</small> : note ? <small>{note}</small> : null}</span>
+                <span>{String(st.Title || `Stage ${n}`)}{at ? <small>Current stage</small> : null}</span>
               </button>
             );
           })}

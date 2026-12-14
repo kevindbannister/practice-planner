@@ -8017,3 +8017,7 @@ html[data-text] .dtype-pick, html[data-text] .dtype-pick select { max-width: 100
 .jb-sti.at span:not(.jb-stn) { font-weight: 600; }
 .jb-sti:disabled { cursor: default; opacity: 1; }
 .jb-qm [role="menuitem"] .jb-stn { flex: none; display: inline-grid; flex-direction: row; width: 20px; height: 20px; }
+/* V44.0 the status button shows the stage the job is on */
+.jb-st { max-width: 100%; }
+.jb-stl { min-width: 0; max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
+.jb-st svg { flex: none; }

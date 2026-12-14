@@ -26,12 +26,16 @@ test("the same stage, or one that isn't there, does nothing", () => {
   assert.equal(currentStage(job({ StageNo: 12 }), stages), 5);
 });
 
-test("moves that need a question or an email open the job instead", () => {
-  assert.deepEqual(stageMove(job({ StageNo: 3 }), stages, 4, today), { kind: "open", why: "wait" });
-  const rules = [{ serviceKey: "SA", stageNo: 2, enabled: true, subject: "", body: "" }];
-  assert.deepEqual(stageMove(job({ StageNo: 2 }), stages, 3, today, rules), { kind: "open", why: "email" });
-  // going back never sends the email
-  assert.equal(stageMove(job({ StageNo: 3 }), stages, 2, today, rules).kind, "save");
+test("moving to the stage where the client has it saves straight away and starts the wait", () => {
+  const m = stageMove(job({ StageNo: 3, PlannedDate: "2026-12-10" }), stages, 4, today, [{ Key: "SA", FinaliseHours: 1.5 }]);
+  assert.equal(m.kind, "save");
+  const p = (m as { patch: Record<string, unknown> }).patch;
+  assert.equal(p.StageNo, 4);
+  assert.equal(p.StageName, "With the client");
+  assert.equal(p.WaitingSince, today);
+  assert.equal(p.SpeakOn, "");
+  assert.equal(p.FinaliseHours, 1.5);
+  assert.equal(p.PreparedOn, "2026-12-10");
 });
 
 test("going back before the client had it makes it a whole job again", () => {

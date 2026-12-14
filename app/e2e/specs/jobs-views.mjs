@@ -156,6 +156,8 @@ check('escape closes it', await page.locator('.jb-qm').count() === 0);
     if (m && Number(m[1]) < Number(m[2]) - 1) { card = c; at = Number(m[1]); of = Number(m[2]); }
   }
   check('found a job part-way through its stages', !!card);
+  const labels = await page.locator('.jb-card').evaluateAll((cs) => cs.map((c) => [c.querySelector('.jb-st')?.className || '', (c.querySelector('.jb-st')?.textContent || '').trim(), (c.querySelector('.jb-stage-t span')?.textContent || '').trim()]));
+  check('status buttons read Not started, or the stage the job is on', labels.every(([cls, txt, stage]) => /st-start/.test(cls) ? txt === 'Not started' : /st-hold/.test(cls) ? txt === 'On hold' : /st-done/.test(cls) ? txt === 'Complete' : txt === stage), JSON.stringify(labels.slice(0, 4)));
   const client = (await card.locator('.jb-cn').innerText()).trim();
   const type = (await card.locator('.jb-jl').innerText()).trim();
   await card.locator('.jb-st').click(); await page.waitForTimeout(200);
@@ -164,16 +166,11 @@ check('escape closes it', await page.locator('.jb-qm').count() === 0);
   check('stage markers are neat circles', await page.evaluate(() => [...document.querySelectorAll('.jb-stm .jb-stn')].every((x) => { const r = x.getBoundingClientRect(); return Math.round(r.width) === 20 && Math.round(r.height) === 20; })));
   check('the menu offers to complete the job', await page.locator('.jb-stm [role=menuitem]', { hasText: 'Complete the job' }).count() === 1);
   const next = items.nth(at);
-  const opensJob = await next.locator('small').count() > 0;
   const nextName = (await next.locator('span:not(.jb-stn)').first().innerText()).split('\n')[0].trim();
   await next.click(); await page.waitForTimeout(1200);
-  if (opensJob) {
-    check('a move that needs more opens the job', await page.locator('.drawer, [role=dialog]').count() > 0, nextName);
-    await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-  } else {
-    const moved = page.locator('.jb-card', { hasText: client }).filter({ hasText: type.split(' · ')[0] }).filter({ hasText: nextName });
-    check('choosing the next stage moves the job there', await page.locator('.jb-stm').count() === 0 && await moved.count() > 0 && /(\d+)\//.exec(await moved.first().locator('.jb-stage-t .muted').innerText())[1] === String(at + 1), `${client}: ${nextName}`);
-  }
+  const moved = page.locator('.jb-card', { hasText: client }).filter({ hasText: type.split(' · ')[0] }).filter({ hasText: nextName });
+  check('choosing a stage updates the job without opening it', await page.locator('.drawer, [role=dialog]').count() === 0 && await page.locator('.jb-stm').count() === 0 && await moved.count() > 0 && /(\d+)\//.exec(await moved.first().locator('.jb-stage-t .muted').innerText())[1] === String(at + 1), `${client}: ${nextName}`);
+  check('the button then shows the stage the job is on', (await moved.first().locator('.jb-st').innerText()).trim() === nextName || await moved.first().locator('.jb-st.st-hold, .jb-st.st-client, .jb-st.st-finalise').count() > 0, (await moved.first().locator('.jb-st').innerText()).trim());
   await page.locator('.jb-card .jb-st').first().click(); await page.waitForTimeout(200);
   await page.locator('.jb-stm [role=menuitem]', { hasText: /Complete the job|Open job/ }).click(); await page.waitForTimeout(1200);
   check('Complete the job opens the job panel', await page.locator('.drawer, [role=dialog]').count() > 0);
