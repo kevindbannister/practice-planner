@@ -8129,3 +8129,10 @@ html[data-text] .dtype-pick, html[data-text] .dtype-pick select { max-width: 100
   .mail-toast { bottom: calc(150px + env(safe-area-inset-bottom, 0px)); max-width: calc(100vw - 32px); box-sizing: border-box; }
   .mail-toast > span { white-space: nowrap; }
 }
+
+/* Email in the framed layout: the page fills the frame (no line where it used to stop), and the list and message
+   boxes run down to 18px from the frame's bottom edge, the same gap as above them */
+@media (min-width: 901px) {
+  html[data-rail]:not([data-work]):not([data-advisory]) #root > .page.mail-page { min-height: calc(100dvh - var(--frame-top) - 44px) !important; padding-bottom: 18px; }
+  html[data-rail]:not([data-work]):not([data-advisory]) .mail-page > .mail { height: calc(100dvh - var(--frame-top) - 44px - 36px - var(--mail-above, 0px)); min-height: 420px; }
+}
