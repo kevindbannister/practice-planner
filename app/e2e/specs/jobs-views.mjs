@@ -46,6 +46,7 @@ check('Columns sit beside Export, not in the menu', await page.locator('.jb-acti
 check('no separate Due dropdown or internal-deadline switch', await page.locator('.rail-extra').getByLabel('Due', { exact: true }).count() === 0 && await page.locator('.rail-extra', { hasText: 'Ignore internal deadlines' }).count() === 0);
 await arrange();
 check('the Arrange panel opens under the search row', await arrBtn.getAttribute('aria-expanded') === 'true' && await page.locator('.rail-extra .jb-arrp').getByLabel('Group by').count() === 1);
+check('Ignore hold-ups is in the Arrange panel', await page.locator('.rail-extra .jb-arrp').getByRole('switch', { name: 'Ignore hold-ups' }).count() === 1);
 const sizes = await page.evaluate(() => ({ sel: document.querySelector('.rail-extra select').getBoundingClientRect().height, sw: document.querySelector('.rail-extra .jb-sw input').getBoundingClientRect().height }));
 check('search box is compact', (await page.locator('.rail-extra .jb-search input').boundingBox()).height <= 32);
 check('menu controls are compact', sizes.sel <= 32 && sizes.sw <= 18, JSON.stringify(sizes));
@@ -142,6 +143,7 @@ check('calendar moves month', await page.locator('.jb-day.today').count() === 0)
 
 await page.goto(url('#/jobs/workload')); await page.waitForTimeout(1500);
 check('workload grid', await page.locator('.jb-wl thead th').count() === 8, String(await page.locator('.jb-wl thead th').count()));
+await arrange(); check('Ignore hold-ups is there on Workload too', await page.locator('.rail-extra .jb-arrp').getByRole('switch', { name: 'Ignore hold-ups' }).count() === 1); await page.keyboard.press('Escape');
 await page.screenshot({ path: `${base}/jobs/workload.png` });
 
 // save a view and use it

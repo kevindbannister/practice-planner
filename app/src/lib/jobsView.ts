@@ -205,7 +205,8 @@ export function filterLines(lines: JobLine[], p: Prefs, today: string): JobLine[
       if (p.due === "week" && (l.state === "overdue" || l.state === "hold" || !l.date || l.date > sunday)) return false;
       if (p.due === "soon" && l.state !== "overdue" && l.state !== "soon") return false;
       if (p.due === "hold" && l.state !== "hold") return false;
-      if (l.date && l.date > until && l.state !== "hold") return false;
+      // the cut-off applies to every open job, on hold or not; a job with no date at all only shows while counting days ahead
+      if (l.date ? l.date > until : p.until !== "") return false;
     }
     return true;
   });

@@ -227,3 +227,18 @@ test("the Xmas and 31 January picks show from September until their date", () =>
   assert.equal(keys("2027-02-01"), "");
   assert.equal(keys("2027-06-15"), "");
 });
+
+test("a due-by date cuts off jobs on hold and jobs with no date too", () => {
+  const ls = [
+    job({ Key: "sa-hold", ClientKey: "C1", ServiceKey: "VAT", Deadline: "2027-01-31", Status: "On hold", HoldKind: "client" }),
+    job({ Key: "sa-open", ClientKey: "C2", ServiceKey: "VAT", Deadline: "2027-01-31" }),
+    job({ Key: "dec", ClientKey: "C3", ServiceKey: "VAT", Deadline: "2026-12-20" }),
+    job({ Key: "nodate", ClientKey: "C3", ServiceKey: "VAT" }),
+  ].map((j) => lineOf(j, ctx, p()));
+  assert.equal(ls[0].state, "hold");
+  const keys = (x: Partial<Prefs>) => filterLines(ls, p(x), today).map((l) => l.key).sort().join(",");
+  assert.equal(keys({ until: "xmas" }), "dec");
+  assert.equal(keys({ until: "jan31" }), "dec,sa-hold,sa-open");
+  assert.equal(keys({ days: 30 }), "dec,nodate");
+  assert.equal(keys({}), "dec,nodate,sa-hold,sa-open");
+});
