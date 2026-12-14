@@ -179,6 +179,10 @@ function JobsControls(props: {
   const groupable = view === "list" || view === "board";
   const toggleType = (k: string) => setPrefs({ types: p.types.includes(k) ? p.types.filter((x) => x !== k) : [...p.types, k] });
   const quick = quickFilters(p, me);
+  const [arranging, setArranging] = useState(false);
+  const topRef = useRef<HTMLDivElement>(null);
+  useDismiss(topRef, arranging, () => setArranging(false));
+  const arrangeChanged = (groupable && p.group !== VIEW_GROUP[view]) || (groupable && p.order !== DEFAULT_PREFS.order) || p.dateUse !== "next" || p.ignoreHolds || (view === "list" && p.compact) || (view !== "workload" && p.showDone);
   const fold = (k: string, d: boolean, title: string, summary: string, extra: ReactNode, body: ReactNode) => {
     const isOpen = isOpenFold(k, d);
     return (
@@ -195,10 +199,37 @@ function JobsControls(props: {
   };
   return (
     <div className="jb-ctl">
-      <div className="jb-top">
-        <label className="jb-search"><Icon name="search" size={14} />
-          <input className="input" aria-label="Search" type="search" value={p.search} onChange={(e) => setPrefs({ search: e.target.value })} placeholder="Search clients or jobs" />
-        </label>
+      <div className="jb-top" ref={topRef}>
+        <div className="jb-toprow">
+          <label className="jb-search"><Icon name="search" size={14} />
+            <input className="input" aria-label="Search" type="search" value={p.search} onChange={(e) => setPrefs({ search: e.target.value })} placeholder="Search" title="Search clients or jobs" />
+          </label>
+          <button type="button" className={`jb-arrbtn${arrangeChanged ? " changed" : ""}`} aria-label="Arrange" aria-expanded={arranging} aria-controls="jb-arrp" title={`Arrange: ${arrangeShort(view, p)}`} onClick={() => setArranging(!arranging)}><Icon name="sliders" size={16} /></button>
+        </div>
+        {arranging && (
+          <div className="jb-arrp" id="jb-arrp" role="group" aria-label="Arrange">
+            <div className="jb-arrh"><b>Arrange</b><button type="button" className="jb-x" aria-label="Close arrange" onClick={() => setArranging(false)}><Icon name="close" size={11} /></button></div>
+            {groupable && (
+              <label className="jb-field"><span>Group by</span>
+                <select className="input" aria-label="Group by" value={p.group} onChange={(e) => setGroup(e.target.value as GroupBy)}>{GROUP_BY.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+              </label>
+            )}
+            {groupable && (
+              <label className="jb-field"><span>Order by</span>
+                <select className="input" aria-label="Order by" value={p.order} onChange={(e) => setPrefs({ order: e.target.value as Prefs["order"] })}>{ORDER_BY.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+              </label>
+            )}
+            <div className="jb-field"><span id="jb-date-l">Date to use</span>
+              <div className="jb-seg" role="group" aria-labelledby="jb-date-l">
+                {DATE_USE.map(([k, l]) => <button key={k} type="button" aria-pressed={p.dateUse === k} title={DATE_HELP[k]} onClick={() => setPrefs({ dateUse: k })}>{l}</button>)}
+              </div>
+              <small className="muted jb-help">{DATE_HELP[p.dateUse]}</small>
+            </div>
+            <Switch label="Ignore hold-ups" on={p.ignoreHolds} set={(v) => setPrefs({ ignoreHolds: v })} />
+            {view === "list" && <Switch label="Compact rows, every column" on={p.compact} set={(v) => setPrefs({ compact: v })} />}
+            {view !== "workload" && <Switch label="Show completed jobs" on={p.showDone} set={(v) => setPrefs({ showDone: v })} />}
+          </div>
+        )}
         <div className="jb-quick" role="group" aria-label="Quick filters">
           {quick.map((q) => {
             const n = q.on ? props.countWith({}) : props.countWith(q.patch);
@@ -255,11 +286,7 @@ function JobsControls(props: {
             </div>
           </div>
           {typeOptions.length > 1 && (
-            <div className="jb-field"><span id="jb-types-l">Job types{p.types.length ? "" : " (all)"}</span>
-              <div className="jb-chips" role="group" aria-labelledby="jb-types-l">
-                {typeOptions.map(([k, l]) => <button key={k} type="button" className="jb-fc" aria-pressed={p.types.includes(k)} onClick={() => toggleType(k)}>{p.types.includes(k) && <Icon name="check" size={12} />}{l}</button>)}
-              </div>
-            </div>
+            <TypePicker options={typeOptions} chosen={p.types} toggle={toggleType} clear={() => setPrefs({ types: [] })} />
           )}
           <label className="jb-field"><span>Status</span>
             <select className="input" aria-label="Status" value={p.status} onChange={(e) => setPrefs({ status: e.target.value as Prefs["status"] })}>
@@ -275,29 +302,6 @@ function JobsControls(props: {
           </label>
         </>)}
 
-      {fold("arrange", false, "Arrange", arrangeShort(view, p), null,
-        <>
-          {groupable && (
-            <label className="jb-field"><span>Group by</span>
-              <select className="input" aria-label="Group by" value={p.group} onChange={(e) => setGroup(e.target.value as GroupBy)}>{GROUP_BY.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
-            </label>
-          )}
-          {groupable && (
-            <label className="jb-field"><span>Order by</span>
-              <select className="input" aria-label="Order by" value={p.order} onChange={(e) => setPrefs({ order: e.target.value as Prefs["order"] })}>{ORDER_BY.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
-            </label>
-          )}
-          <div className="jb-field"><span id="jb-date-l">Date to use</span>
-            <div className="jb-seg" role="group" aria-labelledby="jb-date-l">
-              {DATE_USE.map(([k, l]) => <button key={k} type="button" aria-pressed={p.dateUse === k} title={DATE_HELP[k]} onClick={() => setPrefs({ dateUse: k })}>{l}</button>)}
-            </div>
-            <small className="muted jb-help">{DATE_HELP[p.dateUse]}</small>
-          </div>
-          <Switch label="Ignore hold-ups" on={p.ignoreHolds} set={(v) => setPrefs({ ignoreHolds: v })} />
-          {view === "list" && <Switch label="Compact rows, every column" on={p.compact} set={(v) => setPrefs({ compact: v })} />}
-          {view !== "workload" && <Switch label="Show completed jobs" on={p.showDone} set={(v) => setPrefs({ showDone: v })} />}
-        </>)}
-
       <button type="button" className="linkbtn jb-reset" onClick={() => setPrefs({ ...DEFAULT_PREFS, show: p.show })}>Reset everything</button>
     </div>
   );
@@ -309,19 +313,46 @@ const DATE_HELP: Record<Prefs["dateUse"], string> = {
   planned: "The day the work is planned for.",
 };
 
+/** Closes a pop-out when you click outside it or press Escape. */
+function useDismiss(ref: { current: HTMLElement | null }, open: boolean, close: () => void) {
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) close(); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+    document.addEventListener("mousedown", away); document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+/** Job types as a drop-down box: tick the ones you want, none ticked means all. */
+function TypePicker({ options, chosen, toggle, clear }: { options: [string, string][]; chosen: string[]; toggle: (k: string) => void; clear: () => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useDismiss(ref, open, () => setOpen(false));
+  const names = options.filter(([k]) => chosen.includes(k)).map(([, l]) => l);
+  const text = !names.length ? "All job types" : names.length === 1 ? names[0] : `${names.length} job types`;
+  return (
+    <div className="jb-field jb-tp" ref={ref}><span id="jb-types-l">Job types</span>
+      <button type="button" className="input jb-tpbtn" aria-haspopup="true" aria-expanded={open} aria-labelledby="jb-types-l jb-types-v" onClick={() => setOpen(!open)}>
+        <span id="jb-types-v">{text}</span><Icon name="down" size={12} />
+      </button>
+      {open && (
+        <div className="jb-tpl" role="group" aria-label="Job types">
+          {options.map(([k, l]) => <label key={k}><input type="checkbox" checked={chosen.includes(k)} onChange={() => toggle(k)} /><span>{l}</span></label>)}
+          {chosen.length > 0 && <button type="button" className="jb-clear jb-tpc" onClick={clear}>Show all job types</button>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 const SHOW_OPTIONS: [keyof Prefs["show"], string][] = [["stage", "Stage and progress"], ["records", "Records"], ["status", "Status"], ["team", "Who's doing it"], ["fee", "Fee"]];
 
 /** What each job shows, on every view: a small menu beside Export. */
 function Columns({ show, set }: { show: Prefs["show"]; set: (s: Prefs["show"]) => void }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
-    document.addEventListener("mousedown", away); document.addEventListener("keydown", esc);
-    return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
-  }, [open]);
+  useDismiss(ref, open, () => setOpen(false));
   const hidden = SHOW_OPTIONS.filter(([k]) => !show[k]).length;
   return (
     <div className="jb-colw" ref={ref}>

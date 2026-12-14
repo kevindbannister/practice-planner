@@ -14,19 +14,43 @@ check('view buttons are slim rectangles', await page.evaluate(() => [...document
 check('current view button is lit', (await page.locator('.rail-btn[aria-current]').innerText()).trim() === 'List');
 // search and one-tap filters first; Arrange folds away until it's wanted
 const ctlOrder = await page.evaluate(() => [...document.querySelector('.rail-extra .jb-ctl').children].map((c) => c.classList.contains('jb-top') ? 'top' : (c.querySelector('.jb-fbtn')?.childNodes[1]?.textContent || c.textContent).trim()));
-check('search and quick filters come first', ctlOrder[0] === 'top' && ctlOrder.slice(1, 4).join('|') === 'Saved views|Filters|Arrange', ctlOrder.join('|'));
+check('search and quick filters come first', ctlOrder[0] === 'top' && ctlOrder.slice(1, 3).join('|') === 'Saved views|Filters', ctlOrder.join('|'));
 const qf = await page.locator('.rail-extra .jb-qf span').allInnerTexts();
 { const fit = await page.evaluate(() => [...document.querySelectorAll('.rail-extra .jb-qf span')].map((x) => [x.textContent, x.scrollWidth, x.clientWidth])); check('quick filter labels fit', fit.every(([, a, b]) => a <= b), JSON.stringify(fit)); }
 check('quick filters with counts', qf.join('|') === 'My jobs|Overdue|This week|With client' || qf.join('|') === 'Overdue|This week|With client', qf.join('|'));
 const fold = (name) => page.locator('.rail-extra .jb-fbtn', { hasText: name });
-check('Arrange starts folded with a summary', await fold('Arrange').getAttribute('aria-expanded') === 'false' && /Week due · Deadline/.test(await fold('Arrange').innerText()), await fold('Arrange').innerText());
+const arrBtn = page.locator('.rail-extra .jb-arrbtn');
+const arrange = async () => { if (!(await page.locator('.rail-extra .jb-arrp').count())) { await arrBtn.click(); await page.waitForTimeout(200); } };
+check('Arrange is an icon beside search, closed to start', await arrBtn.count() === 1 && await arrBtn.getAttribute('aria-expanded') === 'false' && await page.locator('.rail-extra .jb-arrp').count() === 0 && /Week due · Deadline/.test(await arrBtn.getAttribute('title')));
+{ const r = await page.evaluate(() => { const a = document.querySelector('.rail-extra .jb-arrbtn').getBoundingClientRect(), b = document.querySelector('.rail-extra .jb-search').getBoundingClientRect(); return Math.abs(a.top - b.top) < 4 && a.left > b.left; }); check('the Arrange icon sits on the search row', r); }
+// job types: a drop-down of tick boxes
+{
+  const tp = page.locator('.rail-extra .jb-tpbtn');
+  check('job types are a drop-down box', await tp.count() === 1 && (await tp.innerText()).trim() === 'All job types' && await page.locator('.rail-extra .jb-fc').count() === 0);
+  await tp.click(); await page.waitForTimeout(200);
+  const boxes = page.locator('.rail-extra .jb-tpl input[type=checkbox]');
+  const nBoxes = await boxes.count();
+  const total = Number(await page.locator('.jb-stat b').first().innerText());
+  await page.locator('.rail-extra .jb-tpl label').first().click(); await page.waitForTimeout(300);
+  const picked = (await page.locator('.rail-extra .jb-tpl label').first().innerText()).trim();
+  const after = Number(await page.locator('.jb-stat b').first().innerText());
+  check('ticking a job type filters and names it', nBoxes > 1 && after < total && (await tp.innerText()).trim() === picked && await page.locator('.jb-tpl').count() === 1, `${picked}: ${total} -> ${after}`);
+  await page.locator('.rail-extra .jb-tpl label').nth(1).click(); await page.waitForTimeout(200);
+  check('two ticked reads as a count', /^2 job types$/.test((await tp.innerText()).trim()));
+  await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+  check('the drop-down closes with Escape', await page.locator('.jb-tpl').count() === 0);
+  await page.locator('.rail-extra .jb-clear').click(); await page.waitForTimeout(300);
+  check('Clear sets job types back to all', (await tp.innerText()).trim() === 'All job types' && Number(await page.locator('.jb-stat b').first().innerText()) === total);
+}
 check('Columns sit beside Export, not in the menu', await page.locator('.jb-actions .jb-colw').count() === 1 && await page.locator('.rail-extra', { hasText: 'Show on every view' }).count() === 0);
 check('no separate Due dropdown or internal-deadline switch', await page.locator('.rail-extra').getByLabel('Due', { exact: true }).count() === 0 && await page.locator('.rail-extra', { hasText: 'Ignore internal deadlines' }).count() === 0);
-await fold('Arrange').click(); await page.waitForTimeout(200);
+await arrange();
+check('the Arrange panel opens under the search row', await arrBtn.getAttribute('aria-expanded') === 'true' && await page.locator('.rail-extra .jb-arrp').getByLabel('Group by').count() === 1);
 const sizes = await page.evaluate(() => ({ sel: document.querySelector('.rail-extra select').getBoundingClientRect().height, sw: document.querySelector('.rail-extra .jb-sw input').getBoundingClientRect().height }));
 check('search box is compact', (await page.locator('.rail-extra .jb-search input').boundingBox()).height <= 32);
 check('menu controls are compact', sizes.sel <= 32 && sizes.sw <= 18, JSON.stringify(sizes));
-check('a folded section stays as left', await fold('Arrange').getAttribute('aria-expanded') === 'true');
+await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+check('Escape closes the Arrange panel', await page.locator('.rail-extra .jb-arrp').count() === 0);
 const rows = await page.locator('.jb-t tbody tr').count();
 check('list shows jobs', rows > 0, String(rows));
 check('list grouped by week', await page.locator('.jb-gh h3').count() > 0, (await page.locator('.jb-gh h3').allInnerTexts()).join(' / '));
@@ -44,8 +68,10 @@ check('board grouped by job type', /Grouped by job type/.test(await page.locator
 await page.screenshot({ path: `${base}/jobs/board.png` });
 
 // grouping is per view; filters are shared
-await page.locator('.rail-extra').getByLabel('Group by').selectOption('status'); await page.waitForTimeout(500);
+await arrange(); await page.locator('.rail-extra').getByLabel('Group by').selectOption('status'); await page.waitForTimeout(500);
 check('board regroups by status', /Grouped by status/.test(await page.locator('.jb-arr').innerText()));
+check('the Arrange icon shows a dot once changed', await arrBtn.evaluate((b) => b.classList.contains('changed')));
+await page.keyboard.press('Escape');
 await page.locator('.rail-extra').getByLabel('Search').fill(first.slice(0, 6)); await page.waitForTimeout(500);
 const found = await page.locator('.jb-card').count();
 check('search filters and shows a chip', found > 0 && found <= rows && await page.locator('.jb-ac', { hasText: 'Search' }).count() === 1, String(found));
@@ -96,6 +122,7 @@ await page.keyboard.press('Escape'); await page.waitForTimeout(500);
 
 // urgent toggle saves
 await page.goto(url('#/jobs/table')); await page.waitForTimeout(1500);
+await arrange();
 check('an old Table link opens the list with compact rows', /#\/jobs$/.test(page.url()) && await page.locator('.rail-extra').getByRole('switch', { name: 'Compact rows, every column' }).isChecked() && await page.locator('.jb-tt').count() > 0, page.url());
 check('compact rows show every job', await page.locator('.jb-tt tbody tr').count() === rows && /Compact rows/.test(await page.locator('.jb-arr').innerText()));
 const urgentBefore = await page.locator('.jb-tt .jb-urgent').count();
@@ -103,7 +130,7 @@ await page.locator('.jb-tt .jb-more').first().click(); await page.waitForTimeout
 await page.locator('.jb-qm [role=menuitem]', { hasText: /urgent/i }).click(); await page.waitForTimeout(1200);
 check('marking urgent saves and shows', Math.abs(await page.locator('.jb-tt .jb-urgent').count() - urgentBefore) === 1, `${urgentBefore} -> ${await page.locator('.jb-tt .jb-urgent').count()}`);
 await page.screenshot({ path: `${base}/jobs/table.png` });
-await page.locator('.rail-extra').getByRole('switch', { name: 'Compact rows, every column' }).click(); await page.waitForTimeout(400);
+await arrange(); await page.locator('.rail-extra').getByRole('switch', { name: 'Compact rows, every column' }).click(); await page.waitForTimeout(400);
 check('switching compact off goes back to the comfortable list', await page.locator('.jb-tt').count() === 0 && await page.locator('.jb-t tbody tr').count() === rows);
 
 await page.goto(url('#/jobs/calendar')); await page.waitForTimeout(1500);
