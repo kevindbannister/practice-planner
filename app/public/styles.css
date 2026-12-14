@@ -7917,3 +7917,12 @@ html[data-text] .dtype-pick, html[data-text] .dtype-pick select { max-width: 100
 .jb-sec > .btn.small { min-height: 30px; padding: 0 10px; font-size: 12.5px; }
 .jb-name .input { height: 30px; }
 .jb-reset { font-size: 12.5px; min-height: 30px; }
+/* four views sit as a 2 x 2 block, icon beside the name */
+.rail-btns:has(> :nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.rail-btns:has(> :nth-child(4):last-child) .rail-btn { min-height: 48px; font-size: 12.5px; }
+/* compact rows: one line per job, the client stays in view while the rest scrolls */
+.jb-tt .jb-dl { flex-wrap: nowrap; }
+.jb-tt td, .jb-tt tbody th { padding-top: 6px; padding-bottom: 6px; }
+.jb-tt thead th:first-child, .jb-tt tbody th, .jb-tt tfoot th { position: sticky; left: 0; z-index: 1; box-shadow: 1px 0 0 var(--line-2); }
+.jb-tt tbody th { background: var(--surface); }
+.jb-tt .jb-stage-cell { min-width: 170px; }

@@ -7,7 +7,8 @@ mkdirSync(`${base}/jobs`, { recursive: true });
 await page.goto(url('#/jobs')); await page.waitForTimeout(2500);
 check('list opens with the Jobs heading', await page.locator('.jb-head h1', { hasText: 'Jobs' }).count() === 1);
 const views = await page.locator('.rail .rail-btns .rail-btn').allInnerTexts();
-check('views in the secondary menu', ['List', 'Board', 'Table', 'Calendar', 'Workload'].every((v) => views.some((t) => t.trim() === v)), views.join(', '));
+check('no separate Table view', !views.some((t) => t.trim() === 'Table'));
+check('views in the secondary menu', ['List', 'Board', 'Calendar', 'Workload'].every((v) => views.some((t) => t.trim() === v)), views.join(', '));
 check('filters sit in the secondary menu', await page.locator('.rail-extra .jb-ctl').count() === 1);
 check('current view button is lit', (await page.locator('.rail-btn[aria-current]').innerText()).trim() === 'List');
 const sizes = await page.evaluate(() => ({ sel: document.querySelector('.rail-extra select').getBoundingClientRect().height, sw: document.querySelector('.rail-extra .jb-sw input').getBoundingClientRect().height }));
@@ -51,12 +52,15 @@ await page.keyboard.press('Escape'); await page.waitForTimeout(500);
 
 // urgent toggle saves
 await page.goto(url('#/jobs/table')); await page.waitForTimeout(1500);
-check('table view', await page.locator('.jb-tt').count() === 1 && await page.locator('.jb-tt tbody tr').count() === rows);
+check('an old Table link opens the list with compact rows', /#\/jobs$/.test(page.url()) && await page.locator('.rail-extra').getByRole('switch', { name: 'Compact rows, every column' }).isChecked() && await page.locator('.jb-tt').count() > 0, page.url());
+check('compact rows show every job', await page.locator('.jb-tt tbody tr').count() === rows && /Compact rows/.test(await page.locator('.jb-arr').innerText()));
 const urgentBefore = await page.locator('.jb-tt .jb-urgent').count();
 await page.locator('.jb-tt .jb-more').first().click(); await page.waitForTimeout(200);
 await page.locator('.jb-qm [role=menuitem]', { hasText: /urgent/i }).click(); await page.waitForTimeout(1200);
 check('marking urgent saves and shows', Math.abs(await page.locator('.jb-tt .jb-urgent').count() - urgentBefore) === 1, `${urgentBefore} -> ${await page.locator('.jb-tt .jb-urgent').count()}`);
 await page.screenshot({ path: `${base}/jobs/table.png` });
+await page.locator('.rail-extra').getByRole('switch', { name: 'Compact rows, every column' }).click(); await page.waitForTimeout(400);
+check('switching compact off goes back to the comfortable list', await page.locator('.jb-tt').count() === 0 && await page.locator('.jb-t tbody tr').count() === rows);
 
 await page.goto(url('#/jobs/calendar')); await page.waitForTimeout(1500);
 check('calendar month', await page.locator('.jb-week').count() >= 4 && await page.locator('.jb-day.today').count() === 1);

@@ -1,4 +1,4 @@
-// Jobs: every open job in one place, as a list, a board, a table, a calendar or a workload grid. The views, saved views,
+// Jobs: every open job in one place, as a list (comfortable, or compact with every column), a board, a calendar or a workload grid. The views, saved views,
 // arrangement and filters live in the secondary menu (or a fold-out panel when that menu is folded away or on a phone);
 // the page keeps the same header, totals, actions and filter chips in every view, and a job reads the same everywhere.
 import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
@@ -12,7 +12,7 @@ import { inFinalise, waitingForClient } from "../lib/waiting";
 import {
   DATE_USE, DEFAULT_PREFS, DUE_FILTERS, GROUP_BY, ORDER_BY, STATUSES, STATUS_LABEL, VIEWS, VIEW_GROUP,
   Ctx, GroupBy, JobLine, Prefs, ViewKey, activeFilters, arrangeText, chipKind, csvTable, filterLines, groupLines,
-  lineOf, monthGrid, monthName, poundsWhole, readPrefs, recordsText, shiftMonth, sortLines, totals, whenText, workload,
+  lineOf, monthGrid, viewOf, monthName, poundsWhole, readPrefs, recordsText, shiftMonth, sortLines, totals, whenText, workload,
 } from "../lib/jobsView";
 import { toCsv } from "../lib/timeReports";
 import { Icon, ItemTabs, href, useRoute } from "./bits";
@@ -32,11 +32,11 @@ const keep = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.str
 type SavedView = { name: string; view: ViewKey; group: GroupBy; prefs: Prefs };
 const savedKey = (user: string) => `jobviews:${user.trim().toLowerCase() || "me"}`;
 const readSaved = (v: unknown): SavedView[] => (Array.isArray(v) ? v : []).filter((s) => s && typeof s.name === "string" && s.name.trim())
-  .map((s) => ({ name: String(s.name).slice(0, 60), view: (VIEWS.find(([k]) => k === s.view)?.[0] || "list") as ViewKey, group: (GROUP_BY.find(([k]) => k === s.group)?.[0] || "type") as GroupBy, prefs: readPrefs(s.prefs) })).slice(0, 30);
+  .map((s) => { const v = viewOf(s.view); const prefs = readPrefs(s.prefs); return { name: String(s.name).slice(0, 60), view: v.view, group: (GROUP_BY.find(([k]) => k === s.group)?.[0] || "type") as GroupBy, prefs: v.compact ? { ...prefs, compact: true } : prefs }; }).slice(0, 30);
 
 export function JobsPage() {
   const { parts } = useRoute();
-  const view: ViewKey = (VIEWS.find(([k]) => k === parts[1])?.[0] || "list") as ViewKey;
+  const { view } = viewOf(parts[1]);
   const { data, user, saveSetting, reload } = useData();
   const idx = useIndex();
   const { open } = useEditor();
@@ -49,6 +49,8 @@ export function JobsPage() {
   const group: GroupBy = GROUP_BY.some(([k]) => k === groups[view]) ? groups[view] : VIEW_GROUP[view];
   const p: Prefs = { ...prefs, group };
   const setPrefs = (patch: Partial<Prefs>) => setPrefsState((old) => { const next = { ...old, ...patch }; keep(PREFS_KEY, next); return next; });
+  // an old link to the Table view: the list, with compact rows
+  useEffect(() => { if (parts[1] === "table") { setPrefs({ compact: true }); window.history.replaceState(null, "", "#/jobs"); window.dispatchEvent(new HashChangeEvent("hashchange")); } }, [parts[1]]); // eslint-disable-line react-hooks/exhaustive-deps
   const setGroup = (g: GroupBy) => setGroupsState((old) => { const next = { ...old, [view]: g }; keep(GROUPS_KEY, next); return next; });
 
   const ctx: Ctx = useMemo(() => {
@@ -147,10 +149,9 @@ export function JobsPage() {
           {all.length > 0 && chips.length > 0 && <button type="button" className="btn" onClick={() => setPrefs({ search: "", due: "all", types: [], status: "", person: "", days: DEFAULT_PREFS.days })}>Clear the filters</button>}
         </div>
       ) : view === "board" ? <BoardView lines={lines} p={p} today={today} onOpen={openJob} />
-        : view === "table" ? <TableView lines={lines} p={p} today={today} onOpen={openJob} />
           : view === "calendar" ? <CalendarView lines={lines} p={p} today={today} onOpen={openJob} />
             : view === "workload" ? <WorkloadView lines={lines} today={today} weekHours={Object.values(settings.hours).reduce((s, h) => s + Number(h || 0), 0)} onOpen={openJob} />
-              : <ListView lines={lines} p={p} today={today} onOpen={openJob} />}
+              : p.compact ? <CompactList lines={lines} p={p} today={today} onOpen={openJob} /> : <ListView lines={lines} p={p} today={today} onOpen={openJob} />}
     </div>
   );
 }
@@ -166,7 +167,7 @@ function JobsControls(props: {
 }) {
   const { view, p, setPrefs, setGroup, typeOptions, people, me } = props;
   const [name, setName] = useState("");
-  const groupable = view === "list" || view === "board" || view === "table";
+  const groupable = view === "list" || view === "board";
   const toggleType = (k: string) => setPrefs({ types: p.types.includes(k) ? p.types.filter((x) => x !== k) : [...p.types, k] });
   return (
     <div className="jb-ctl">
@@ -210,6 +211,7 @@ function JobsControls(props: {
         </div>
         <Switch label="Ignore internal deadlines" on={p.ignoreInternal} set={(v) => setPrefs({ ignoreInternal: v })} />
         <Switch label="Ignore hold-ups" on={p.ignoreHolds} set={(v) => setPrefs({ ignoreHolds: v })} />
+        {view === "list" && <Switch label="Compact rows, every column" on={p.compact} set={(v) => setPrefs({ compact: v })} />}
         <Switch label="Show completed jobs" on={p.showDone} set={(v) => setPrefs({ showDone: v })} />
       </section>
 
@@ -411,14 +413,15 @@ function ListView({ lines, p, today, onOpen }: ViewProps) {
   );
 }
 
-function TableView({ lines, p, today, onOpen }: ViewProps) {
+/** The list with compact rows: every column on one line per job (once a separate Table view). */
+function CompactList({ lines, p, today, onOpen }: ViewProps) {
   const groups = groupLines(lines, p.group, today);
   const d = (iso: string) => (iso ? fmtDate(iso) : "");
   return (
     <div className="jb-list">
       {groups.map((g) => (
         <section key={g.key} className="jb-lgroup">
-          {p.group !== "none" && <div className={`jb-gh${g.tone ? " " + g.tone : ""}`}><h3>{g.label}</h3><span className="muted">{g.lines.length} · {poundsWhole(g.fee)}</span></div>}
+          {p.group !== "none" && <div className={`jb-gh${g.tone ? " " + g.tone : ""}`}><h3>{g.label}</h3><span className="muted">{g.lines.length} {g.lines.length === 1 ? "job" : "jobs"}{g.fee > 0 ? ` · ${poundsWhole(g.fee)}` : ""}</span></div>}
           <div className="jb-tw">
             <table className="jb-t jb-tt">
               <thead><tr>

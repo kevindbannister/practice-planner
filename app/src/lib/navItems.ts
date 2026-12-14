@@ -20,7 +20,7 @@ export const PRACTICE_ITEMS: NavItem[] = [
   ] },
   // every job, one way of reading it, five ways of laying it out; filters and saved views sit in the menu under the views
   { key: "jobs", label: "Jobs", to: "#/jobs", views: [
-    one("list", "List", "#/jobs"), one("board", "Board", "#/jobs/board"), one("table", "Table", "#/jobs/table"),
+    one("list", "List", "#/jobs"), one("board", "Board", "#/jobs/board"),
     one("calendar", "Calendar", "#/jobs/calendar"), one("workload", "Workload", "#/jobs/workload"),
   ] },
   { key: "tasks", label: "Tasks", to: "#/plan/tasks", views: [
@@ -66,6 +66,7 @@ export const itemHref = (key: string): string => navItem(key)?.to || `#/${key}`;
 
 /** Addresses that belong to a view without being its own tab (a lead's page is under Leads). Matched on the path's start. */
 const ALIAS: [string, string][] = [
+  ["jobs/table", "jobs"],
   ["plan/week", "plan"], ["plan/inbox", "plan/today"], ["plan/unblock", "plan/today"], ["plan/history", "plan/done"], ["chase", "plan/today"],
   ["practice/overview", "practice"], ["practice/notes", "practice/notes"],
   ["sales/reports", "sales"], ["sales/onboarding", "sales/engagements"], ["sales/onboard", "sales/engagements"], ["sales/engagement", "sales/engagements"],

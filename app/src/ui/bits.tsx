@@ -181,7 +181,7 @@ export type TabGroup = { label: string; items: TabItem[] };
 /** Two rows of tabs: the main row has a handful of groups, and the row under it has the views in the group you're in (shown only when the group has more than one).
  *  Every view keeps its own address, so older links and bookmarks still land on the right screen. */
 /** Sections whose views are ways of looking at the same thing: shown as a block of buttons rather than a list of pages. */
-const VIEW_BUTTONS: Record<string, Record<string, IconName>> = { jobs: { list: "list", board: "layout", table: "form", calendar: "plan", workload: "clients" } };
+const VIEW_BUTTONS: Record<string, Record<string, IconName>> = { jobs: { list: "list", board: "layout", calendar: "plan", workload: "clients" } };
 const SECTION_ICONS: Record<string, IconName> = { Clients: "clients", "Practice view": "layout", Chase: "mail", "Action Centre": "check", Plan: "plan", Jobs: "briefcase", Sales: "chart", Settings: "cog", AML: "scale", Compliance: "scale", Email: "mail", Correspondence: "letter", Tasks: "check", Reports: "chart" };
 export function GroupedTabs({ groups, current, label, heading, plain, menu, itemKey }: { groups: TabGroup[]; current: string; label: string; heading?: string; plain?: boolean; menu?: boolean; itemKey?: string }) {
   const wideScreen = useMedia("(min-width: 721px)");

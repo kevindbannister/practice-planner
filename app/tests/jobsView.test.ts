@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   Ctx, DEFAULT_PREFS, Prefs, activeFilters, arrangeText, chipKind, csvTable, filterLines, groupLines, lineOf, monthGrid,
-  readPrefs, recordsText, shiftMonth, sortLines, totals, whenText, workload,
+  readPrefs, recordsText, viewOf, shiftMonth, sortLines, totals, whenText, workload,
 } from "../src/lib/jobsView";
 import { Row } from "../src/lib/schema";
 
@@ -105,7 +105,8 @@ test("totals, filter chips and the arrangement line", () => {
   assert.deepEqual(chips[0].clear, { search: "" });
   assert.equal(activeFilters(p(), String).length, 0);
   assert.equal(arrangeText("board", p({ group: "type" })), "Grouped by job type · ordered by deadline");
-  assert.equal(arrangeText("table", p({ group: "none", order: "client" })), "No grouping · ordered by client");
+  assert.equal(arrangeText("list", p({ group: "none", order: "client" })), "No grouping · ordered by client");
+  assert.equal(arrangeText("list", p({ group: "week", compact: true })), "Compact rows · Grouped by week due · ordered by deadline");
   assert.match(arrangeText("calendar", p()), /next deadline/);
 });
 
@@ -121,6 +122,15 @@ test("saved preferences are read safely", () => {
   assert.equal(r.ignoreHolds, false);
   assert.deepEqual(r.show, { stage: false, records: true, status: true, team: true, fee: true });
   assert.equal(readPrefs({ days: 99999 }).days, 3650);
+  assert.equal(readPrefs({ compact: true }).compact, true);
+  assert.equal(readPrefs({}).compact, false);
+});
+
+test("the old Table view is the compact list", () => {
+  assert.deepEqual(viewOf("table"), { view: "list", compact: true });
+  assert.deepEqual(viewOf("board"), { view: "board" });
+  assert.deepEqual(viewOf(undefined), { view: "list" });
+  assert.deepEqual(viewOf("nonsense"), { view: "list" });
 });
 
 test("calendar month grid and month stepping", () => {

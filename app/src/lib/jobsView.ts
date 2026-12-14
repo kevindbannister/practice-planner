@@ -1,12 +1,14 @@
-// Jobs: one way of reading a job, shown as a list, a board, a table, a calendar or a workload grid. Every view is built
+// Jobs: one way of reading a job, shown as a list (comfortable, or compact with every column), a board, a calendar or a workload grid. Every view is built
 // from the same JobLine (client, work, next deadline, stage, records, status, who, fee), filtered and grouped the same
 // way; a view only changes how the lines are laid out.
 import { Row } from "./schema";
 import { daysBetween, fmtDate, holdLabel, isOnHold, isOpen } from "./domain";
 import { addDays, mondayOf } from "./planning";
 
-export type ViewKey = "list" | "board" | "table" | "calendar" | "workload";
-export const VIEWS: [ViewKey, string][] = [["list", "List"], ["board", "Board"], ["table", "Table"], ["calendar", "Calendar"], ["workload", "Workload"]];
+export type ViewKey = "list" | "board" | "calendar" | "workload";
+export const VIEWS: [ViewKey, string][] = [["list", "List"], ["board", "Board"], ["calendar", "Calendar"], ["workload", "Workload"]];
+/** The old Table view is the List with compact rows: its links and saved views land there. */
+export const viewOf = (v: unknown): { view: ViewKey; compact?: true } => (v === "table" ? { view: "list", compact: true } : { view: (VIEWS.find(([k]) => k === v)?.[0] || "list") as ViewKey });
 
 export type DueState = "overdue" | "soon" | "hold" | "later" | "none" | "done";
 export const DUE_LABEL: Record<DueState, string> = { overdue: "Overdue", soon: "Due soon", hold: "On hold", later: "Later", none: "No deadline", done: "Complete" };
@@ -26,16 +28,18 @@ export const DUE_FILTERS: [DueFilter, string][] = [["all", "All due + on hold"],
 
 export type Prefs = {
   group: GroupBy; order: OrderBy; dateUse: DateUse; ignoreInternal: boolean; ignoreHolds: boolean; showDone: boolean;
+  /** The list with every column on one line per job (what used to be the Table view). */
+  compact: boolean;
   search: string; days: number; types: string[]; due: DueFilter; status: StatusKey | ""; person: string;
   show: { stage: boolean; records: boolean; status: boolean; team: boolean; fee: boolean };
 };
 export const DEFAULT_PREFS: Prefs = {
-  group: "type", order: "deadline", dateUse: "next", ignoreInternal: false, ignoreHolds: false, showDone: false,
+  group: "type", order: "deadline", dateUse: "next", ignoreInternal: false, ignoreHolds: false, showDone: false, compact: false,
   search: "", days: 365, types: [], due: "all", status: "", person: "",
   show: { stage: true, records: true, status: true, team: true, fee: false },
 };
 /** The view's own grouping when nothing has been chosen for it (a board by job type, a list by week). */
-export const VIEW_GROUP: Record<ViewKey, GroupBy> = { list: "week", board: "type", table: "none", calendar: "none", workload: "person" };
+export const VIEW_GROUP: Record<ViewKey, GroupBy> = { list: "week", board: "type", calendar: "none", workload: "person" };
 
 const oneOf = <T extends string>(v: unknown, list: [T, string][], d: T): T => (list.some(([k]) => k === v) ? (v as T) : d);
 
@@ -46,7 +50,7 @@ export function readPrefs(v: unknown): Prefs {
   const days = Number(o.days);
   return {
     group: oneOf(o.group, GROUP_BY, DEFAULT_PREFS.group), order: oneOf(o.order, ORDER_BY, "deadline"), dateUse: oneOf(o.dateUse, DATE_USE, "next"),
-    ignoreInternal: o.ignoreInternal === true, ignoreHolds: o.ignoreHolds === true, showDone: o.showDone === true,
+    ignoreInternal: o.ignoreInternal === true, ignoreHolds: o.ignoreHolds === true, showDone: o.showDone === true, compact: o.compact === true,
     search: typeof o.search === "string" ? o.search.slice(0, 100) : "",
     days: Number.isFinite(days) && days > 0 ? Math.min(Math.round(days), 3650) : DEFAULT_PREFS.days,
     types: Array.isArray(o.types) ? o.types.filter((t): t is string => typeof t === "string").slice(0, 100) : [],
@@ -231,7 +235,7 @@ export function arrangeText(view: ViewKey, p: Prefs): string {
   if (view === "calendar") return `Placed on each job's ${date} · colour shows how it stands`;
   if (view === "workload") return `By person · jobs sit in the week of their ${date} · hours from each job's estimate`;
   const g = p.group === "none" ? "No grouping" : `Grouped by ${GROUP_BY.find(([k]) => k === p.group)![1].toLowerCase()}`;
-  return `${g} · ${order}`;
+  return `${view === "list" && p.compact ? "Compact rows · " : ""}${g} · ${order}`;
 }
 
 /** A month to show on the calendar: weeks from Monday, with the lines on each day. */

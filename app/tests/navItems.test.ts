@@ -20,6 +20,7 @@ test("an address finds its menu item and view", () => {
   assert.deepEqual(at("#/jobs"), { item: "jobs", key: "list" });
   assert.deepEqual(at("#/jobs/board"), { item: "jobs", key: "board" });
   assert.deepEqual(at("#/jobs/workload"), { item: "jobs", key: "workload" });
+  assert.deepEqual(at("#/jobs/table"), { item: "jobs", key: "list" });
   assert.deepEqual(at("#/comms/CM123"), { item: "correspondence", key: "letters" });
   assert.deepEqual(at("#/comms/new?kind=email"), { item: "correspondence", key: "letters" });
   assert.deepEqual(at("#/comms/meetings/M1"), { item: "correspondence", key: "meetings" });
