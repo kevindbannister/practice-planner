@@ -10,6 +10,7 @@ const views = await page.locator('.rail .rail-btns .rail-btn').allInnerTexts();
 check('no separate Table view', !views.some((t) => t.trim() === 'Table'));
 check('views in the secondary menu', ['List', 'Board', 'Calendar', 'Workload'].every((v) => views.some((t) => t.trim() === v)), views.join(', '));
 check('filters sit in the secondary menu', await page.locator('.rail-extra .jb-ctl').count() === 1);
+check('view buttons are slim rectangles', await page.evaluate(() => [...document.querySelectorAll('.rail-btn')].every((b) => { const r = b.getBoundingClientRect(); return r.height <= 34 && r.width > r.height * 2 && b.scrollWidth <= b.clientWidth; })));
 check('current view button is lit', (await page.locator('.rail-btn[aria-current]').innerText()).trim() === 'List');
 const sizes = await page.evaluate(() => ({ sel: document.querySelector('.rail-extra select').getBoundingClientRect().height, sw: document.querySelector('.rail-extra .jb-sw input').getBoundingClientRect().height }));
 check('menu controls are compact', sizes.sel <= 32 && sizes.sw <= 18, JSON.stringify(sizes));
@@ -75,6 +76,7 @@ await page.screenshot({ path: `${base}/jobs/workload.png` });
 // save a view and use it
 await page.goto(url('#/jobs/board')); await page.waitForTimeout(1200);
 await page.locator('.rail-extra').getByLabel('Due', { exact: true }).selectOption('soon'); await page.waitForTimeout(300);
+check('save is a + beside the Saved views heading', await page.locator('.jb-sec-row .jb-add').count() === 1 && await page.locator('.jb-sec > .btn', { hasText: 'Save this view' }).count() === 0);
 await page.getByRole('button', { name: 'Save this view' }).click();
 await page.getByLabel('Name for this view').fill('Urgent board'); await page.getByRole('button', { name: 'Save', exact: true }).click(); await page.waitForTimeout(1200);
 check('saved view listed and lit', await page.locator('.jb-saved button.on', { hasText: 'Urgent board' }).count() === 1);

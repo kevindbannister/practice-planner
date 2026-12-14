@@ -172,8 +172,10 @@ function JobsControls(props: {
   return (
     <div className="jb-ctl">
       <section className="jb-sec">
-        <h2 className="jb-sec-t">Saved views</h2>
-        {props.saved.length === 0 && <p className="muted jb-note">Set the view up as you like it, then save it here.</p>}
+        <h2 className="jb-sec-t jb-sec-row">Saved views
+          <button type="button" className="jb-add" aria-label="Save this view" title="Save this view" aria-expanded={props.naming} onClick={() => props.setNaming(!props.naming)}><Icon name="plus" size={14} /></button>
+        </h2>
+        {props.saved.length === 0 && !props.naming && <p className="muted jb-note">Set the view up as you like it, then press + to save it.</p>}
         <ul className="jb-saved">
           {props.saved.map((s) => (
             <li key={s.name}>
@@ -189,7 +191,7 @@ function JobsControls(props: {
             <button type="submit" className="btn small primary" disabled={!name.trim()}>Save</button>
             <button type="button" className="btn small" onClick={() => props.setNaming(false)}>Cancel</button>
           </form>
-        ) : <button type="button" className="btn small" onClick={() => props.setNaming(true)}><Icon name="star" size={14} /> Save this view</button>}
+        ) : null}
       </section>
 
       <section className="jb-sec">
