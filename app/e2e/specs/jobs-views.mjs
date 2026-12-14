@@ -125,6 +125,18 @@ check('quick picks fit without clipping', await page.evaluate(() => { const m = 
   check('Columns menu closes with Escape', await page.locator('.jb-colm').count() === 0);
 }
 
+// a click anywhere on a card opens the job; the card's own buttons don't
+{
+  const card = page.locator('.jb-card').first();
+  const box = await card.boundingBox();
+  await page.mouse.click(box.x + box.width - 14, box.y + box.height - 8); await page.waitForTimeout(1200);
+  check('clicking a blank part of a card opens the job', await page.locator('.drawer, [role=dialog]').count() > 0);
+  await page.keyboard.press('Escape'); await page.waitForTimeout(600);
+  await card.locator('.jb-more').click(); await page.waitForTimeout(300);
+  check("the card's own menu button opens its menu, not the job", await page.locator('.jb-qm').count() === 1 && await page.locator('.drawer, [role=dialog]').count() === 0);
+  await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+}
+
 // actions menu and status button
 await page.locator('.jb-card .jb-more').first().click(); await page.waitForTimeout(300);
 const items = await page.locator('.jb-qm [role=menuitem]').allInnerTexts();

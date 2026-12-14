@@ -448,7 +448,12 @@ const More = ({ l }: { l: JobLine }) => <JobActions l={l} className="jb-more" la
 
 function JobCard({ l, p, onOpen }: { l: JobLine; p: Prefs; onOpen: (l: JobLine) => void }) {
   return (
-    <article className={`jb-card${l.urgent ? " urgent" : ""}`}>
+    // a click anywhere on the card opens the job; its own buttons and menus keep doing their own thing
+    <article className={`jb-card${l.urgent ? " urgent" : ""}`} onClick={(e) => {
+      if ((e.target as HTMLElement).closest("button, a, input, select, textarea, label, [role=menu], [role=menuitem]")) return;
+      if (window.getSelection()?.toString()) return; // selecting text to copy isn't a click
+      onOpen(l);
+    }}>
       <div className="jb-c1">
         <div className="jb-who">
           <button type="button" className="jb-cn" onClick={() => onOpen(l)}>{l.client}</button>

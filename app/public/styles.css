@@ -7999,3 +7999,7 @@ html[data-text] .dtype-pick, html[data-text] .dtype-pick select { max-width: 100
 @media (max-width: 480px) { .upd { left: 16px; right: 16px; transform: none; flex-wrap: wrap; } }
 /* V43.5 the quick-date icons keep their size however long the label */
 .jb-pick svg { flex: none; width: 15px; height: 15px; }
+
+/* V43.8 a click anywhere on a job card opens the job */
+.jb-card { cursor: pointer; transition: border-color .12s, box-shadow .12s; }
+.jb-card:hover { border-color: color-mix(in srgb, #2F6FD6 35%, var(--line-2)); box-shadow: 0 1px 2px rgba(0, 0, 0, .05), 0 6px 20px rgba(0, 0, 0, .08); }
