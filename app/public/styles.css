@@ -7997,3 +7997,5 @@ html[data-text] .dtype-pick, html[data-text] .dtype-pick select { max-width: 100
 .upd span { min-width: 0; }
 .upd .btn.small:not(.primary) { background: transparent; color: #fff; border-color: rgba(255, 255, 255, .35); }
 @media (max-width: 480px) { .upd { left: 16px; right: 16px; transform: none; flex-wrap: wrap; } }
+/* V43.5 the quick-date icons keep their size however long the label */
+.jb-pick svg { flex: none; width: 15px; height: 15px; }

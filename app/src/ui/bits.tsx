@@ -99,7 +99,7 @@ export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
     case "check":
       return <svg {...common}><path d="M3 8.5l3 3 7-7" {...stroke} /></svg>;
     case "tree":
-      return <svg {...common}><path d="M8 1.8l3 3.7H9.6l3 3.7h-1.7l2.6 3.3H2.5l2.6-3.3H3.4l3-3.7H5L8 1.8zM8 12.5v2" {...stroke} /></svg>;
+      return <svg {...common}><path d="M8 1.6l3.4 4.1H9.8l3.4 3.9h-1.9l2.7 3.4H2l2.7-3.4H2.8l3.4-3.9H4.6L8 1.6zM8 13v1.8" {...stroke} /></svg>;
     case "cal31":
       return <svg {...common}><rect x="2.5" y="3" width="11" height="10.5" rx="1.8" {...stroke} /><path d="M2.5 6h11M5.5 1.8v2.4M10.5 1.8v2.4" {...stroke} /><text x="8" y="12.1" textAnchor="middle" fontSize="5.2" fontWeight="700" fill="currentColor" stroke="none">31</text></svg>;
     case "star":

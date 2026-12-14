@@ -12,7 +12,7 @@ import { inFinalise, waitingForClient } from "../lib/waiting";
 import {
   DATE_USE, DEFAULT_PREFS, GROUP_BY, ORDER_BY, STATUSES, STATUS_LABEL, VIEWS, VIEW_GROUP,
   Ctx, GroupBy, JobLine, Prefs, ViewKey, activeFilters, arrangeText, chipKind, csvTable, filterLines, groupLines,
-  lineOf, monthGrid, viewOf, UNTIL_PICKS, CLEAR_FILTERS, arrangeShort, quickFilters, readyViews, rangeText, untilDate, monthName, poundsWhole, readPrefs, recordsText, shiftMonth, sortLines, totals, whenText, workload,
+  lineOf, monthGrid, viewOf, picksFor, CLEAR_FILTERS, arrangeShort, quickFilters, readyViews, rangeText, untilDate, monthName, poundsWhole, readPrefs, recordsText, shiftMonth, sortLines, totals, whenText, workload,
 } from "../lib/jobsView";
 import { toCsv } from "../lib/timeReports";
 import { Icon, ItemTabs, href, useRoute } from "./bits";
@@ -278,12 +278,12 @@ function JobsControls(props: {
             {byDate
               ? <input className="input" aria-label="Due by" type="date" min={today} value={untilDate(p, today)} onChange={(e) => { if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) setPrefs({ until: e.target.value }); }} />
               : <input className="input" aria-label="Days ahead" type="number" min={1} max={3650} value={p.days} onChange={(e) => { const n = Number(e.target.value); if (n > 0) setPrefs({ days: Math.min(Math.round(n), 3650) }); }} />}
-            <div className="jb-picks" role="group" aria-label="Quick dates">
-              {UNTIL_PICKS.map((u) => (
+            {picksFor(today).length > 0 && <div className="jb-picks" role="group" aria-label="Quick dates">
+              {picksFor(today).map((u) => (
                 <button key={u.key} type="button" className="jb-pick" aria-label={`Due by ${u.label}`} aria-pressed={p.until === u.key} title={`Jobs due by ${u.label} (${fmtDate(untilDate({ days: p.days, until: u.key }, today))})`}
                   onClick={() => setPrefs({ until: p.until === u.key ? "" : u.key })}><Icon name={u.icon} size={15} />{u.short}</button>
               ))}
-            </div>
+            </div>}
           </div>
           {typeOptions.length > 1 && (
             <TypePicker options={typeOptions} chosen={p.types} toggle={toggleType} clear={() => setPrefs({ types: [] })} />

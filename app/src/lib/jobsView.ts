@@ -152,13 +152,21 @@ export function recordsText(l: JobLine): string {
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-/** The quick picks for "due by": Christmas Day and the 31 January self assessment deadline. */
-export const UNTIL_PICKS: { key: "xmas" | "jan31"; label: string; short: string; icon: "tree" | "cal31" }[] = [
-  { key: "xmas", label: "Christmas", short: "Christmas", icon: "tree" },
-  { key: "jan31", label: "31 January", short: "31 Jan", icon: "cal31" },
+/** The quick picks for "due by": the year end (31 December, shown as Xmas) and the 31 January self assessment deadline.
+ *  Each is offered from September until its date has passed, and always means the next one. */
+export const UNTIL_PICKS: { key: "xmas" | "jan31"; label: string; short: string; icon: "tree" | "cal31"; mmdd: string }[] = [
+  { key: "xmas", label: "Xmas", short: "Xmas", icon: "tree", mmdd: "12-31" },
+  { key: "jan31", label: "31 January", short: "31 Jan", icon: "cal31", mmdd: "01-31" },
 ];
 
-/** The next 25 December or 31 January on or after today. */
+/** The quick picks to offer today: from 1 September up to and including each one's date (so Xmas until 31 Dec, 31 Jan through January). */
+export function picksFor(today: string): typeof UNTIL_PICKS {
+  const m = Number(today.slice(5, 7));
+  const md = today.slice(5, 10);
+  return UNTIL_PICKS.filter((u) => (m >= 9 ? true : m === 1 ? u.mmdd.startsWith("01") && md <= u.mmdd : false));
+}
+
+/** The next 31 December or 31 January on or after today. */
 function nextOn(today: string, mmdd: string): string {
   const y = Number(today.slice(0, 4));
   const d = `${y}-${mmdd}`;
@@ -167,13 +175,13 @@ function nextOn(today: string, mmdd: string): string {
 
 /** The last day shown: a chosen due date (a quick pick rolls on to next year once passed), or today plus the days ahead. */
 export function untilDate(p: Pick<Prefs, "days" | "until">, today: string): string {
-  if (p.until === "xmas") return nextOn(today, "12-25");
+  if (p.until === "xmas") return nextOn(today, "12-31");
   if (p.until === "jan31") return nextOn(today, "01-31");
   if (p.until) return p.until;
   return addDays(today, p.days);
 }
 
-/** "next 365 days", "due by Christmas (25 Dec 2026)" or "due by 20 Feb 2027" for the line under the title and the filter chip. */
+/** "next 365 days", "due by Xmas (31 Dec 2026)" or "due by 20 Feb 2027" for the line under the title and the filter chip. */
 export function rangeText(p: Pick<Prefs, "days" | "until">, today: string): string {
   if (!p.until) return `next ${p.days} days`;
   const pick = UNTIL_PICKS.find((u) => u.key === p.until);

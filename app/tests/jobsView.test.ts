@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   Ctx, DEFAULT_PREFS, Prefs, activeFilters, arrangeText, chipKind, csvTable, filterLines, groupLines, lineOf, monthGrid,
-  readPrefs, recordsText, viewOf, quickFilters, readyViews, arrangeShort, CLEAR_FILTERS, rangeText, untilDate, shiftMonth, sortLines, totals, whenText, workload,
+  readPrefs, recordsText, viewOf, picksFor, quickFilters, readyViews, arrangeShort, CLEAR_FILTERS, rangeText, untilDate, shiftMonth, sortLines, totals, whenText, workload,
 } from "../src/lib/jobsView";
 import { Row } from "../src/lib/schema";
 
@@ -104,7 +104,7 @@ test("totals, filter chips and the arrangement line", () => {
   assert.deepEqual(chips.map((c) => `${c.label}: ${c.value}`), ["Search: moss", "Due: Overdue only", "Job types: VAT return", "Person: Tom", "Days ahead: 30"]);
   assert.deepEqual(chips[0].clear, { search: "" });
   assert.equal(activeFilters(p(), String, today).length, 0);
-  assert.deepEqual(activeFilters(p({ until: "xmas", days: 30 }), String, today).map((c) => `${c.label}: ${c.value}`), ["Due by: Christmas (25 Dec 2026)"]);
+  assert.deepEqual(activeFilters(p({ until: "xmas", days: 30 }), String, today).map((c) => `${c.label}: ${c.value}`), ["Due by: Xmas (31 Dec 2026)"]);
   assert.equal(arrangeText("board", p({ group: "type" })), "Grouped by job type · ordered by deadline");
   assert.equal(arrangeText("list", p({ group: "none", order: "client" })), "No grouping · ordered by client");
   assert.equal(arrangeText("list", p({ group: "week", compact: true })), "Compact rows · Grouped by week due · ordered by deadline");
@@ -169,11 +169,13 @@ test("export table", () => {
   assert.equal(t[1][9], "2 of 5");
 });
 
-test("show jobs due by a date, Christmas or 31 January instead of days ahead", () => {
+test("show jobs due by a date, Xmas (31 Dec) or 31 January instead of days ahead", () => {
   assert.equal(untilDate(p({ days: 10 }), today), "2026-12-24");
-  assert.equal(untilDate(p({ until: "xmas" }), today), "2026-12-25");
+  assert.equal(untilDate(p({ until: "xmas" }), today), "2026-12-31");
   assert.equal(untilDate(p({ until: "jan31" }), today), "2027-01-31");
-  assert.equal(untilDate(p({ until: "xmas" }), "2026-12-26"), "2027-12-25"); // rolls on once passed
+  assert.equal(untilDate(p({ until: "xmas" }), "2026-12-31"), "2026-12-31");
+  assert.equal(untilDate(p({ until: "xmas" }), "2027-01-01"), "2027-12-31"); // rolls on once passed
+  assert.equal(untilDate(p({ until: "jan31" }), "2027-02-01"), "2028-01-31");
   assert.equal(untilDate(p({ until: "jan31" }), "2027-01-31"), "2027-01-31");
   assert.equal(untilDate(p({ until: "2027-02-20" }), today), "2027-02-20");
   assert.equal(rangeText(p({ days: 30 }), today), "next 30 days");
@@ -213,4 +215,15 @@ test("menu helpers: quick filters, due this week, ready-made views, folded summa
   assert.equal(arrangeShort("list", p({ group: "none", compact: true, dateUse: "statutory" })), "No grouping · Deadline · Statutory · Compact");
   assert.equal(arrangeShort("calendar", p()), "Next deadline");
   assert.equal(CLEAR_FILTERS.until, "");
+});
+
+test("the Xmas and 31 January picks show from September until their date", () => {
+  const keys = (d: string) => picksFor(d).map((u) => u.short).join("|");
+  assert.equal(keys("2026-08-31"), "");
+  assert.equal(keys("2026-09-01"), "Xmas|31 Jan");
+  assert.equal(keys("2026-12-31"), "Xmas|31 Jan");
+  assert.equal(keys("2027-01-01"), "31 Jan");
+  assert.equal(keys("2027-01-31"), "31 Jan");
+  assert.equal(keys("2027-02-01"), "");
+  assert.equal(keys("2027-06-15"), "");
 });
