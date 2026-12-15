@@ -80,6 +80,10 @@ A per-person way of seeing and doing your own work, designed with ADHD in mind. 
 5. **Breaking work down and coming back** — built (V41.9, Ready for testing). Break it down into 5–15 minute steps (the job's remaining stages, then steps for the type of work; each becomes a task on the job or under the task); welcome back after 30 minutes away (carry on with what you started today); an optional end-of-day summary (points, tasks finished, time recorded, focus sessions, top 3).
 6. **Your own four boxes** — built (V41.9). Each person names their boxes (three starting sets or their own names), what the two columns mean, and words that put work in each column. Saving warns that all work will be re-sorted and energy choices cleared, then asks them to review.
 
+## AI assistant with memory and voice — Planned, after the current priorities
+
+One assistant across the app that takes in recordings, notes and email, works out whether each item belongs to the person, the practice, a client or a project, keeps a memory with history and sources, and turns things into tasks and drafts for approval. Work first; personal use is limited to private tasks with a Personal label that only their creator can see. Discovery is part done and paused: decisions, research (Samsung recorder, Android sharing, transcription, our own Android app, Soundcore Work) and open questions are in `docs/ai-assistant-discovery.md`. No implementation until the specification and plan are approved.
+
 ## Operating rhythm
 
 - Track active tasks in GitHub Issues. Use issue titles with [P1] … [P5] and [Access] for parallel applications.
@@ -100,4 +104,5 @@ Codebase includes substantial modules for planning, client lifecycle, accounts, 
 - 2026-11-06: Priorities set to reliability → accounts/working papers → practice workflows → reporting/advisory → tax/filing.
 - 2026-11-06: Start third-party API applications now as a parallel workstream.
 - 2026-12-10: Build Focus mode parts 2–5 and personal box names; the leaderboard is opt-in per person and shows only this week's points.
+- 2026-12-15: Add the **AI assistant with memory and voice** as Planned. Work first; private tasks only for personal use; any recording device feeds one voice inbox; build waits for an approved specification.
 - 2026-12-09: Add **Focus mode (ADHD)** as a per-person option under Practice Workflow; points stay private and are never used to judge performance.

@@ -85,6 +85,12 @@ f("run.focus.game", "run.focus", "Game, round two", "Built V41.9 (10 December 20
 f("run.focus.calm", "run.focus", "Calmer screens and kinder deadlines", "Built V41.9. Personal settings applied app-wide while Focus mode is on: hide counts, no animation, overdue in a calm colour counted in working days, Re-plan on overdue work (jobs get a planned date; statutory deadlines never move), larger text and a reading-friendly font.", ["ui:FocusPage", "ui:focusStore", "ui:PlanTray"], { notes: "Not yet: Show more for long lists outside Focus, hiding non-urgent banners." });
 f("run.focus.start", "run.focus", "Getting started", "Built V41.9. Focus timer (job timer for jobs, time added to tasks), a nudge anywhere in the app when a timer runs long, top 3 for the day (first on Now, bonus for all three), quick capture to the Inbox.", ["ui:FocusPage", "ui:FocusNudge", "lib:focus", "test:focus"]);
 f("run.focus.breakdown", "run.focus", "Breaking work down and coming back", "Built V41.9. Break it down into 5–15 minute steps (the job's remaining stages, then steps for the type of work) made as tasks, welcome back after 30 minutes away, and an optional end-of-day summary.", ["ui:FocusPage", "lib:focus", "test:focus"]);
+mod("run.assistant", "run", "AI assistant with memory and voice", "Planned (15 December 2026). One assistant that takes in recordings, notes and email, works out whether each item belongs to the person, the practice, a client or a project, keeps a memory with history and sources, and turns things into tasks and drafts for approval. Discovery notes: docs/ai-assistant-discovery.md. No build until the specification is approved.", "P3");
+f("run.assistant.private", "run.assistant", "Private tasks", "A non-work task with a Personal label, in its own list that only its creator can read (site admins still can). Shown with work tasks to its owner only; never shared.", [], { s: "PL" });
+f("run.assistant.inbox", "run.assistant", "Voice inbox", "Audio, with or without a transcript, from any device (Samsung recorder, Soundcore Work, the record button, later our own app). Long recordings transcribed in the background; Samsung's transcript used when it comes with the audio.", [], { s: "PL", n: ["Choose the transcription service (Azure UK suggested)", "Test a watch recording reaching the phone with its transcript"] });
+f("run.assistant.memory", "run.assistant", "Memory", "Remembered decisions, commitments and preferences with history and sources, in their own database. Practice records stay in SharePoint and are read live.", [], { s: "PL" });
+f("run.assistant.actions", "run.assistant", "Actions with approval", "Private reminders made automatically with undo; client tasks made and marked to check; nothing outgoing without a click.", [], { s: "PL" });
+f("run.assistant.android", "run.assistant", "Android recording app", "Later phase: one-tap recording, choose the client, upload with an offline queue. Transcribing on the phone and a watch app only if still wanted.", [], { s: "PL" });
 f("run.plan.waiting", "run.plan", "Waiting for the client", "Stages where the work is with the client.", ["lib:waiting", "test:waiting"]);
 
 mod("run.actions", "run", "Action Centre", "Everything needing someone to act.", "P3");
@@ -424,6 +430,11 @@ export const SEED_DECISIONS: Decision[] = [
     "Several modules are substantial but not proven live; counting them as done would hide the real remaining work.",
     "Treat passing tests as done.",
     "The Hub asks for an evidence note before a feature can be set to Complete.") },
+  { id: "dec.assistant", title: "AI assistant: work first, any recorder", topic: "AI assistant", history: [], current: dv(
+    "Plan the assistant as a work product. Personal use is limited to private tasks with a Personal label that only their creator can see. Any recording device feeds one voice inbox. Build waits for an approved specification.",
+    "Keeps personal data out of the practice's lists, avoids a second login and store, and avoids depending on one device maker.",
+    "A separate personal workspace with its own login and store; building around Samsung, Soundcore or our own app alone.",
+    "Discovery notes and open questions are in docs/ai-assistant-discovery.md.", "Accepted", "2026-12-15") },
 ];
 
 // =================================================================== ISSUES (offline snapshot)
