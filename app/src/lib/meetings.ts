@@ -68,7 +68,7 @@ export const TEMPLATES: Template[] = [
     ],
   },
   { key: "call", name: "Quick call", kind: "call", minutes: 15, agenda: ["Why they called", "What was agreed"] },
-  { key: "blank", name: "Blank", kind: "meeting", minutes: 30, agenda: [] },
+  { key: "blank", name: "Meeting", kind: "meeting", minutes: 30, agenda: [] },
 ];
 
 export const templateFor = (key?: string) => TEMPLATES.find((t) => t.key === key) || TEMPLATES[TEMPLATES.length - 1];

@@ -15,7 +15,7 @@ const note = (name: string): Column => ({ name, type: "note" });
 export type ListKey =
   | "Clients" | "Contacts" | "Groups" | "GroupMembers" | "Services" | "StageTemplates"
   | "ClientServices" | "ClientServiceStages" | "Jobs" | "JobHistory" | "Tasks"
-  | "Authorisations" | "HmrcAuthorisations" | "HmrcAuthEvents" | "Settings" | "CHFlags" | "Communications" | "TaxPayments" | "Meetings" | "WorkingPapers" | "PaperLines" | "Projects" | "DocTemplates" | "DocVersions" | "Documents" | "Activities"
+  | "Authorisations" | "HmrcAuthorisations" | "HmrcAuthEvents" | "Settings" | "CHFlags" | "Communications" | "TaxPayments" | "Meetings" | "MeetingNotes" | "WorkingPapers" | "PaperLines" | "Projects" | "DocTemplates" | "DocVersions" | "Documents" | "Activities"
   | "ChecklistTemplates" | "ChecklistVersions" | "Checklists" | "ChecklistItems" | "ChecklistNotes" | "ChecklistLog"
   | "Leads" | "Opportunities" | "SalesLog" | "Proposals" | "ProposalVersions" | "Engagements" | "Onboardings" | "FeeHistory" | "FeeCharges" | "ClientCosts" | "Actions"
   | "TimeEvents" | "Dependencies" | "DependencyEvents" | "TaskEvents" | "DependencyTemplates" | "TemplateDecisions" | "CoSecEvents" | "CoSecTransactions" | "CoSecOfficers" | "CoSecPscs" | "CoSecShares" | "CoSecShareClasses" | "Clearances" | "Registrations" | "AmlAssessments" | "AmlRecords" | "FormTemplates" | "FormRequests" | "CoSecProfiles" | "CoSecLedger" | "CoSecImports" | "CoSecCertificates" | "CoSecDividends" | "CoSecAccounts" | "AdvisoryPlans" | "JobTime" | "PlanSessions" | "PlanEvents" | "CustomValues" | "BillingLinks" | "BillingChases" | "ComplianceLog" | "Obligations" | "TaxPlans" | "PayrollSchemes" | "PayrollPeople" | "PayYears" | "PayRuns" | "RtiSubmissions" | "HmrcFilings" | "HmrcFilingLog"
@@ -170,7 +170,16 @@ export const LISTS: ListDef[] = [
     columns: [
       t("Key", true), t("ClientKey", true), t("JobKey"), t("Kind"), t("Template"), t("Status"), t("When", true), n("Minutes"),
       t("Location"), t("Attendees"), note("Agenda"), note("Notes"), note("Summary"), note("Decisions"), note("Actions"), t("FollowUp"),
-      t("SummaryCommKey"), t("Updated"), t("PracticeId", true),
+      t("SummaryCommKey"), t("Updated"), t("PracticeId", true), t("Folder"), t("EventId"), note("Insights"), t("AiFrom"), t("AiAt"),
+    ],
+  },
+  {
+    // Notes and files brought in for client meetings: typed, uploaded, shared from a phone or synced from OneNote. The original file is kept
+    // in the site's document library; Files lists where. Notes not yet given a client and meeting have Status "inbox".
+    key: "MeetingNotes", displayName: "PP Meeting Notes", description: "Practice Planner: notes and files for client meetings",
+    columns: [
+      t("Key", true), t("MeetingKey", true), t("ClientKey", true), t("Source"), t("SourceId", true), t("SourceUrl"), t("Status", true), t("SourceState"),
+      t("Received"), t("SourceModified"), note("Text"), t("TextFrom"), note("Files"), t("Fingerprint"), n("Version"), t("AddedBy"), t("Updated"), t("PracticeId", true),
     ],
   },
   {

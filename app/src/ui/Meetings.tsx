@@ -15,11 +15,13 @@ import { Icon, go, href } from "./bits";
 import { useData, useIndex } from "./data";
 import { CommsTabs, useAi, useCommsPrefs } from "./commsKit";
 import { useEditor } from "./Editors";
+import { MeetingNotesCard, useMeetingNotes } from "./MeetingNotes";
+import { meetingFolder, notesFor, notesText } from "../lib/meetingNotes";
 
 type M = {
   Key: string; ClientKey: string; JobKey: string; Kind: MeetingKind; Template: string; Status: "planned" | "done"; When: string; Minutes: number;
   Location: string; Attendees: string; agenda: AgendaItem[]; Notes: string; Summary: string; decisions: string[]; actions: Action[];
-  FollowUp: string; SummaryCommKey: string; Updated: string;
+  FollowUp: string; SummaryCommKey: string; Updated: string; Folder: string;
 };
 
 function fromRow(r: Row): M {
@@ -29,7 +31,7 @@ function fromRow(r: Row): M {
     Status: s("Status") === "done" ? "done" : "planned", When: s("When"), Minutes: Number(r.Minutes) || 30, Location: s("Location"),
     Attendees: s("Attendees"), agenda: readJson<AgendaItem[]>(r.Agenda, []), Notes: s("Notes"), Summary: s("Summary"),
     decisions: readJson<string[]>(r.Decisions, []), actions: readJson<Action[]>(r.Actions, []), FollowUp: s("FollowUp"),
-    SummaryCommKey: s("SummaryCommKey"), Updated: s("Updated"),
+    SummaryCommKey: s("SummaryCommKey"), Updated: s("Updated"), Folder: s("Folder"),
   };
 }
 
@@ -38,7 +40,7 @@ function toRow(m: M, clientName: string): Row {
     Title: `${templateFor(m.Template).name}: ${clientName}`.slice(0, 250), ClientKey: m.ClientKey, JobKey: m.JobKey, Kind: m.Kind, Template: m.Template,
     Status: m.Status, When: m.When, Minutes: m.Minutes, Location: m.Location, Attendees: m.Attendees, Agenda: JSON.stringify(m.agenda), Notes: m.Notes,
     Summary: m.Summary, Decisions: JSON.stringify(m.decisions), Actions: JSON.stringify(m.actions), FollowUp: m.FollowUp,
-    SummaryCommKey: m.SummaryCommKey, Updated: m.Updated,
+    SummaryCommKey: m.SummaryCommKey, Updated: m.Updated, ...(m.Folder ? { Folder: m.Folder } : {}),
   };
 }
 
@@ -81,6 +83,8 @@ export function MeetingsTable({ clientKey }: { clientKey?: string }) {
   const { data } = useData();
   const idx = useIndex();
   const now = nowLocal();
+  const noteCount = new Map<string, number>();
+  for (const n of data.meetingNotes || []) if (n.Status === "filed" && n.MeetingKey) noteCount.set(String(n.MeetingKey), (noteCount.get(String(n.MeetingKey)) || 0) + 1);
   const rows = data.meetings.filter((m) => !clientKey || m.ClientKey === clientKey).map((r) => ({ r, m: fromRow(r) }));
   const upcoming = rows.filter(({ m }) => m.Status === "planned" && m.When >= now.slice(0, 10)).sort((a, b) => a.m.When.localeCompare(b.m.When));
   const rest = rows.filter((x) => !upcoming.includes(x)).sort((a, b) => b.m.When.localeCompare(a.m.When));
@@ -97,6 +101,7 @@ export function MeetingsTable({ clientKey }: { clientKey?: string }) {
             {m.Summary && <span className="comms-snippet">{m.Summary.slice(0, 140)}</span>}
           </span>
           <span className="row-wrap" style={{ gap: 4, flexShrink: 0 }}>
+            {(noteCount.get(m.Key) || 0) > 0 && <span className="chip">{noteCount.get(m.Key)} note{noteCount.get(m.Key) === 1 ? "" : "s"}</span>}
             {open > 0 && <span className="chip amber">{open} action{open === 1 ? "" : "s"}</span>}
             <span className={`chip${m.Status === "done" ? " green" : " blue"}`}>{m.Status === "done" ? "Done" : "Planned"}</span>
           </span>
@@ -130,6 +135,7 @@ export function MeetingPage({ meetingKey, initial }: { meetingKey?: string; init
   const prefs = useCommsPrefs();
   const ai = useAi();
   const { open } = useEditor();
+  const allNotes = useMeetingNotes();
   const today = todayIso();
   const existing = meetingKey ? data.meetings.find((r) => r.Key === meetingKey) : undefined;
   const templateFromUrl = new URLSearchParams(window.location.hash.split("?")[1] || "").get("template") || "";
@@ -141,7 +147,7 @@ export function MeetingPage({ meetingKey, initial }: { meetingKey?: string; init
       Key: newKey("MT"), ClientKey: initial?.clientKey || "", JobKey: initial?.jobKey || "", Kind: (t?.kind || initial?.kind || "meeting") as MeetingKind,
       Template: t?.key || "", Status: t?.key === "call" ? "done" : "planned", When: nowLocal(), Minutes: t?.minutes || 30, Location: "", Attendees: "",
       agenda: (t?.agenda || []).map((item) => ({ item, notes: "" })), Notes: "", Summary: "", decisions: [], actions: [], FollowUp: "",
-      SummaryCommKey: "", Updated: "",
+      SummaryCommKey: "", Updated: "", Folder: "",
     };
   });
   const [saved, setSaved] = useState(!!existing);
@@ -209,7 +215,14 @@ export function MeetingPage({ meetingKey, initial }: { meetingKey?: string; init
   const t = templateFor(m.Template);
   const setItem = (i: number, patch: Partial<AgendaItem>) => set({ agenda: m.agenda.map((a, j) => (j === i ? { ...a, ...patch } : a)) });
   const setAction = (i: number, patch: Partial<Action>) => set({ actions: m.actions.map((a, j) => (j === i ? { ...a, ...patch } : a)) });
-  const hasNotes = !!m.Notes.trim() || m.agenda.some((a) => a.notes.trim());
+  const attached = notesFor(allNotes, m.Key);
+  const hasNotes = !!m.Notes.trim() || m.agenda.some((a) => a.notes.trim()) || attached.some((n) => n.Text.trim());
+  const ensureFolder = async () => {
+    if (latest.current.Folder) return latest.current.Folder;
+    const folder = meetingFolder(client?.Title || "Client", latest.current.When, t.name);
+    await persist({ Folder: folder });
+    return folder;
+  };
 
   const context = () =>
     client
@@ -226,7 +239,7 @@ export function MeetingPage({ meetingKey, initial }: { meetingKey?: string; init
     setError(undefined);
     try {
       const r: MeetingTidy = await ai.tidyMeeting({
-        meeting: { title: t.name, when: m.When, kind: KIND_NAMES[m.Kind], attendees: m.Attendees, agenda: m.agenda, notes: m.Notes },
+        meeting: { title: t.name, when: m.When, kind: KIND_NAMES[m.Kind], attendees: m.Attendees, agenda: m.agenda, notes: notesText({ typed: m.Notes, notes: attached }) },
         context: context(), style: prefs.style || undefined, model: prefs.model || undefined,
       });
       setUndo({ Summary: m.Summary, decisions: m.decisions, actions: m.actions });
@@ -368,6 +381,8 @@ export function MeetingPage({ meetingKey, initial }: { meetingKey?: string; init
           <GrowText className="input" value={m.Notes} placeholder="Other notes" label="Other notes" onChange={(v) => set({ Notes: v })} />
         </label>
       </section>
+
+      {client && <MeetingNotesCard meetingKey={m.Key} clientKey={m.ClientKey} ensureFolder={ensureFolder} />}
 
       <section className="card pad stack after-card" aria-labelledby="af-h">
         <div className="row-wrap" style={{ justifyContent: "space-between" }}>

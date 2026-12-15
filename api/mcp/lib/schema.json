@@ -1725,6 +1725,105 @@
     {
      "name": "PracticeId",
      "type": "text"
+    },
+    {
+     "name": "Folder",
+     "type": "text"
+    },
+    {
+     "name": "EventId",
+     "type": "text"
+    },
+    {
+     "name": "Insights",
+     "type": "note"
+    },
+    {
+     "name": "AiFrom",
+     "type": "text"
+    },
+    {
+     "name": "AiAt",
+     "type": "text"
+    }
+   ]
+  },
+  {
+   "key": "MeetingNotes",
+   "displayName": "PP Meeting Notes",
+   "description": "notes and files for client meetings",
+   "columns": [
+    {
+     "name": "Key",
+     "type": "text"
+    },
+    {
+     "name": "MeetingKey",
+     "type": "text"
+    },
+    {
+     "name": "ClientKey",
+     "type": "text"
+    },
+    {
+     "name": "Source",
+     "type": "text"
+    },
+    {
+     "name": "SourceId",
+     "type": "text"
+    },
+    {
+     "name": "SourceUrl",
+     "type": "text"
+    },
+    {
+     "name": "Status",
+     "type": "text"
+    },
+    {
+     "name": "SourceState",
+     "type": "text"
+    },
+    {
+     "name": "Received",
+     "type": "text"
+    },
+    {
+     "name": "SourceModified",
+     "type": "text"
+    },
+    {
+     "name": "Text",
+     "type": "note"
+    },
+    {
+     "name": "TextFrom",
+     "type": "text"
+    },
+    {
+     "name": "Files",
+     "type": "note"
+    },
+    {
+     "name": "Fingerprint",
+     "type": "text"
+    },
+    {
+     "name": "Version",
+     "type": "number"
+    },
+    {
+     "name": "AddedBy",
+     "type": "text"
+    },
+    {
+     "name": "Updated",
+     "type": "text"
+    },
+    {
+     "name": "PracticeId",
+     "type": "text"
     }
    ]
   },

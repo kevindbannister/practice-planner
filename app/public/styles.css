@@ -8376,3 +8376,17 @@ html[data-text] .dtype-pick, html[data-text] .dtype-pick select { max-width: 100
 .cf-labels { border: 0; padding: 0; margin: 0; }
 .cf-labels legend { padding: 0; margin-bottom: 4px; }
 .vx-chip { max-width: 240px; }
+
+/* ---------- meeting notes and the notes inbox ---------- */
+.mn-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.mn-list > li + li { border-top: 1px solid var(--line-2); }
+.mn-item { padding: 10px 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.mn-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.mn-toggle { display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; padding: 0; color: var(--ink); font: inherit; cursor: pointer; text-align: left; min-width: 0; }
+.mn-toggle strong { overflow-wrap: anywhere; }
+.mn-meta { font-size: 13px; overflow-wrap: anywhere; }
+.mn-text { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface-2); border: 1px solid var(--line-2); border-radius: 10px; padding: 10px 12px; font-size: 14px; max-height: 420px; overflow: auto; }
+.mn-pick { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; }
+.mn-file { padding: 0 0 12px; }
+.mn-fileto { background: var(--surface-2); border: 1px solid var(--line-2); border-radius: 12px; padding: 12px; }
+.mn-fileto label { display: flex; flex-direction: column; gap: 4px; min-width: 200px; flex: 1 1 200px; }

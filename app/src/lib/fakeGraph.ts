@@ -18,6 +18,11 @@ const toB64 = (d: Uint8Array) => {
 const fromB64 = (b: string) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0));
 
 const BUILT_IN = ["Title", "Created", "Modified", "ID"];
+/** The practice site's document library is kept with the OneDrive files, under "@site/", so one store serves both. */
+const SITE_DRIVE = /^\/sites\/[^/]+\/drive\/root:\//;
+const fromSite = (path: string) => path.replace(SITE_DRIVE, "/me/drive/root:/@site/");
+const SITE_PRE = "@site/";
+const webFor = (full: string) => full.startsWith(SITE_PRE) ? `https://example.sharepoint.com/sites/PracticePlanner/Shared%20Documents/${encodeURI(full.slice(SITE_PRE.length))}` : `https://example-my.sharepoint.com/personal/demo/Documents/${encodeURI(full)}`;
 
 export class FakeGraph implements Graph {
   state: State = { lists: [], nextList: 1 };
@@ -68,6 +73,7 @@ export class FakeGraph implements Graph {
   }
   /** OneDrive uploads: keeps the name and size (not the bytes), like a drive listing would. */
   async put<T = any>(path: string, data: Uint8Array, _contentType: string): Promise<T> {
+    path = fromSite(path);
     const m = decodeURIComponent(path).match(/^\/me\/drive\/root:\/(.+):\/content$/);
     if (!m) throw new GraphError(400, `FakeGraph doesn't handle PUT ${path}`);
     const full = m[1];
@@ -79,14 +85,16 @@ export class FakeGraph implements Graph {
     if (full.startsWith("Practice Planner Decks/") && data.byteLength < 8_000_000) file.data64 = toB64(data);
     if (full.startsWith("Practice Planner Xero/") && data.byteLength < 8_000_000) file.data64 = toB64(data);
     if (full.startsWith("Practice Planner Notes/") && data.byteLength < 8_000_000) file.data64 = toB64(data);
+    if (full.startsWith(SITE_PRE) && data.byteLength < 8_000_000) file.data64 = toB64(data);
     const same = files.findIndex((f) => f.path === full);
     if (same >= 0) files.splice(same, 1, { ...file, id: files[same].id });
     else files.push(file);
     this.lastUpload = data;
     this.save();
-    return { id: file.id, name, size: file.size, webUrl: `https://example-my.sharepoint.com/personal/demo/Documents/${encodeURI(full)}` } as T;
+    return { id: file.id, name, size: file.size, webUrl: webFor(full) } as T;
   }
   async download(itemPath: string): Promise<Uint8Array> {
+    itemPath = fromSite(itemPath);
     const m = decodeURIComponent(itemPath).match(/^\/me\/drive\/root:\/(.+?)(?::)?$/);
     const f = m && (this.state.files || []).find((x) => x.path === m[1]);
     if (!f || !f.data64) throw new GraphError(404, "Item not found");
@@ -361,10 +369,20 @@ export class FakeGraph implements Graph {
 
   private route(method: string, rawPath: string, body?: any): any {
     const url = new URL(rawPath.replace("https://graph.microsoft.com/v1.0", ""), "https://fake");
-    const path = decodeURIComponent(url.pathname);
+    const path = fromSite(decodeURIComponent(url.pathname));
     const q = url.searchParams;
     this.calls.push({ method, path: rawPath });
     let m: RegExpMatchArray | null;
+
+    // removing a file by its path
+    if (method === "DELETE" && (m = path.match(/^\/me\/drive\/root:\/(.+?):?$/))) {
+      const files = this.state.files || [];
+      const i = files.findIndex((f) => f.path === m![1]);
+      if (i < 0) throw new GraphError(404, "Item not found");
+      files.splice(i, 1);
+      this.save();
+      return undefined;
+    }
 
     if (method === "GET" && path === "/me") return { displayName: "Demo User", mail: "demo@example.com" };
     if (path.startsWith("/me/calendarView") || path.startsWith("/me/events")) return this.calendar(method, path, q, body);
@@ -381,7 +399,7 @@ export class FakeGraph implements Graph {
     if (method === "GET" && (path === "/me/drive/root/children" || (m = path.match(/^\/me\/drive\/root:\/(.+):\/children$/)))) {
       const folder = path === "/me/drive/root/children" ? "" : m![1];
       const pre = folder ? folder + "/" : "";
-      const under = (this.state.files || []).filter((f) => f.path.startsWith(pre));
+      const under = (this.state.files || []).filter((f) => f.path.startsWith(pre) && (pre.startsWith(SITE_PRE) || !f.path.startsWith(SITE_PRE)));
       if (folder && !under.length) throw new GraphError(404, "Item not found");
       const web = (p: string) => `https://example-my.sharepoint.com/personal/demo/Documents/${encodeURI(p)}`;
       const subs = new Map<string, { at: string; n: number }>();
@@ -403,7 +421,7 @@ export class FakeGraph implements Graph {
       const ref = (p: string) => ({ path: `/drive/root:${p ? "/" + p : ""}` });
       const value: any[] = [];
       const seen = new Set<string>();
-      for (const f of this.state.files || []) {
+      for (const f of (this.state.files || []).filter((x) => !x.path.startsWith(SITE_PRE))) {
         const parts = f.path.split("/");
         for (let i = 0; i < parts.length - 1; i++) {
           const fp = parts.slice(0, i + 1).join("/");
@@ -424,9 +442,9 @@ export class FakeGraph implements Graph {
     if (method === "GET" && (m = path.match(/^\/me\/drive\/root:\/(.+)$/))) {
       const folder = m[1];
       const file = (this.state.files || []).find((f) => f.path === folder);
-      if (file) return { id: file.id, name: file.name, size: file.size, webUrl: `https://example-my.sharepoint.com/personal/demo/Documents/${encodeURI(folder)}`, file: {} };
+      if (file) return { id: file.id, name: file.name, size: file.size, webUrl: webFor(folder), file: {} };
       if (!(this.state.files || []).some((f) => f.path.startsWith(folder + "/"))) throw new GraphError(404, "Item not found");
-      return { id: this.folderId(folder), name: folder.split("/").pop(), webUrl: `https://example-my.sharepoint.com/personal/demo/Documents/${encodeURI(folder)}`, folder: {} };
+      return { id: this.folderId(folder), name: folder.split("/").pop(), webUrl: webFor(folder), folder: {} };
     }
     if (method === "GET" && /^\/sites\/[^/]+:\/sites\/[^/]+$/.test(path)) {
       return { id: "site-1", webUrl: "https://example.sharepoint.com/sites/PracticePlanner" };

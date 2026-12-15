@@ -9,6 +9,7 @@ import { VoiceJob, checkAnswer, dictationRange, spaced, staleReason } from "../l
 import { VoiceButtons, VoiceStatus, useVoice } from "./VoiceTools";
 import { CommsTabs, MAIL_SCOPE, downloadFile, isDemo, mailAllowed, useAi, useCommsPrefs } from "./commsKit";
 import { MeetingPage, MeetingsList } from "./Meetings";
+import { NotesInbox } from "./MeetingNotes";
 import { ReceiptRequestPage } from "./ReceiptRequest";
 import { MailPage } from "./MailPage";
 import { MailWindow } from "./MailWindow";
@@ -59,6 +60,7 @@ export function CommsPage() {
   }
   if (parts[1] === "meetings" && parts[2]) return <MeetingPage key={parts[2]} meetingKey={parts[2]} />;
   if (parts[1] === "meetings") return <MeetingsList />;
+  if (parts[1] === "notes") return <NotesInbox />;
   if (parts[1] === "receipts") return <ReceiptRequestPage />;
   if (parts[1] === "new") {
     return (
