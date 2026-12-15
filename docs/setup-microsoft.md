@@ -78,3 +78,12 @@ The planner can read your meetings and put planned work in your calendar. It nee
 If Microsoft says you need admin approval instead, add it in Entra first: **entra.microsoft.com** → App registrations → **Practice Planner** → **API permissions** → **Add a permission** → Microsoft Graph → Delegated → **Calendars.ReadWrite** → Add, then **Grant admin consent**. Then connect again.
 
 The planner only changes events it created (category "Practice Planner"). Turning the link off in Settings removes its blocks from the next four weeks.
+
+## Step 8: OneNote for client meeting notes (optional)
+
+Meeting notes can be written in a shared OneNote notebook and copied into XProFlow. It needs the delegated Microsoft Graph permission **Notes.ReadWrite.All** (read notebooks the signed-in person can open, and create pages).
+
+1. Open **Comms › Notes inbox** and select **Connect OneNote**. Microsoft asks you to allow it; accept (as the admin you can tick "Consent on behalf of your organisation" so others aren't asked).
+2. Select **Set up the notebook**. XProFlow finds or makes a notebook called **Client Meetings** on the practice SharePoint site, with a **Meetings** and an **Inbox** section.
+
+If Microsoft says admin approval is needed, add **Notes.ReadWrite.All** in Entra the same way as Calendars.ReadWrite above, then connect again. See `docs/meeting-notes.md` for what is copied and when.

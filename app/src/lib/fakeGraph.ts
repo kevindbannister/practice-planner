@@ -1,6 +1,6 @@
 // An in-memory stand-in for the parts of Microsoft Graph the app uses. It powers
 // demo builds and the tests, so the app can be exercised without a live tenant.
-import { BatchRequest, BatchResponse, Graph, GraphError } from "./graph";
+import { BatchRequest, BatchResponse, Graph, GraphError, RawAnswer, rawAnswer } from "./graph";
 
 type Item = { id: string; fields: Record<string, unknown> };
 type List = { id: string; displayName: string; description?: string; columns: { name: string }[]; items: Item[]; nextItem: number };
@@ -8,7 +8,11 @@ type DriveFile = { id: string; name: string; path: string; size: number; at: str
 type FakeMessage = { id: string; subject: string; to: string[]; html: string; attachments: { name: string; size: number }[] };
 type FakeEvent = { id: string; subject: string; start: string; end: string; showAs: string; isAllDay: boolean; categories: string[]; props: { id: string; value: string }[] };
 type FakeMail = { id: string; folder: string; name: string; address: string; subject: string; body: string; html: boolean; to: { name: string; address: string }[]; at: string; read: boolean; flagged: boolean; attach: boolean };
-type State = { lists: List[]; nextList: number; files?: DriveFile[]; folderIds?: Record<string, string>; events?: FakeEvent[]; nextEvent?: number; messages?: FakeMessage[]; mailbox?: FakeMail[] };
+type FakePage = { id: string; title: string; html: string; ink?: string; created: string; modified: string };
+type FakeSection = { id: string; displayName: string; pages: FakePage[] };
+type FakeNotebook = { id: string; displayName: string; sections: FakeSection[] };
+type FakeOneNote = { notebooks: FakeNotebook[]; resources: Record<string, { type: string; data64: string }>; next: number };
+type State = { onenote?: FakeOneNote; lists: List[]; nextList: number; files?: DriveFile[]; folderIds?: Record<string, string>; events?: FakeEvent[]; nextEvent?: number; messages?: FakeMessage[]; mailbox?: FakeMail[] };
 
 const toB64 = (d: Uint8Array) => {
   let s = "";
@@ -55,6 +59,95 @@ export class FakeGraph implements Graph {
     if (this.persistKey && typeof localStorage !== "undefined") {
       localStorage.setItem(this.persistKey, JSON.stringify(this.state));
     }
+  }
+
+  // ---------------------------------------------------------------- OneNote (on the practice site)
+  private on(): FakeOneNote { return (this.state.onenote ||= { notebooks: [], resources: {}, next: 1 }); }
+  private pageMeta(p: FakePage) { return { id: p.id, title: p.title, createdDateTime: p.created, lastModifiedDateTime: p.modified, links: { oneNoteWebUrl: { href: `https://example.sharepoint.com/onenote/${p.id}` }, oneNoteClientUrl: { href: `onenote:https://example.sharepoint.com/onenote/${p.id}` } } }; }
+  private findPage(id: string): FakePage | undefined { for (const nb of this.on().notebooks) for (const sec of nb.sections) { const p = sec.pages.find((x) => x.id === id); if (p) return p; } return undefined; }
+  /** OneNote routes; undefined when the path isn't OneNote's. A raw answer is wrapped as { __raw }. */
+  private oneNote(method: string, path: string, q: URLSearchParams, body?: unknown): unknown {
+    const m = path.match(/^\/sites\/[^/]+\/onenote\/(.+)$/);
+    if (!m) return undefined;
+    const rest = m[1], on = this.on();
+    const json = (o: unknown) => o;
+    const newId = (k: string) => `${k}-${on.next++}`;
+    let x: RegExpMatchArray | null;
+    if (rest === "notebooks" && method === "GET") return json({ value: on.notebooks.map((n) => ({ id: n.id, displayName: n.displayName, links: { oneNoteWebUrl: { href: `https://example.sharepoint.com/onenote/${n.id}` } } })) });
+    if (rest === "notebooks" && method === "POST") {
+      const name = String((body as { displayName?: string })?.displayName || "");
+      if (on.notebooks.some((n) => n.displayName === name)) throw new GraphError(409, "A notebook with that name exists", "20117");
+      const nb = { id: newId("nb"), displayName: name, sections: [] }; on.notebooks.push(nb); this.save();
+      return json({ id: nb.id, displayName: nb.displayName, links: { oneNoteWebUrl: { href: `https://example.sharepoint.com/onenote/${nb.id}` } } });
+    }
+    if ((x = rest.match(/^notebooks\/([^/]+)\/sections$/))) {
+      const nb = on.notebooks.find((n) => n.id === x![1]); if (!nb) throw new GraphError(404, "Notebook not found");
+      if (method === "GET") return json({ value: nb.sections.map((s) => ({ id: s.id, displayName: s.displayName })) });
+      const sec = { id: newId("sec"), displayName: String((body as { displayName?: string })?.displayName || ""), pages: [] }; nb.sections.push(sec); this.save();
+      return json({ id: sec.id, displayName: sec.displayName });
+    }
+    if ((x = rest.match(/^sections\/([^/]+)\/pages$/))) {
+      const sec = on.notebooks.flatMap((n) => n.sections).find((s) => s.id === x![1]); if (!sec) throw new GraphError(404, "Section not found");
+      if (method === "GET") return json({ value: [...sec.pages].sort((a, b) => b.modified.localeCompare(a.modified)).map((p) => this.pageMeta(p)) });
+      const html = String(body || "");
+      const now = new Date().toISOString();
+      const page = { id: newId("page"), title: ((html.match(/<title>([\s\S]*?)<\/title>/i) || [])[1] || "Untitled").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">"), html, created: now, modified: now };
+      sec.pages.push(page); this.save();
+      return json(this.pageMeta(page));
+    }
+    if ((x = rest.match(/^pages\/([^/]+)\/content$/)) && method === "GET") {
+      const p = this.findPage(x[1]); if (!p) throw new GraphError(404, "Page not found", "20102");
+      const html = `<html><head><title>${p.title}</title></head><body>${(p.html.match(/<body[^>]*>([\s\S]*)<\/body>/i) || [, p.html])[1]}</body></html>`;
+      if (p.ink && /^true$/i.test(q.get("includeinkML") || q.get("includeInkML") || "")) {
+        const b = "Part_demo";
+        const text = `--${b}\r\nContent-Type: text/html; charset=utf-8\r\n\r\n${html}\r\n--${b}\r\nContent-Type: application/inkml+xml\r\n\r\n${p.ink}\r\n--${b}--\r\n`;
+        return { __raw: rawAnswer(200, `multipart/related; boundary=${b}`, new TextEncoder().encode(text)) };
+      }
+      return { __raw: rawAnswer(200, "text/html", new TextEncoder().encode(html)) };
+    }
+    if ((x = rest.match(/^pages\/([^/]+)$/)) && method === "GET") {
+      const p = this.findPage(x[1]); if (!p) throw new GraphError(404, "Page not found", "20102");
+      return json(this.pageMeta(p));
+    }
+    if ((x = rest.match(/^resources\/([^/]+)\/\$value$/)) && method === "GET") {
+      const r = on.resources[x[1]]; if (!r) throw new GraphError(404, "Resource not found");
+      return { __raw: rawAnswer(200, r.type, fromB64(r.data64)) };
+    }
+    throw new GraphError(400, `FakeGraph doesn't handle ${method} onenote/${rest}`);
+  }
+  /** Demo and tests: what a person does in OneNote. */
+  oneNoteEdit(pageId: string, change: { html?: string; ink?: string; title?: string }): void {
+    const p = this.findPage(pageId); if (!p) throw new Error("no such page");
+    if (change.html !== undefined) p.html = change.html;
+    if (change.ink !== undefined) p.ink = change.ink;
+    if (change.title !== undefined) p.title = change.title;
+    p.modified = new Date(Math.max(Date.now(), new Date(p.modified).getTime() + 1000)).toISOString();
+    this.save();
+  }
+  oneNoteAdd(sectionName: string, title: string, html: string, o: { ink?: string; image?: { type: string; bytes: Uint8Array } } = {}): string {
+    const sec = this.on().notebooks.flatMap((n) => n.sections).find((s) => s.displayName === sectionName); if (!sec) throw new Error("no such section");
+    let body = html;
+    if (o.image) {
+      const rid = `0-res${this.on().next++}`;
+      this.on().resources[rid] = { type: o.image.type, data64: toB64(o.image.bytes) };
+      body += `<img src="https://graph.microsoft.com/v1.0/sites/site-1/onenote/resources/${rid}/$value" data-src-type="${o.image.type}" />`;
+    }
+    const now = new Date().toISOString();
+    const page = { id: `page-${this.on().next++}`, title, html: `<html><body>${body}</body></html>`, ink: o.ink, created: now, modified: now };
+    sec.pages.push(page); this.save();
+    return page.id;
+  }
+  oneNoteDelete(pageId: string): void {
+    for (const nb of this.on().notebooks) for (const sec of nb.sections) sec.pages = sec.pages.filter((p) => p.id !== pageId);
+    this.save();
+  }
+  async raw(method: "GET" | "POST" | "PATCH", path: string, body?: string, _contentType?: string): Promise<RawAnswer> {
+    const url = new URL(path.replace("https://graph.microsoft.com/v1.0", ""), "https://fake");
+    this.calls.push({ method, path });
+    const out = this.oneNote(method, decodeURIComponent(url.pathname), url.searchParams, body);
+    if (out === undefined) throw new GraphError(400, `FakeGraph doesn't handle raw ${method} ${path}`);
+    if (out && typeof out === "object" && "__raw" in (out as object)) return (out as { __raw: RawAnswer }).__raw;
+    return rawAnswer(200, "application/json", new TextEncoder().encode(JSON.stringify(out)));
   }
 
   async get<T = any>(path: string): Promise<T> {
@@ -385,6 +478,7 @@ export class FakeGraph implements Graph {
     }
 
     if (method === "GET" && path === "/me") return { displayName: "Demo User", mail: "demo@example.com" };
+    if (path.includes("/onenote/")) { const r = this.oneNote(method, path, q, body); if (r && typeof r === "object" && "__raw" in (r as object)) return (r as { __raw: RawAnswer }).__raw.json(); return r; }
     if (path.startsWith("/me/calendarView") || path.startsWith("/me/events")) return this.calendar(method, path, q, body);
     if (path.startsWith("/me/mailFolders")) {
       if (method === "GET" && path.endsWith("/messages")) return this.mailRoute(method, path.replace("/inbox/", "/fld-inbox/"), q, body);

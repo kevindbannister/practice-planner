@@ -3,6 +3,7 @@ declare const __DEMO__: boolean;
 import { SideDrop } from "./SideMenuExtras";
 import { menuHref, useMenuPrefs } from "../lib/menuPrefs";
 import { QuickAddProvider, useQuickAdd } from "./QuickAdd";
+import { OneNoteAutoSync } from "./oneNoteSync";
 import { VERSION } from "../version";
 import { useBandHidden } from "../lib/bandPref";
 import { phoneMenuShown, useRail, usePhoneMenu } from "../lib/railPref";
@@ -237,6 +238,7 @@ export function App({ demo }: { demo: boolean }) {
                 {status === "ready" && <ActionSync />}
                 {status === "ready" && !__DEMO__ && <NotificationWatcher />}
                 {status === "ready" && <CoSecSync />}
+                {status === "ready" && <OneNoteAutoSync ready />}
                 {status === "ready" && <TimerChip />}
                 {status === "ready" && <AdfinKeepAlive />}
                 {status === "ready" && <DesignSync />}

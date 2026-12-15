@@ -284,7 +284,7 @@ export function MeetingPage({ meetingKey, initial }: { meetingKey?: string; init
     try {
       const pages = await notePages(store, n);
       const r = await ai.readNote({ images: pages, model: prefs.model || undefined });
-      const text = n.Text && n.TextFrom !== "ai" ? `${n.Text}\n\n${r.text}` : r.text;
+      const text = n.Text && n.TextFrom !== "ai" ? `${n.Text}\n\n${n.Source === "onenote" ? "Handwriting and pictures (read by AI):\n" : ""}${r.text}` : r.text;
       await update("MeetingNotes", row, { Text: text, TextFrom: "ai", Version: n.Version + 1, Updated: new Date().toISOString() });
       return { ...n, Text: text, TextFrom: "ai" };
     } catch (e) {
@@ -296,13 +296,15 @@ export function MeetingPage({ meetingKey, initial }: { meetingKey?: string; init
   auto.current = async () => {
     if (!autoOn || busy || !client || !saved) return;
     const tried = triedSet();
-    const unread = attached.filter((n) => hasPages(n) && !n.Text.trim() && !tried.has(n.Key));
+    // Photos and PDFs with no text yet; and OneNote pages with handwriting or pictures, each time the page changes (its typed text is kept, and what the AI reads is added).
+    const tryKey = (n: MeetingNote) => (n.Source === "onenote" ? `${n.Key}:${n.Version}` : n.Key);
+    const unread = attached.filter((n) => hasPages(n) && (n.Source === "onenote" ? n.TextFrom === "onenote" : !n.Text.trim()) && !tried.has(tryKey(n)));
     if (!unread.length && (latest.current.AiAt || !hasNotes || latest.current.Summary.trim() || tried.has(`tidy:${m.Key}`))) return;
     setBusy("auto");
     try {
       let notes = attached;
       for (const n of unread) {
-        tried.add(n.Key); saveTried(tried);
+        tried.add(tryKey(n)); saveTried(tried);
         const done = await readNote(n, true);
         if (done) notes = notes.map((x) => (x.Key === done.Key ? done : x));
       }
@@ -443,7 +445,7 @@ export function MeetingPage({ meetingKey, initial }: { meetingKey?: string; init
         </label>
       </section>
 
-      {client && <MeetingNotesCard meetingKey={m.Key} clientKey={m.ClientKey} ensureFolder={ensureFolder} onRead={(n) => void readNote(n)} />}
+      {client && <MeetingNotesCard meetingKey={m.Key} clientKey={m.ClientKey} ensureFolder={ensureFolder} onRead={(n) => void readNote(n)} clientName={client.Title} meeting={{ Key: m.Key, ClientKey: m.ClientKey, When: m.When, Kind: m.Kind, Template: m.Template, Location: m.Location, Attendees: m.Attendees, agenda: m.agenda.map((a) => a.item) }} />}
 
       <section className="card pad stack after-card" aria-labelledby="af-h">
         <div className="row-wrap" style={{ justifyContent: "space-between" }}>

@@ -15,6 +15,7 @@ import { CommsTabs } from "./commsKit";
 import { useData, useIndex } from "./data";
 import { Incoming, buildNote, moveFiles, readPicked } from "./meetingNotesKit";
 import { WaitingShares } from "./ShareCapture";
+import { OneNoteCard, PageMeeting, oneNoteError, useOneNote } from "./oneNoteSync";
 
 const sizeText = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
@@ -25,8 +26,10 @@ export function useMeetingNotes(): MeetingNote[] {
 
 // ------------------------------------------------------------------ on a meeting
 
-export function MeetingNotesCard({ meetingKey, clientKey, ensureFolder, onRead }: {
+export function MeetingNotesCard({ meetingKey, clientKey, ensureFolder, onRead, meeting, clientName }: {
   meetingKey: string; clientKey: string;
+  /** The meeting as it is on screen and the client's name, for starting its page in OneNote. */
+  meeting?: PageMeeting; clientName?: string;
   /** The meeting's folder in the document library, made the first time it's needed. */
   ensureFolder: () => Promise<string>;
   /** Ask the AI to read a note's handwriting or photo (when the AI is set up). */
@@ -58,12 +61,23 @@ export function MeetingNotesCard({ meetingKey, clientKey, ensureFolder, onRead }
     catch { setError("The note couldn't be moved here. Try again."); } finally { setBusy(""); }
   };
   const fileNote = useFileNote();
+  const one = useOneNote();
+  const page = notes.find((n) => n.Source === "onenote" && n.SourceUrl && n.SourceState !== "gone");
+  const startPage = async () => {
+    if (!meeting) return;
+    setBusy("Starting the OneNote page…"); setError("");
+    try { await ensureFolder(); await one.startPage(meeting, clientName || "Client"); }
+    catch (e) { setError(oneNoteError(e)); } finally { setBusy(""); }
+  };
 
   return (
     <section className="card pad stack" aria-labelledby="mn-h">
       <div className="row-wrap" style={{ justifyContent: "space-between" }}>
         <h2 id="mn-h" className="composer-h">Notes and files</h2>
         <div className="row-wrap">
+          {one.cfg && one.allowed && (page
+            ? <a className="btn small" href={page.SourceUrl} target="_blank" rel="noreferrer noopener">Open in OneNote</a>
+            : meeting && <button type="button" className="btn small" disabled={!!busy} onClick={startPage} title="Start this meeting's page in the shared OneNote notebook. What you write there comes back here.">Notes in OneNote</button>)}
           <button type="button" className="btn small" disabled={!!busy} onClick={() => setTyping((x) => !x)}><Icon name="edit" size={14} />Write a note</button>
           <button type="button" className="btn small" disabled={!!busy} onClick={() => input.current?.click()}><Icon name="file" size={14} />Add photos or files</button>
           {waiting.length > 0 && <button type="button" className="btn small" disabled={!!busy} aria-expanded={picking} onClick={() => setPicking((x) => !x)}>From the notes inbox ({waiting.length})</button>}
@@ -103,7 +117,7 @@ export function NoteItem({ note, onRead, extra }: { note: MeetingNote; onRead?: 
   const save = async () => {
     const r = row(); if (!r) return;
     setBusy(true);
-    try { await update("MeetingNotes", r, { Text: text, TextFrom: note.TextFrom === "onenote" ? "onenote" : "typed", Updated: new Date().toISOString() }); setEditing(false); } finally { setBusy(false); }
+    try { await update("MeetingNotes", r, { Text: text, TextFrom: text.trim() === note.Text.trim() ? note.TextFrom : "typed", Updated: new Date().toISOString() }); setEditing(false); } finally { setBusy(false); }
   };
   const unfile = async () => {
     const r = row(); if (!r) return;
@@ -113,6 +127,13 @@ export function NoteItem({ note, onRead, extra }: { note: MeetingNote; onRead?: 
     const r = row(); if (!r) return;
     if (!window.confirm(`Delete "${note.Title}"?${note.files.length ? " Its files stay in SharePoint." : ""}`)) return;
     await remove("MeetingNotes", r);
+  };
+  const one = useOneNote();
+  const [taking, setTaking] = useState(""), [takeError, setTakeError] = useState("");
+  const take = async () => {
+    setTaking("Copying the OneNote version…"); setTakeError("");
+    const r = await one.takeVersion(note);
+    setTaking(""); if (r.error) setTakeError(r.error);
   };
   const canRead = !!onRead && note.files.some((f) => /^image\//.test(f.type) || /\.(png|jpe?g|webp|gif|pdf)$/i.test(f.name));
   return (
@@ -133,8 +154,16 @@ export function NoteItem({ note, onRead, extra }: { note: MeetingNote; onRead?: 
       <div className="muted mn-meta">
         {fmtWhen(note.Received.slice(0, 16))}{note.AddedBy ? ` · ${note.AddedBy}` : ""}
         {note.files.map((f) => <span key={f.path}> · {f.webUrl ? <a href={f.webUrl} target="_blank" rel="noreferrer noopener">{f.name}</a> : f.name} ({sizeText(f.size)})</span>)}
-        {note.SourceUrl && <span> · <a href={note.SourceUrl} target="_blank" rel="noreferrer noopener">Open in OneNote</a></span>}
+        {note.SourceUrl && note.SourceState !== "gone" && <span> · <a href={note.SourceUrl} target="_blank" rel="noreferrer noopener">Open in OneNote</a></span>}
       </div>
+      {note.SourceState === "changed" && (
+        <div className="row-wrap muted" style={{ fontSize: 13 }}>
+          <span>The page has changed in OneNote since this text was corrected here, so the corrected text has been kept.</span>
+          <button type="button" className="btn small" disabled={!!taking || !one.cfg} onClick={take}>{taking || "Use the OneNote version"}</button>
+          {takeError && <span className="error-text" role="alert">{takeError}</span>}
+        </div>
+      )}
+      {note.SourceState === "gone" && <p className="muted" style={{ fontSize: 13, margin: 0 }}>The OneNote page has been deleted or can't be reached. What was copied here is kept.</p>}
       {open && (
         <div className="stack" style={{ gap: 6 }}>
           {editing ? (
@@ -200,6 +229,7 @@ export function NotesInbox() {
           <input ref={input} type="file" multiple accept={ACCEPT} hidden aria-label="Photos or files to add" onChange={async (e) => { const f = [...(e.target.files || [])]; e.target.value = ""; if (f.length) await add(await readPicked(f)); }} />
         </div>
       </div>
+      <OneNoteCard />
       <WaitingShares />
       {busy && <p className="muted" role="status">{busy}</p>}
       {error && <p className="error-text" role="alert">{error}</p>}

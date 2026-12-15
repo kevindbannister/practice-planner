@@ -22,7 +22,15 @@ export interface Graph {
   /** A OneDrive file's bytes, by its item path (e.g. /me/drive/root:/Folder/file.docx). */
   download(itemPath: string): Promise<Uint8Array>;
   batch(requests: BatchRequest[], onProgress?: (done: number) => void): Promise<BatchResponse[]>;
+  /** A request whose body or answer isn't JSON (OneNote pages are HTML; their pictures are bytes). Throttling is retried as usual. */
+  raw?(method: "GET" | "POST" | "PATCH", path: string, body?: string, contentType?: string): Promise<RawAnswer>;
 }
+export type RawAnswer = { status: number; contentType: string; bytes: Uint8Array; text(): string; json<T = any>(): T };
+export const rawAnswer = (status: number, contentType: string, bytes: Uint8Array): RawAnswer => ({
+  status, contentType, bytes,
+  text: () => new TextDecoder().decode(bytes),
+  json: () => JSON.parse(new TextDecoder().decode(bytes) || "null"),
+});
 
 const RETRYABLE = new Set([429, 503, 504]);
 const MAX_ATTEMPTS = 6;
@@ -65,6 +73,24 @@ export class HttpGraph implements Graph {
 
   get<T = any>(path: string): Promise<T> {
     return this.request("GET", path);
+  }
+
+  async raw(method: "GET" | "POST" | "PATCH", path: string, body?: string, contentType?: string, attempt = 0): Promise<RawAnswer> {
+    const url = path.startsWith("https://") ? path : GRAPH + path;
+    const headers: Record<string, string> = { Authorization: `Bearer ${await this.token()}` };
+    if (contentType) headers["Content-Type"] = contentType;
+    const res = await this.fetchImpl(url, { method, headers, body });
+    if (RETRYABLE.has(res.status) && attempt < MAX_ATTEMPTS) {
+      await this.sleep(retryDelay(res.headers.get("Retry-After"), attempt));
+      return this.raw(method, path, body, contentType, attempt + 1);
+    }
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    if (!res.ok) {
+      let msg = res.statusText, code: string | undefined;
+      try { const j = JSON.parse(new TextDecoder().decode(bytes)); msg = j?.error?.message || msg; code = j?.error?.code; } catch { /* not JSON */ }
+      throw new GraphError(res.status, msg, code, method + " " + path.replace(/^https:\/\/graph\.microsoft\.com\/v1\.0/, "").split("?")[0]);
+    }
+    return rawAnswer(res.status, res.headers.get("Content-Type") || "", bytes);
   }
   post<T = any>(path: string, body: unknown): Promise<T> {
     return this.request("POST", path, body);
