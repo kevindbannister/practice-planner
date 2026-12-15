@@ -200,9 +200,9 @@ export type TabGroup = { label: string; items: TabItem[] };
  *  Every view keeps its own address, so older links and bookmarks still land on the right screen. */
 /** Sections whose views are ways of looking at the same thing: shown as a block of buttons rather than a list of pages. */
 const VIEW_BUTTONS: Record<string, Record<string, IconName>> = {
-  jobs: { list: "list", board: "layout", calendar: "plan", workload: "clients" },
+  jobs: { list: "list", board: "layout", workload: "clients" },
   // the Tasks views are buttons; Projects, Done and Notes stay as pages listed under them
-  tasks: { tasks: "list", board: "layout", calendar: "plan", timeline: "chart", map: "spark" },
+  tasks: { tasks: "list", board: "layout", timeline: "chart", map: "spark" },
   // Plan: the calendar views are buttons; Deadlines, Months ahead, Payroll and Timesheet stay as pages under them
   plan: { today: "sun", week: "plan", month: "cal31", rolling: "layout" },
   // Email: the mailbox and the flagged list are buttons; settings stays a page under them

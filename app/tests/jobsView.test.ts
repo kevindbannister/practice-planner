@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  Ctx, DEFAULT_PREFS, Prefs, activeFilters, arrangeText, chipKind, csvTable, filterLines, groupLines, lineOf, monthGrid,
-  readPrefs, recordsText, viewOf, picksFor, quickFilters, readyViews, arrangeShort, CLEAR_FILTERS, rangeText, untilDate, shiftMonth, sortLines, totals, whenText, workload,
+  Ctx, DEFAULT_PREFS, Prefs, activeFilters, arrangeText, chipKind, csvTable, filterLines, groupLines, lineOf,
+  readPrefs, recordsText, viewOf, picksFor, quickFilters, readyViews, arrangeShort, CLEAR_FILTERS, rangeText, untilDate, sortLines, totals, whenText, workload,
 } from "../src/lib/jobsView";
 import { Row } from "../src/lib/schema";
 
@@ -109,7 +109,7 @@ test("totals, filter chips and the arrangement line", () => {
   assert.equal(arrangeText("board", p({ group: "type" })), "Grouped by job type · ordered by deadline");
   assert.equal(arrangeText("list", p({ group: "none", order: "client" })), "No grouping · ordered by client");
   assert.equal(arrangeText("list", p({ group: "week", compact: true })), "Compact rows · Grouped by week due · ordered by deadline");
-  assert.match(arrangeText("calendar", p()), /next deadline/);
+  assert.match(arrangeText("workload", p()), /next deadline/);
 });
 
 test("saved preferences are read safely", () => {
@@ -133,19 +133,8 @@ test("the old Table view is the compact list", () => {
   assert.deepEqual(viewOf("board"), { view: "board" });
   assert.deepEqual(viewOf(undefined), { view: "list" });
   assert.deepEqual(viewOf("nonsense"), { view: "list" });
-});
-
-test("calendar month grid and month stepping", () => {
-  const ls = filterLines(sample(), p(), today);
-  const weeks = monthGrid("2026-12-01", ls);
-  assert.equal(weeks.length, 5);
-  assert.equal(weeks[0][0].iso, "2026-11-30");
-  assert.equal(weeks[0][0].inMonth, false);
-  assert.equal(weeks[4][6].iso, "2027-01-03");
-  const dec7 = weeks.flat().find((d) => d.iso === "2026-12-07")!;
-  assert.deepEqual(dec7.lines.map((l) => l.key), ["b"]);
-  assert.equal(shiftMonth("2026-12-01", 1), "2027-01-01");
-  assert.equal(shiftMonth("2026-01-01", -1), "2025-12-01");
+  // the Calendar view is gone (jobs on a calendar are in Plan › Month): an old address falls back to the list
+  assert.deepEqual(viewOf("calendar"), { view: "list" });
 });
 
 test("workload: hours by person and week, overdue first, holds and far dates left out", () => {
@@ -214,7 +203,7 @@ test("menu helpers: quick filters, due this week, ready-made views, folded summa
   assert.equal(readyViews("", p()).length, 2);
   assert.equal(arrangeShort("list", p({ group: "week" })), "Week due · Deadline");
   assert.equal(arrangeShort("list", p({ group: "none", compact: true, dateUse: "statutory" })), "No grouping · Deadline · Statutory · Compact");
-  assert.equal(arrangeShort("calendar", p()), "Next deadline");
+  assert.equal(arrangeShort("workload", p()), "Next deadline");
   assert.equal(CLEAR_FILTERS.until, "");
 });
 

@@ -1,4 +1,4 @@
-// Jobs: every open job in one place, as a list (comfortable, or compact with every column), a board, a calendar or a workload grid. The views, saved views,
+// Jobs: every open job in one place, as a list (comfortable, or compact with every column), a board or a workload grid. The views, saved views,
 // arrangement and filters live in the secondary menu (or a fold-out panel when that menu is folded away or on a phone);
 // the page keeps the same header, totals, actions and filter chips in every view, and a job reads the same everywhere.
 import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
@@ -12,7 +12,7 @@ import { inFinalise, waitingForClient } from "../lib/waiting";
 import {
   DATE_USE, DEFAULT_PREFS, GROUP_BY, ORDER_BY, STATUSES, STATUS_LABEL, VIEWS, VIEW_GROUP,
   Ctx, GroupBy, JobLine, Prefs, ViewKey, activeFilters, arrangeText, chipKind, csvTable, filterLines, groupLines,
-  lineOf, monthGrid, viewOf, picksFor, CLEAR_FILTERS, arrangeShort, quickFilters, readyViews, rangeText, untilDate, monthName, poundsWhole, readPrefs, recordsText, shiftMonth, sortLines, totals, whenText, workload,
+  lineOf, viewOf, picksFor, CLEAR_FILTERS, arrangeShort, quickFilters, readyViews, rangeText, untilDate, poundsWhole, readPrefs, recordsText, sortLines, totals, whenText, workload,
 } from "../lib/jobsView";
 import { toCsv } from "../lib/timeReports";
 import { Icon, ItemTabs, href, useRoute } from "./bits";
@@ -70,8 +70,13 @@ export function JobsPage() {
   const group: GroupBy = GROUP_BY.some(([k]) => k === groups[view]) ? groups[view] : VIEW_GROUP[view];
   const p: Prefs = { ...prefs, group };
   const setPrefs = (patch: Partial<Prefs>) => setPrefsState((old) => { const next = { ...old, ...patch }; keep(PREFS_KEY, next); return next; });
-  // an old link to the Table view: the list, with compact rows
-  useEffect(() => { if (parts[1] === "table") { setPrefs({ compact: true }); window.history.replaceState(null, "", "#/jobs"); window.dispatchEvent(new HashChangeEvent("hashchange")); } }, [parts[1]]); // eslint-disable-line react-hooks/exhaustive-deps
+  // old links: the Table view is the list with compact rows; jobs on a calendar are in Plan's Month view now
+  useEffect(() => {
+    const to = parts[1] === "table" ? "#/jobs" : parts[1] === "calendar" ? "#/plan/month" : "";
+    if (!to) return;
+    if (parts[1] === "table") setPrefs({ compact: true });
+    window.history.replaceState(null, "", to); window.dispatchEvent(new HashChangeEvent("hashchange"));
+  }, [parts[1]]); // eslint-disable-line react-hooks/exhaustive-deps
   const setGroup = (g: GroupBy) => setGroupsState((old) => { const next = { ...old, [view]: g }; keep(GROUPS_KEY, next); return next; });
 
   const ctx = useJobCtx();
@@ -163,8 +168,7 @@ export function JobsPage() {
           {all.length > 0 && chips.length > 0 && <button type="button" className="btn" onClick={() => setPrefs(CLEAR_FILTERS)}>Clear the filters</button>}
         </div>
       ) : view === "board" ? <BoardView lines={lines} p={p} today={today} onOpen={openJob} />
-          : view === "calendar" ? <CalendarView lines={lines} p={p} today={today} onOpen={openJob} />
-            : view === "workload" ? <WorkloadView lines={lines} today={today} weekHours={Object.values(settings.hours).reduce((s, h) => s + Number(h || 0), 0)} onOpen={openJob} />
+          : view === "workload" ? <WorkloadView lines={lines} today={today} weekHours={Object.values(settings.hours).reduce((s, h) => s + Number(h || 0), 0)} onOpen={openJob} />
               : p.compact ? <CompactList lines={lines} p={p} today={today} onOpen={openJob} /> : <ListView lines={lines} p={p} today={today} onOpen={openJob} />}
     </div>
   );
@@ -630,45 +634,6 @@ function CompactList({ lines, p, today, onOpen }: ViewProps) {
         </section>
       ))}
     </div>
-  );
-}
-
-function CalendarView({ lines, p, today, onOpen }: ViewProps) {
-  const [month, setMonth] = useState(`${today.slice(0, 7)}-01`);
-  const [picked, setPicked] = useState(today);
-  const weeks = monthGrid(month, lines);
-  const day = lines.filter((l) => l.date === picked);
-  const undated = lines.filter((l) => !l.date).length;
-  return (
-    <>
-      <div className="jb-calbar">
-        <button type="button" className="btn icon-btn" aria-label="Previous month" onClick={() => setMonth(shiftMonth(month, -1))}><Icon name="left" size={16} /></button>
-        <button type="button" className="btn icon-btn" aria-label="Next month" onClick={() => setMonth(shiftMonth(month, 1))}><Icon name="right" size={16} /></button>
-        <h2>{monthName(month)}</h2>
-        <button type="button" className="btn small" onClick={() => { setMonth(`${today.slice(0, 7)}-01`); setPicked(today); }}>Today</button>
-        <span className="jb-legend"><span className="jb-dl overdue">Overdue</span><span className="jb-dl soon">Due soon</span><span className="jb-dl hold">On hold</span><span className="jb-dl later">Later</span></span>
-      </div>
-      <div className="jb-calwrap">
-        <div className="jb-cal" role="grid" aria-label={monthName(month)}>
-          <div className="jb-dow" role="row">{["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => <span key={d} role="columnheader">{d}</span>)}</div>
-          {weeks.map((w) => (
-            <div className="jb-week" role="row" key={w[0].iso}>
-              {w.map((c) => (
-                <div key={c.iso} role="gridcell" className={`jb-day${c.inMonth ? "" : " out"}${c.iso === today ? " today" : ""}${c.iso === picked ? " picked" : ""}`}>
-                  <button type="button" className="jb-dn" aria-label={`${fmtDate(c.iso, { weekday: true })}${c.lines.length ? `, ${c.lines.length} job${c.lines.length === 1 ? "" : "s"}` : ""}`} aria-pressed={c.iso === picked} onClick={() => setPicked(c.iso)}>{Number(c.iso.slice(8))}</button>
-                  {c.lines.slice(0, 3).map((l) => <button key={l.key} type="button" className={`jb-ev ${l.state}`} title={`${l.client} · ${l.type}`} onClick={() => onOpen(l)}>{l.client} · {l.type}</button>)}
-                  {c.lines.length > 3 && <button type="button" className="jb-more-ev" onClick={() => setPicked(c.iso)}>{c.lines.length - 3} more</button>}
-                </div>
-              ))}
-            </div>
-          ))}
-        </div>
-        <aside className="jb-dayp" aria-label={fmtDate(picked, { weekday: true })}>
-          <div><h3>{fmtDate(picked, { weekday: true })}</h3><p className="muted">{day.length ? `${day.length} job${day.length === 1 ? "" : "s"}` : "Nothing due"}{undated ? ` · ${undated} with no date not shown` : ""}</p></div>
-          {day.map((l) => <JobCard key={l.key} l={l} p={p} onOpen={onOpen} />)}
-        </aside>
-      </div>
-    </>
   );
 }
 

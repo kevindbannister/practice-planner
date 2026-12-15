@@ -15,16 +15,21 @@ test("views from the address, with old Table and Mind map links", () => {
   assert.deepEqual(taskViewOf("table"), { view: "list", compact: true });
   assert.deepEqual(taskViewOf("mindmap"), { view: "map" });
   assert.deepEqual(taskViewOf("nonsense"), { view: "list" });
+  // the Calendar view is gone (tasks on a calendar are in Plan › Month): an old address falls back to the list
+  assert.deepEqual(taskViewOf("calendar"), { view: "list" });
 });
 
 test("saved preferences are read safely", () => {
   assert.deepEqual(readTaskPrefs(null), DEFAULT_TASK_PREFS);
-  const r = readTaskPrefs({ show: "waiting", group: "zzz", ex: { q: 3, priority: "high", due: "soon", person: "Tom" }, jobs: false, compact: "yes" });
+  const r = readTaskPrefs({ show: "waiting", group: "zzz", ex: { q: 3, priority: "high", due: "soon", person: "Tom" }, withJobs: true, compact: "yes" });
   assert.equal(r.show, "waiting");
   assert.equal(r.group, "client");
   assert.deepEqual(r.ex, { q: "", client: "", person: "Tom", priority: "high", due: "" });
-  assert.equal(r.jobs, false);
+  assert.equal(r.withJobs, true);
   assert.equal(r.compact, false);
+  // jobs are off unless chosen; the old "jobs" setting (on by default) is ignored so everyone starts with tasks only
+  assert.equal(DEFAULT_TASK_PREFS.withJobs, false);
+  assert.equal(readTaskPrefs({ jobs: true }).withJobs, false);
 });
 
 test("quick filters toggle, and say what they give", () => {
@@ -64,14 +69,15 @@ test("totals: overdue, due in 7 days, high priority and waiting, counting open t
 });
 
 test("arrangement wording, ready-made views and export", () => {
-  assert.equal(taskArrangeText("list", p()), "Grouped by client · with jobs ready to do");
-  assert.equal(taskArrangeText("list", p({ compact: true, jobs: false })), "Compact rows, sortable");
+  assert.equal(taskArrangeText("list", p()), "Grouped by client");
+  assert.equal(taskArrangeText("list", p({ withJobs: true })), "Grouped by client · with jobs ready to start");
+  assert.equal(taskArrangeText("list", p({ compact: true })), "Compact rows, sortable");
   assert.match(taskArrangeText("board", p()), /Columns by status/);
-  assert.equal(taskArrangeShort("map", p({ mapGroup: "status", jobs: false })), "Status · Tasks only");
-  const r = readyTaskViews("Tom", p({ jobs: false }));
+  assert.equal(taskArrangeShort("map", p({ mapGroup: "status" })), "Status · Tasks only");
+  const r = readyTaskViews("Tom", p({ withJobs: true }));
   assert.deepEqual(r.map((v) => `${v.name}/${v.view}`), ["My next 7 days/list", "Waiting on clients/list", "Everything by status/board"]);
   assert.equal(r[0].prefs.ex.person, "Tom");
-  assert.equal(r[0].prefs.jobs, false);
+  assert.equal(r[0].prefs.withJobs, true);
   assert.equal(readyTaskViews("", p()).length, 2);
   const csv = taskCsv([task({ Title: "Send VAT figures", DueDate: "2026-12-20", AssignedUser: "Tom", JobKey: "J1" })], () => "Acme Ltd", () => "VAT Q3");
   assert.deepEqual(csv[1], ["Send VAT figures", "Acme Ltd", "Open", "Tom", "", "2026-12-20", "VAT Q3"]);

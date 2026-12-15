@@ -20,16 +20,15 @@ export const PRACTICE_ITEMS: NavItem[] = [
     V("Deadlines", [I("deadlines", "Deadlines", "#/plan/deadlines"), I("months", "Months ahead", "#/plan/months"), I("payroll", "Payroll", "#/plan/payroll")]),
     one("timesheet", "Timesheet", "#/plan/timesheet"),
   ] },
-  // every job, one way of reading it, five ways of laying it out; filters and saved views sit in the menu under the views
+  // Jobs are the practice's pipeline of work for clients (stages, statutory deadlines, fees). Dates on a calendar are Plan's job (Month shows jobs and tasks).
   { key: "jobs", label: "Jobs", to: "#/jobs", views: [
-    one("list", "List", "#/jobs"), one("board", "Board", "#/jobs/board"),
-    one("calendar", "Calendar", "#/jobs/calendar"), one("workload", "Workload", "#/jobs/workload"),
+    one("list", "List", "#/jobs"), one("board", "Board", "#/jobs/board"), one("workload", "Workload", "#/jobs/workload"),
   ] },
-  // every client's tasks, laid out like Jobs: the views are buttons, with Projects, Done and Notes as pages under them
+  // Tasks are everything else: one-off actions, the client's actions, project steps. Jobs appear here only when "Include jobs ready to start" is on.
   { key: "tasks", label: "Tasks", to: "#/plan/tasks", views: [
-    one("tasks", "List", "#/plan/tasks"), one("board", "Board", "#/plan/tasks/board"), one("calendar", "Calendar", "#/plan/tasks/calendar"),
+    one("tasks", "List", "#/plan/tasks"), one("board", "Board", "#/plan/tasks/board"),
     one("timeline", "Timeline", "#/plan/tasks/timeline"), one("map", "Mind map", "#/plan/tasks/map"),
-    one("projects", "Projects", "#/plan/projects"), one("done", "Done", "#/plan/done"), one("notes", "Notes", "#/practice/notes"),
+    one("projects", "Projects", "#/plan/projects"), one("done", "Done", "#/plan/done"),
   ] },
   { key: "clients", label: "Clients", to: "#/clients", views: [
     one("groups", "Groups", "#/clients"), one("all", "All clients", "#/clients/all"), one("active", "Active clients", "#/clients/active"),
@@ -59,7 +58,7 @@ export const PRACTICE_ITEMS: NavItem[] = [
     V("AML", AML_TABS.map(([k, l]) => I(`a-${k}`, l, `#/aml/${k}`))),
   ] },
   { key: "reports", label: "Reports", to: "#/practice", views: [
-    one("practice", "Practice", "#/practice"),
+    one("practice", "Practice", "#/practice"), one("notes", "Notes", "#/practice/notes"),
     V("Work", [I("overview", "Overview", "#/plan/overview"), I("reports", "Reports", "#/plan/reports")]),
     one("time", "Time", "#/plan/time"),
     one("fees", "Fees & revenue", "#/sales/fees"),
@@ -72,7 +71,7 @@ export const itemHref = (key: string): string => navItem(key)?.to || `#/${key}`;
 
 /** Addresses that belong to a view without being its own tab (a lead's page is under Leads). Matched on the path's start. */
 const ALIAS: [string, string][] = [
-  ["jobs/table", "jobs"], ["plan/tasks/table", "plan/tasks"], ["plan/tasks/mindmap", "plan/tasks/map"],
+  ["jobs/table", "jobs"], ["jobs/calendar", "plan/month"], ["plan/tasks/table", "plan/tasks"], ["plan/tasks/calendar", "plan/month"], ["plan/tasks/mindmap", "plan/tasks/map"],
   ["plan/week", "plan"], ["plan/inbox", "plan/today"], ["plan/unblock", "plan/today"], ["plan/history", "plan/done"], ["chase", "plan/today"],
   ["practice/overview", "practice"], ["practice/notes", "practice/notes"],
   ["sales/onboarding", "sales/engagements"], ["sales/onboard", "sales/engagements"], ["sales/engagement", "sales/engagements"],

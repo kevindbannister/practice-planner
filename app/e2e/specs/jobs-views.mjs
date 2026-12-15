@@ -8,7 +8,7 @@ await page.goto(url('#/jobs')); await page.waitForTimeout(2500);
 check('list opens with the Jobs heading', await page.locator('.jb-head h1', { hasText: 'Jobs' }).count() === 1);
 const views = await page.locator('.rail .rail-btns .rail-btn').allInnerTexts();
 check('no separate Table view', !views.some((t) => t.trim() === 'Table'));
-check('views in the secondary menu', ['List', 'Board', 'Calendar', 'Workload'].every((v) => views.some((t) => t.trim() === v)), views.join(', '));
+check('views in the secondary menu', ['List', 'Board', 'Workload'].every((v) => views.some((t) => t.trim() === v)) && !views.some((t) => t.trim() === 'Calendar'), views.join(', '));
 check('filters sit in the secondary menu', await page.locator('.rail-extra .jb-ctl').count() === 1);
 check('view buttons are slim rectangles', await page.evaluate(() => [...document.querySelectorAll('.rail-btn')].every((b) => { const r = b.getBoundingClientRect(); return r.height <= 34 && r.width > r.height * 2 && b.scrollWidth <= b.clientWidth; })));
 check('current view button is lit', (await page.locator('.rail-btn[aria-current]').innerText()).trim() === 'List');
@@ -191,10 +191,7 @@ await arrange(); await page.locator('.rail-extra').getByRole('switch', { name: '
 check('switching compact off goes back to the comfortable list', await page.locator('.jb-tt').count() === 0 && await page.locator('.jb-t tbody tr').count() === rows);
 
 await page.goto(url('#/jobs/calendar')); await page.waitForTimeout(1500);
-check('calendar month', await page.locator('.jb-week').count() >= 4 && await page.locator('.jb-day.today').count() === 1);
-await page.screenshot({ path: `${base}/jobs/calendar.png` });
-await page.locator('.jb-cal button[aria-label="Next month"], .jb-calbar button[aria-label="Next month"]').click(); await page.waitForTimeout(300);
-check('calendar moves month', await page.locator('.jb-day.today').count() === 0);
+check('an old Jobs calendar link opens Plan › Month', /#\/plan\/month/.test(page.url()), page.url());
 
 await page.goto(url('#/jobs/workload')); await page.waitForTimeout(1500);
 check('workload grid', await page.locator('.jb-wl thead th').count() === 8, String(await page.locator('.jb-wl thead th').count()));

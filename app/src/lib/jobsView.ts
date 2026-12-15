@@ -1,12 +1,12 @@
-// Jobs: one way of reading a job, shown as a list (comfortable, or compact with every column), a board, a calendar or a workload grid. Every view is built
+// Jobs: one way of reading a job, shown as a list (comfortable, or compact with every column), a board or a workload grid. Every view is built
 // from the same JobLine (client, work, next deadline, stage, records, status, who, fee), filtered and grouped the same
 // way; a view only changes how the lines are laid out.
 import { Row } from "./schema";
 import { daysBetween, fmtDate, holdLabel, isOnHold, isOpen } from "./domain";
 import { addDays, mondayOf } from "./planning";
 
-export type ViewKey = "list" | "board" | "calendar" | "workload";
-export const VIEWS: [ViewKey, string][] = [["list", "List"], ["board", "Board"], ["calendar", "Calendar"], ["workload", "Workload"]];
+export type ViewKey = "list" | "board" | "workload";
+export const VIEWS: [ViewKey, string][] = [["list", "List"], ["board", "Board"], ["workload", "Workload"]];
 /** The old Table view is the List with compact rows: its links and saved views land there. */
 export const viewOf = (v: unknown): { view: ViewKey; compact?: true } => (v === "table" ? { view: "list", compact: true } : { view: (VIEWS.find(([k]) => k === v)?.[0] || "list") as ViewKey });
 
@@ -42,7 +42,7 @@ export const DEFAULT_PREFS: Prefs = {
   show: { stage: true, records: true, status: true, team: true, fee: false },
 };
 /** The view's own grouping when nothing has been chosen for it (a board by job type, a list by week). */
-export const VIEW_GROUP: Record<ViewKey, GroupBy> = { list: "week", board: "type", calendar: "none", workload: "person" };
+export const VIEW_GROUP: Record<ViewKey, GroupBy> = { list: "week", board: "type", workload: "person" };
 
 const oneOf = <T extends string>(v: unknown, list: [T, string][], d: T): T => (list.some(([k]) => k === v) ? (v as T) : d);
 
@@ -319,35 +319,11 @@ export function arrangeShort(view: ViewKey, p: Prefs): string {
 export function arrangeText(view: ViewKey, p: Prefs): string {
   const order = `ordered by ${ORDER_BY.find(([k]) => k === p.order)![1].toLowerCase()}`;
   const date = p.dateUse === "next" ? "next deadline" : p.dateUse === "statutory" ? "statutory deadline" : "planned day";
-  if (view === "calendar") return `Placed on each job's ${date} · colour shows how it stands`;
   if (view === "workload") return `By person · jobs sit in the week of their ${date} · hours from each job's estimate`;
   const g = p.group === "none" ? "No grouping" : `Grouped by ${GROUP_BY.find(([k]) => k === p.group)![1].toLowerCase()}`;
   return `${view === "list" && p.compact ? "Compact rows · " : ""}${g} · ${order}`;
 }
 
-/** A month to show on the calendar: weeks from Monday, with the lines on each day. */
-export function monthGrid(month: string, lines: JobLine[]): { iso: string; inMonth: boolean; lines: JobLine[] }[][] {
-  const first = `${month.slice(0, 7)}-01`;
-  const start = mondayOf(first);
-  const byDay = new Map<string, JobLine[]>();
-  for (const l of lines) if (l.date) { if (!byDay.has(l.date)) byDay.set(l.date, []); byDay.get(l.date)!.push(l); }
-  const weeks: { iso: string; inMonth: boolean; lines: JobLine[] }[][] = [];
-  let d = start;
-  do {
-    const week = [];
-    for (let i = 0; i < 7; i++) { week.push({ iso: d, inMonth: d.slice(0, 7) === first.slice(0, 7), lines: byDay.get(d) || [] }); d = addDays(d, 1); }
-    weeks.push(week);
-  } while (d.slice(0, 7) === first.slice(0, 7));
-  return weeks;
-}
-
-export function shiftMonth(month: string, by: number): string {
-  const y = Number(month.slice(0, 4)), m = Number(month.slice(5, 7)) - 1 + by;
-  const yy = y + Math.floor(m / 12), mm = ((m % 12) + 12) % 12;
-  return `${yy}-${String(mm + 1).padStart(2, "0")}-01`;
-}
-
-export const monthName = (month: string) => new Date(`${month.slice(0, 7)}-01T00:00:00Z`).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
 
 export type LoadCell = { lines: JobLine[]; hours: number; capacity: number };
 export type LoadRow = { person: string; cells: LoadCell[] };

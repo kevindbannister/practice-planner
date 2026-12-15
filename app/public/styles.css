@@ -7838,30 +7838,11 @@ html[data-text] .dtype-pick, html[data-text] .dtype-pick select { max-width: 100
 .jb-tt tfoot th, .jb-tt tfoot td { font-weight: 700; background: var(--surface-2); border-top: 1px solid var(--line); border-bottom: 0; }
 .jb-late { color: var(--red-ink); font-weight: 600; }
 
-.jb-calbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
-.jb-calbar h2 { margin: 0 6px; font-size: 18px; }
-.jb-legend { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
-.jb-calwrap { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
-.jb-cal { border-radius: 12px; border: 1px solid var(--line); background: var(--surface); overflow: hidden; }
-.jb-dow, .jb-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
-.jb-dow span { padding: 8px; font-size: 11.5px; font-weight: 600; color: var(--muted); background: var(--surface-2); border-bottom: 1px solid var(--line); }
-.jb-day { min-height: 112px; padding: 6px; display: flex; flex-direction: column; gap: 4px; min-width: 0; border-right: 1px solid var(--line-2); border-bottom: 1px solid var(--line-2); }
-.jb-day:nth-child(7n) { border-right: 0; }
-.jb-week:last-child .jb-day { border-bottom: 0; }
-.jb-day.out { background: var(--surface-2); }
-.jb-day.picked { box-shadow: inset 0 0 0 2px var(--blue); }
-.jb-dn { align-self: flex-start; min-width: 26px; height: 26px; padding: 0 5px; border: 0; border-radius: 13px; background: transparent; font: inherit; font-size: 12px; font-weight: 600; color: var(--ink); cursor: pointer; }
-.jb-day.out .jb-dn { color: var(--muted); font-weight: 500; }
-.jb-day.today .jb-dn { background: var(--blue); color: #fff; }
 .jb-ev { display: block; width: 100%; padding: 3px 6px; border: 0; border-radius: 6px; font: inherit; font-size: 11.5px; font-weight: 600; line-height: 1.3; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; background: var(--surface-2); color: var(--ink-2); }
 .jb-ev.overdue { background: var(--red-soft); color: var(--red-ink); }
 .jb-ev.soon { background: var(--amber-soft); color: var(--amber-ink); }
 .jb-ev.hold { background: var(--wait-soft); color: var(--wait); }
 .jb-ev.done { background: var(--green-soft); color: var(--green); }
-.jb-more-ev { align-self: flex-start; border: 0; background: none; padding: 0 6px; font: inherit; font-size: 11.5px; font-weight: 600; color: var(--blue); cursor: pointer; }
-.jb-dayp { display: flex; flex-direction: column; gap: 10px; }
-.jb-dayp h3 { margin: 0; font-size: 15px; }
-.jb-dayp p { margin: 0; font-size: 12.5px; }
 
 .jb-alert { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; padding: 10px 14px; border-radius: 12px; background: var(--amber-soft); border: 1px solid var(--amber-line); color: var(--amber-ink); font-size: 13px; }
 .jb-wl td, .jb-wl tbody th { vertical-align: top; min-width: 130px; }
@@ -7877,13 +7858,11 @@ html[data-text] .dtype-pick, html[data-text] .dtype-pick select { max-width: 100
 .jb-hb.over i { background: var(--red-solid); }
 .jb-wl + .jb-note, .jb-tw + .jb-note { margin: 10px 2px 0; }
 
-@media (max-width: 1100px) { .jb-calwrap { grid-template-columns: 1fr; } }
 @media (max-width: 720px) {
   .jb-arr { margin-left: 0; width: 100%; }
   .jb-head h1 { font-size: 24px; }
   .jb-board { grid-template-columns: repeat(var(--cols, 5), 85vw) !important; scroll-snap-type: x mandatory; }
   .jb-col { scroll-snap-align: start; }
-  .jb-day { min-height: 72px; }
   .jb-ev { font-size: 0; height: 6px; padding: 0; }
 }
 

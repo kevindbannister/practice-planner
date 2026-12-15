@@ -26,7 +26,7 @@ import { useSideFolded } from "./RailExtras";
 import { useMedia } from "./PageMenu";
 import { downloadFile } from "./commsKit";
 import { BulkAdd, QuickAdd, TaskLine, UndoBar, useTaskChanges } from "./taskKit";
-import { BoardView, CalendarView, MindMapView, TableView, TimelineView } from "./ClientTaskViews";
+import { BoardView, MindMapView, TableView, TimelineView } from "./ClientTaskViews";
 import { Switch, useDismiss } from "./JobsPage";
 
 const PREFS_KEY = "pp.tasks.prefs";
@@ -51,9 +51,10 @@ export function TasksPage() {
   const setPrefs = (next: TaskPrefs) => { setP(next); keep(PREFS_KEY, next); };
   const patch = (x: Partial<TaskPrefs>) => setPrefs({ ...p, ...x });
   const setEx = (x: Partial<Extra>) => setPrefs({ ...p, ex: { ...p.ex, ...x } });
-  // old links to the Table and Mind map views
+  // old links to the Table, Mind map and Calendar views (tasks on a calendar are in Plan's Month view now)
   useEffect(() => {
-    if (parts[2] === "table") { setPrefs({ ...p, compact: true }); window.history.replaceState(null, "", "#/plan/tasks"); window.dispatchEvent(new HashChangeEvent("hashchange")); }
+    if (parts[2] === "calendar") { window.history.replaceState(null, "", "#/plan/month"); window.dispatchEvent(new HashChangeEvent("hashchange")); }
+    else if (parts[2] === "table") { setPrefs({ ...p, compact: true }); window.history.replaceState(null, "", "#/plan/tasks"); window.dispatchEvent(new HashChangeEvent("hashchange")); }
     else if (parts[2] === "mindmap") { window.history.replaceState(null, "", "#/plan/tasks/map"); window.dispatchEvent(new HashChangeEvent("hashchange")); }
   }, [parts[2]]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -68,7 +69,7 @@ export function TasksPage() {
   /** The tasks (and jobs ready to do) that a set of preferences shows: the same rules as a client's Tasks tab. */
   const pick = (q: TaskPrefs) => {
     const tasks = filterTasks(applyExtra(allTasks, q.ex, today, clientTitle), q.show, today, blocked);
-    const jobs = q.jobs && ["outstanding", "ours", "overdue"].includes(q.show)
+    const jobs = q.withJobs && ["outstanding", "ours", "overdue"].includes(q.show)
       ? applyExtra(allJobs, q.ex, today, clientTitle).filter((j) => q.show !== "overdue" || (!!j.dueDate && j.dueDate < today)) : [];
     return { tasks, jobs };
   };
@@ -129,7 +130,7 @@ export function TasksPage() {
       <div className="jb-head">
         <div>
           <h1>Tasks</h1>
-          <p className="muted jb-sub">{FILTERS.find(([f]) => f === p.show)![1]} for every client{p.jobs ? ", with jobs ready to do" : ""}</p>
+          <p className="muted jb-sub">{FILTERS.find(([f]) => f === p.show)![1]} for every client{p.withJobs ? ", with jobs ready to start" : ""}</p>
         </div>
         <div className="jb-stats" aria-label="Totals">
           <div className="jb-stat"><b>{t.count}</b><span>{t.count === 1 ? "item" : "items"}</span></div>
@@ -162,8 +163,7 @@ export function TasksPage() {
           {chips.length > 0 && <button type="button" className="btn" onClick={() => setPrefs(clearTaskFilters(p))}>Clear the filters</button>}
         </div>
       ) : view === "board" ? <BoardView {...common} />
-        : view === "calendar" ? <CalendarView {...common} />
-          : view === "timeline" ? <TimelineView {...common} />
+        : view === "timeline" ? <TimelineView {...common} />
             : view === "map" ? <MindMapView client="All clients" groups={mapGroups} />
               : p.compact ? <TableView {...common} />
                 : (
@@ -199,7 +199,7 @@ function TasksControls(props: {
   const [arranging, setArranging] = useState(false);
   const topRef = useRef<HTMLDivElement>(null);
   useDismiss(topRef, arranging, () => setArranging(false));
-  const arrangeChanged = (view === "list" && (p.compact || p.group !== DEFAULT_TASK_PREFS.group)) || (view === "map" && p.mapGroup !== DEFAULT_TASK_PREFS.mapGroup) || !p.jobs;
+  const arrangeChanged = (view === "list" && (p.compact || p.group !== DEFAULT_TASK_PREFS.group)) || (view === "map" && p.mapGroup !== DEFAULT_TASK_PREFS.mapGroup) || p.withJobs;
   const quick = taskQuick(p, me);
   const clients = useMemo(() => [...props.clients].filter((c) => c.Status !== "Archived" && c.Archived !== true).sort((a, b) => String(a.Title).localeCompare(String(b.Title))), [props.clients]);
   const fold = (k: string, d: boolean, title: string, summary: string, extra: ReactNode, body: ReactNode) => {
@@ -245,7 +245,7 @@ function TasksControls(props: {
               </label>
             )}
             {view === "list" && <Switch label="Compact rows, every column" on={p.compact} set={(v) => patch({ compact: v })} />}
-            <Switch label="Show jobs ready to do" on={p.jobs} set={(v) => patch({ jobs: v })} />
+            <Switch label="Include jobs ready to start" on={p.withJobs} set={(v) => patch({ withJobs: v })} />
             <small className="muted jb-help">Jobs that can be worked on now and aren't finished. Change them on the job.</small>
           </div>
         )}

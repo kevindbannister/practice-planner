@@ -36,7 +36,11 @@ test("an address finds its menu item and view", () => {
   assert.deepEqual(at("#/plan/overview"), { item: "reports", key: "overview" });
   assert.deepEqual(at("#/sales/fees"), { item: "reports", key: "fees" });
   assert.deepEqual(at("#/sales/lead/L1"), { item: "sales", key: "leads" });
-  assert.deepEqual(at("#/practice/notes/n1"), { item: "tasks", key: "notes" });
+  // practice notes sit under Reports with the Practice page, not under Tasks
+  assert.deepEqual(at("#/practice/notes/n1"), { item: "reports", key: "notes" });
+  // the Jobs and Tasks calendars are gone: their old addresses light Plan › Month while the page moves there
+  assert.deepEqual(at("#/jobs/calendar"), { item: "plan", key: "month" });
+  assert.deepEqual(at("#/plan/tasks/calendar"), { item: "plan", key: "month" });
   assert.deepEqual(at("#/aml"), { item: "compliance", key: "a-overview" });
   assert.deepEqual(at("#/compliance/audit"), { item: "compliance", key: "c-audit" });
   assert.deepEqual(at("#/clients/C1"), { item: "clients", key: "" });

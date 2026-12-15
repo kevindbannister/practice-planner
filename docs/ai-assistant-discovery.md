@@ -17,7 +17,7 @@ The aim is one assistant that takes in what you say, write and receive, works ou
 | Proactive | Morning digest email, run by a scheduled GitHub Action | `api/digest` |
 | MCP server | Exists. Practice data, one key per bot, read-only unless allowed, can create tasks | `api/mcp` |
 | Memory, embeddings or a search index | Does not exist | |
-| Private or personal tasks | Does not exist | |
+| Private or personal tasks | Partly. The task model has a Personal area and an owner-only privacy rule; by design nothing stores personal tasks until the private list exists | `app/src/lib/work/model.ts`, `app/src/lib/work/privacy.ts` |
 | Choice of AI provider | Does not exist | |
 | Background jobs or a queue | Does not exist. Functions stop at 45 seconds | |
 | Mobile app, push notifications, location | Does not exist | |

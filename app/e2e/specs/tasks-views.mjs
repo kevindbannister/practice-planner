@@ -7,11 +7,11 @@ const ex = page.locator('.rail-extra');
 await page.goto(url('#/plan/tasks')); await page.waitForTimeout(2500);
 check('Tasks opens with its heading and totals', await page.locator('.jb-head h1', { hasText: 'Tasks' }).count() === 1 && await page.locator('.jb-stat').count() === 5);
 const btns = (await page.locator('.rail .rail-btn').allInnerTexts()).map((t) => t.trim());
-check('views are buttons in the menu', btns.join('|') === 'List|Board|Calendar|Timeline|Mind map', btns.join('|'));
+check('views are buttons in the menu', btns.join('|') === 'List|Board|Timeline|Mind map', btns.join('|'));
 check('view buttons are slim rectangles that fit', await page.evaluate(() => [...document.querySelectorAll('.rail-btn')].every((b) => { const r = b.getBoundingClientRect(); const s = b.querySelector('span'); return r.height <= 34 && s.scrollWidth <= s.clientWidth; })));
 check('the List button is lit', (await page.locator('.rail-btn[aria-current]').innerText()).trim() === 'List');
 const links = (await page.locator('.rail .rail-link').allInnerTexts()).map((t) => t.trim());
-check('Projects, Done and Notes stay as pages under the views', ['Projects', 'Done', 'Notes'].every((l) => links.includes(l)), links.join('|'));
+check('Projects and Done stay as pages under the views; Notes has moved to Reports', ['Projects', 'Done'].every((l) => links.includes(l)) && !links.includes('Notes'), links.join('|'));
 check('search, quick filters, saved views and filters sit in the menu', await ex.getByLabel('Search').count() === 1 && await ex.locator('.jb-qf').count() >= 3 && await ex.locator('.jb-fbtn', { hasText: 'Saved views' }).count() === 1 && await ex.locator('.jb-fbtn', { hasText: 'Filters' }).count() === 1);
 check('quick filter labels fit', await page.evaluate(() => [...document.querySelectorAll('.rail-extra .jb-qf span')].every((x) => x.scrollWidth <= x.clientWidth)));
 
@@ -43,12 +43,15 @@ check('removing the chip clears the search', await stat() === before + 1 && awai
 
 // arrange behind the icon
 await ex.locator('.jb-arrbtn').click(); await page.waitForTimeout(200);
-check('Arrange opens under the search row', await ex.locator('.jb-arrp').getByLabel('Group by').count() === 1 && await ex.locator('.jb-arrp').getByRole('switch', { name: 'Show jobs ready to do' }).count() === 1);
+check('Arrange opens under the search row', await ex.locator('.jb-arrp').getByLabel('Group by').count() === 1 && await ex.locator('.jb-arrp').getByRole('switch', { name: 'Include jobs ready to start' }).count() === 1);
 await ex.locator('.jb-arrp').getByLabel('Group by').selectOption('status'); await page.waitForTimeout(300);
 check('grouping by status changes the list', /Grouped by status/.test(await page.locator('.jb-arr').innerText()) && await ex.locator('.jb-arrbtn.changed').count() === 1);
-await ex.locator('.jb-arrp').getByRole('switch', { name: 'Show jobs ready to do' }).click(); await page.waitForTimeout(300);
-check('turning jobs off leaves just the tasks', await stat() === 1 && await page.locator('.tk-jobrow').count() === 0, String(await stat()));
-await ex.locator('.jb-arrp').getByRole('switch', { name: 'Show jobs ready to do' }).click(); await page.waitForTimeout(300);
+const tasksOnly = await stat();
+check('tasks only by default', await page.locator('.tk-jobrow').count() === 0, String(tasksOnly));
+await ex.locator('.jb-arrp').getByRole('switch', { name: 'Include jobs ready to start' }).click(); await page.waitForTimeout(300);
+check('including jobs adds the jobs ready to start', await stat() > tasksOnly && await page.locator('.tk-jobrow').count() > 0, `${tasksOnly} -> ${await stat()}`);
+await ex.locator('.jb-arrp').getByRole('switch', { name: 'Include jobs ready to start' }).click(); await page.waitForTimeout(300);
+check('turning jobs off again leaves just the tasks', await stat() === tasksOnly && await page.locator('.tk-jobrow').count() === 0);
 await ex.locator('.jb-arrp').getByRole('switch', { name: 'Compact rows, every column' }).click(); await page.waitForTimeout(300);
 check('compact rows show the sortable table', await page.locator('.tv-table').count() === 1);
 await ex.locator('.jb-arrp').getByRole('switch', { name: 'Compact rows, every column' }).click(); await page.keyboard.press('Escape'); await page.waitForTimeout(300);
@@ -57,7 +60,7 @@ await ex.locator('.jb-arrp').getByRole('switch', { name: 'Compact rows, every co
 await page.locator('.rail a.rail-btn', { hasText: 'Board' }).click(); await page.waitForTimeout(1000);
 check('board view', /#\/plan\/tasks\/board/.test(page.url()) && await page.locator('.tv-board').count() === 1 && (await page.locator('.rail-btn[aria-current]').innerText()).trim() === 'Board');
 await page.goto(url('#/plan/tasks/calendar')); await page.waitForTimeout(1200);
-check('calendar view', await page.locator('.tv-cal').count() === 1);
+check('an old Tasks calendar link opens Plan › Month', /#\/plan\/month/.test(page.url()), page.url());
 await page.goto(url('#/plan/tasks/timeline')); await page.waitForTimeout(1200);
 check('timeline view', await page.locator('.jb-arr', { hasText: 'start to its due date' }).count() === 1);
 await page.goto(url('#/plan/tasks/map')); await page.waitForTimeout(1200);
