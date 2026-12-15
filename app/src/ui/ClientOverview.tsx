@@ -1,6 +1,8 @@
 // A client's overview: one screen of what matters most. A bar across the top while they are a prospect (the sales pipeline) or
 // being onboarded (the onboarding stages); a square per service showing where the live period stands; then key details with the
 // tax references, what needs doing, and services and fees; and a row of at-a-glance facts and the people and businesses linked.
+import { officerName, pscName } from "../lib/cosecForms";
+import { nameKey, personClient } from "../lib/personLinks";
 import { useEffect, useMemo, useState } from "react";
 import { Client, Job, fmtDate, fmtMoney, isOpen, jobState, loeLabel, todayIso } from "../lib/domain";
 import { ClientStage, currentOnboarding, currentOpportunity } from "../lib/clientStage";
@@ -295,16 +297,27 @@ function AtAGlance({ client: c }: { client: Client }) {
 function Linked({ client: c }: { client: Client }) {
   const { data } = useData();
   const idx = useIndex();
-  const people = new Map<string, string[]>();
-  const add = (n: string, role: string) => { if (!n) return; people.set(n, [...(people.get(n) || []), role]); };
-  for (const o of data.cosecOfficers) if (o.ClientKey === c.Key && o.Status === "current") add(str(o.Name || o.Title), str(o.Role || "Officer").replace(/^\w/, (x) => x.toUpperCase()));
-  for (const p of data.cosecPscs) if (p.ClientKey === c.Key && p.Status === "current") add(str(p.Name || p.Title), "PSC");
+  // each person once, with every role they hold, linked to their own client page when they have one
+  // the same person can appear as "Mx Jane SMITH" (director) and "Jane Smith" (PSC): one chip, named as first seen
+  const people = new Map<string, { name: string; roles: string[]; key: string }>();
+  const add = (n: string, role: string, key: string) => {
+    if (!n) return;
+    const id = key || nameKey(n) || n;
+    const p = people.get(id) || { name: n, roles: [], key };
+    people.set(id, { ...p, roles: [...p.roles, role] });
+  };
+  for (const o of data.cosecOfficers) if (o.ClientKey === c.Key && o.Status === "current") { const n = officerName(o); add(n, str(o.Role || "Officer").replace(/^\w/, (x) => x.toUpperCase()), personClient(o, n, data.clients)); }
+  for (const p of data.cosecPscs) if (p.ClientKey === c.Key && p.Status === "current") { const n = pscName(p); add(n, "PSC", personClient(p, n, data.clients)); }
   const groups = idx.groupsByMember.get(c.Key) || [];
   if (!people.size && !groups.length) return null;
   return (
     <div className="card co-strip" aria-label="Linked people and businesses">
       <strong>Linked</strong>
-      {[...people].slice(0, 8).map(([n, roles]) => <a key={n} className="chip co-link" href={href("clients", c.Key, "details")}><span className="co-av"><Icon name="user" size={11} /></span>{n} · {[...new Set(roles)].join(", ")}</a>)}
+      {[...people.values()].slice(0, 8).map(({ name: n, ...p }) => (
+        <a key={n} className="chip co-link" href={p.key ? href("clients", p.key) : href("clients", c.Key, "details")} title={p.key ? `Open ${n}'s client page` : `${n} has no client page of their own. See this client's people`}>
+          <span className="co-av"><Icon name="user" size={11} /></span>{n} · {[...new Set(p.roles)].join(", ")}
+        </a>
+      ))}
       {groups.map((g) => <a key={str(g.Key)} className="chip co-link" href={href("groups", str(g.Key))}><span className="co-av"><Icon name="groups" size={11} /></span>{str(g.Title)} · group</a>)}
     </div>
   );

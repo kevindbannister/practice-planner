@@ -66,6 +66,7 @@ import { revenue } from "../lib/fees";
 import { addDays as addDaysIso } from "../lib/planning";
 import { ServicesEditor } from "./ServicesEditor";
 import { officerName, pscName } from "../lib/cosecForms";
+import { personClient } from "../lib/personLinks";
 import type { OverviewCard } from "./OverviewGrid";
 import { waitingOnClient } from "../lib/workGroups";
 
@@ -556,7 +557,8 @@ function PeopleCard({ client: c }: { client: Client }) {
       {officers.length === 0 && pscs.length === 0 ? <div className="empty">None recorded. Import them in Co Sec.</div> : (
         <>
           {officers.map((o) => {
-            const person = o.PersonClientKey ? idx.clientByKey.get(String(o.PersonClientKey)) : undefined;
+            const pk = personClient(o, officerName(o), data.clients);
+            const person = pk ? idx.clientByKey.get(pk) : undefined;
             return (
               <div key={String(o.Key)} className="stack" style={{ gap: 2 }}>
                 <div className="kv">
@@ -573,12 +575,15 @@ function PeopleCard({ client: c }: { client: Client }) {
             );
           })}
           {pscs.length > 0 && <div className="muted" style={{ fontSize: 13, marginTop: 4 }}>Significant control</div>}
-          {pscs.map((p) => (
+          {pscs.map((p) => {
+            const pk = personClient(p, pscName(p), data.clients);
+            return (
             <div className="kv" key={String(p.Key)}>
-              <span>{pscName(p)}</span>
+              <span>{pk ? <a href={href("clients", pk)}>{pscName(p)}</a> : pscName(p)}</span>
               <span className="muted">{String(p.Natures || "").split("\n")[0] || "PSC"}</span>
             </div>
-          ))}
+            );
+          })}
         </>
       )}
     </section>
