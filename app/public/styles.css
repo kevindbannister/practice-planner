@@ -8369,3 +8369,10 @@ html[data-text] .dtype-pick, html[data-text] .dtype-pick select { max-width: 100
 .vx-move button { width: 22px; height: 22px; display: inline-grid; place-items: center; padding: 0; border: 1px solid var(--line-2); border-radius: 6px; background: var(--surface); color: var(--ink-2); cursor: pointer; }
 .vx-move button:disabled { opacity: .35; cursor: default; }
 .vx-empty { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink-2); padding-top: 4px; }
+/* V45.8 more field types */
+.cf-money { position: relative; display: block; }
+.cf-money::before { content: "£"; position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.cf-money .input { padding-left: 22px; width: 100%; }
+.cf-labels { border: 0; padding: 0; margin: 0; }
+.cf-labels legend { padding: 0; margin-bottom: 4px; }
+.vx-chip { max-width: 240px; }

@@ -13,7 +13,7 @@ import { FILTERS, GroupBy, childProgress, filterCounts, filterTasks, groupTasks 
 import { START_KEY, readStartRules } from "../lib/jobBands";
 import { isJobItem, jobKeyOf, nestUnderJobs, readyJobItems } from "../lib/work/jobItems";
 import {
-  DEFAULT_TASK_PREFS, PRIORITIES, SUBTASKS, TASK_CARD_SIZES, TASK_ORDER, TaskFields, fixTaskPrefs, groupTaskList, orderTasks, taskDirWords, withSubtasks, TASK_GROUPS, TASK_ROWS, taskLanes, TASK_VIEWS, TaskPrefs, TaskView, clearTaskFilters, readTaskPrefs, readyTaskViews,
+  DEFAULT_TASK_PREFS, PRIORITIES, SUBTASKS, TASK_CARD_SIZES, TASK_ORDER, TaskFields, fixTaskPrefs, groupTaskList, taskProgress, orderTasks, taskDirWords, withSubtasks, TASK_GROUPS, TASK_ROWS, taskLanes, TASK_VIEWS, TaskPrefs, TaskView, clearTaskFilters, readTaskPrefs, readyTaskViews,
   taskArrangeShort, taskArrangeText, taskChips, taskCsv, taskQuick, taskTotals, taskViewHref, taskViewOf,
 } from "../lib/work/taskPage";
 import { toCsv } from "../lib/timeReports";
@@ -32,7 +32,7 @@ import { Switch, useDismiss } from "./JobsPage";
 import { readFlags, saveAs, toggleDefault, togglePin, viewLink } from "../lib/viewSettings";
 import { CopyViewLink, FieldChips, FieldPicker, PinnedViews, SavedViewFlags, useOpeningView } from "./ViewExtras";
 import { CustomDef } from "../lib/customFields";
-import { fieldBits, groupFields, shownFields, sortFields, valuesByKey } from "../lib/customView";
+import { fieldBits, groupFields, shownFields, sortFields, valuesByKey, withProgress } from "../lib/customView";
 import { useCustomDefs } from "./CustomFields";
 
 const PREFS_KEY = "pp.tasks.prefs";
@@ -57,7 +57,9 @@ export function TasksPage() {
   const allDefs = useCustomDefs();
   const defs = useMemo(() => allDefs.filter((d) => d.appliesTo === "task"), [allDefs]);
   const taskValues = useMemo(() => valuesByKey(data.customValues, "task"), [data.customValues]);
-  const f: TaskFields = useMemo(() => ({ defs, values: (key: string) => taskValues.get(key) || {} }), [defs, taskValues]);
+  // a progress field is worked out from the task's subtasks
+  const progress = useMemo(() => taskProgress(k.rows.map(readTask)), [k.rows]);
+  const f: TaskFields = useMemo(() => ({ defs, values: (key: string) => withProgress(taskValues.get(key) || {}, defs, "task", progress.get(key) ?? 0) }), [defs, taskValues, progress]);
   // a field removed since the view was set up quietly falls back to the page's own settings
   const p = useMemo(() => fixTaskPrefs(raw, defs), [raw, defs]);
   const setPrefs = (next: TaskPrefs) => { setP(next); keep(PREFS_KEY, next); };

@@ -100,6 +100,71 @@ await ex.locator('.vx-fields label', { hasText: 'Effort' }).click(); await page.
 check('the task card shows its field', await page.locator('.tv-card', { hasText: 'Send the engagement letter' }).locator('.vx-chip', { hasText: 'Long' }).count() === 1);
 await ex.getByLabel('Rows').selectOption('none'); await page.keyboard.press('Escape');
 
+
+// ---- the newer field types
+await page.goto(url('#/settings/fields')); await page.waitForTimeout(1500);
+await sel('Type').selectOption('progress');
+check('progress can only go on jobs or tasks', !(await sel('On').locator('option').allInnerTexts()).includes('Clients'));
+await addField('Done so far', 'progress', 'job');
+await addField('Task progress', 'progress', 'task');
+await addField('Areas', 'labels', 'job', 'Bank, VAT, Payroll');
+await addField('Fee agreed', 'money', 'job');
+await addField('Reviewer', 'person', 'job');
+await addField('Contact email', 'email', 'job');
+await addField('Website', 'url', 'job');
+await addField('Background', 'longtext', 'job');
+check('the new fields are listed', await page.locator('table.grid tbody tr').count() === 10, String(await page.locator('table.grid tbody tr').count()));
+
+// fill them in on a job
+await page.goto(url('#/jobs/board')); await page.waitForTimeout(1500);
+const card = page.locator('.jb-card').first();
+const cardClient = (await card.locator('.jb-cn').innerText()).trim();
+await card.locator('.jb-cn').click(); await page.waitForTimeout(1500);
+await page.getByRole('tab', { name: 'More', exact: true }).click(); await page.waitForTimeout(500);
+const fieldIn = (name) => page.locator('label.field').filter({ has: page.locator(`span:text-is("${name}")`) });
+check('progress is shown as worked out, not typed', await page.locator('.field', { hasText: 'Done so far' }).filter({ hasText: "the job's stages" }).count() === 1);
+await page.locator('fieldset.cf-labels', { hasText: 'Areas' }).locator('label', { hasText: 'VAT' }).click(); await page.waitForTimeout(900);
+await page.locator('fieldset.cf-labels', { hasText: 'Areas' }).locator('label', { hasText: 'Bank' }).click(); await page.waitForTimeout(900);
+await fieldIn('Fee agreed').locator('input').fill('1,250'); await fieldIn('Fee agreed').locator('input').blur(); await page.waitForTimeout(900);
+const staffOpts = await fieldIn('Reviewer').locator('option').allInnerTexts();
+if (staffOpts.length > 1) { await fieldIn('Reviewer').locator('select').selectOption({ index: 1 }); await page.waitForTimeout(900); }
+check('a person is chosen from the staff', staffOpts.length > 1, staffOpts.join('|'));
+await fieldIn('Contact email').locator('input').fill('not an email'); await fieldIn('Contact email').locator('input').blur(); await page.waitForTimeout(600);
+check('a bad email address is refused', await page.locator('.error-text', { hasText: 'should be an email address' }).count() === 1);
+await fieldIn('Contact email').locator('input').fill('Accounts@Example.com'); await fieldIn('Contact email').locator('input').blur(); await page.waitForTimeout(900);
+await fieldIn('Website').locator('input').fill('example.com'); await fieldIn('Website').locator('input').blur(); await page.waitForTimeout(900);
+check('a long text field is a text box', await fieldIn('Background').locator('textarea').count() === 1);
+await page.keyboard.press('Escape'); await page.waitForTimeout(600);
+const stored = await page.evaluate(() => { const cv = window.__fakeGraph.state.lists.find((x) => x.displayName === 'PP Custom Values'); return cv.items.map((i) => i.fields.Json).filter((j) => /fee_agreed/.test(j)); });
+const v = stored.length ? JSON.parse(stored[0]) : {};
+check('values are tidied as they are saved', v.fee_agreed === '1250.00' && v.areas === 'Bank|VAT' && v.contact_email === 'accounts@example.com' && v.website === 'https://example.com' && !('done_so_far' in v), JSON.stringify(v));
+
+// on the board
+await arrange();
+const colOpts2 = await ex.getByLabel('Columns').locator('optgroup[label="Your fields"] option').allInnerTexts();
+check('a person can be columns; labels and long text cannot', colOpts2.includes('Reviewer') && !colOpts2.includes('Areas') && !colOpts2.includes('Background'), colOpts2.join('|'));
+const ordOpts = await ex.getByLabel('Order by', { exact: true }).locator('optgroup[label="Your fields"] option').allInnerTexts();
+check('progress and money can order; labels cannot', ordOpts.includes('Done so far') && ordOpts.includes('Fee agreed') && !ordOpts.includes('Areas'), ordOpts.join('|'));
+for (const n of ['Done so far', 'Areas', 'Fee agreed', 'Website']) await ex.locator('.vx-fields label', { hasText: n }).click();
+await page.waitForTimeout(400);
+const mine = page.locator('.jb-card', { hasText: cardClient }).filter({ has: page.locator('.vx-chip', { hasText: '£' }) }).first();
+const chips = await mine.locator('.vx-chip').allInnerTexts();
+check('the card shows progress, labels, money and the website', chips.some((c) => /Done so far\s*\d+%/.test(c)) && chips.some((c) => /Bank, VAT/.test(c)) && chips.some((c) => /£1,250\.00/.test(c)) && chips.some((c) => /example\.com/.test(c) && !/https/.test(c)), chips.join(' / '));
+const pcts = await page.locator('.vx-chip', { hasText: 'Done so far' }).allInnerTexts();
+check('every job has its progress worked out', pcts.length === await page.locator('.jb-card').count(), `${pcts.length}`);
+await page.keyboard.press('Escape');
+
+// task progress from its subtasks
+await page.evaluate(() => {
+  const g = window.__fakeGraph; const l = g.state.lists.find((x) => x.displayName === 'PP Tasks');
+  const parent = l.items.find((i) => i.fields.Title === 'Check the bank feed');
+  const add = (Key, Title, Status) => l.items.push({ id: String(l.nextItem++), fields: { Key, Title, ClientKey: parent.fields.ClientKey, Status, Area: 'client', OwnerType: 'user', ParentTaskKey: parent.fields.Key, Created: new Date().toISOString(), Modified: new Date().toISOString() } });
+  add('e2e-s1', 'Download the statements', 'Done'); add('e2e-s2', 'Match the receipts', 'Open');
+  localStorage.setItem('pp.demo', JSON.stringify(g.state));
+});
+await page.goto(url('#/plan/tasks/board')); await page.reload(); await page.waitForTimeout(2500);
+await arrange(); await ex.locator('.vx-fields label', { hasText: 'Task progress' }).click(); await page.waitForTimeout(400);
+check('a task with half its subtasks done reads 50%', await page.locator('.tv-card', { hasText: 'Check the bank feed' }).locator('.vx-chip', { hasText: '50%' }).count() === 1);
 check('no page errors', errs.length === 0, errs.join(' | '));
 console.log(results.join('\n'));
 await b.close();

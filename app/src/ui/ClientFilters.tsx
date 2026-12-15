@@ -8,7 +8,7 @@ import { readSetting, useData } from "./data";
 import { TASK_TYPES } from "./Editors";
 import { todayIso } from "../lib/domain";
 import { BulkEmail, BulkForm } from "./ClientBulk";
-import { CustomDef, CustomTest, hasTest } from "../lib/customFields";
+import { CustomDef, CustomTest, hasTest, isTextLike } from "../lib/customFields";
 
 type Option = [string, string];
 const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -99,7 +99,7 @@ export function FilterPanel({ f, set, groups, services, custom = [] }: { f: Crit
 /** One of the practice's own fields as a filter: a range for numbers and dates, a pick for yes/no and choices, a search for text. */
 function CustomFilter({ def, test, set }: { def: CustomDef; test?: CustomTest; set: (t: CustomTest) => void }) {
   const t: CustomTest = test || { key: def.key };
-  if (def.type === "number") return (
+  if (def.type === "number" || def.type === "money") return (
     <div className="field"><span>{def.label}</span><div className="row-wrap" style={{ gap: 6, flexWrap: "nowrap" }}>
       <Fee label={`${def.label} from`} placeholder="From" value={t.min ?? null} onChange={(n) => set({ ...t, min: n })} />
       <Fee label={`${def.label} to`} placeholder="To" value={t.max ?? null} onChange={(n) => set({ ...t, max: n })} />
@@ -111,7 +111,7 @@ function CustomFilter({ def, test, set }: { def: CustomDef; test?: CustomTest; s
       <input className="input" type="date" aria-label={`${def.label} to`} value={t.to || ""} onChange={(e) => set({ ...t, to: e.target.value })} />
     </div></div>
   );
-  if (def.type === "text") return <label className="field"><span>{def.label}</span><input className="input" value={t.is || ""} placeholder="Contains" onChange={(e) => set({ ...t, is: e.target.value })} /></label>;
+  if (isTextLike(def.type)) return <label className="field"><span>{def.label}</span><input className="input" value={t.is || ""} placeholder="Contains" onChange={(e) => set({ ...t, is: e.target.value })} /></label>;
   const opts: Option[] = def.type === "yesno" ? [["yes", "Yes"], ["no", "No"]] : def.options.map((o): Option => [o, o]);
   return <Pick label={def.label} value={t.is || ""} onChange={(v) => set({ ...t, is: v })} options={[["", "Any"], ...opts]} />;
 }

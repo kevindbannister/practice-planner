@@ -130,8 +130,8 @@ export type Ctx = {
   clientName: (key: string) => string; serviceName: (key: string) => string; statutory: (serviceKey: string) => boolean;
   stages: (serviceKey: string) => Row[]; doer: (job: Row, stageNo: number) => string; owner: (job: Row) => string;
   hours: (job: Row) => number; waitingForClient: (job: Row) => boolean; finalising: (job: Row) => boolean;
-  /** The job's own-field values (none when not given). */
-  custom?: (jobKey: string) => Values;
+  /** The job's own-field values (none when not given); `progress` is the job's own, for progress fields. */
+  custom?: (jobKey: string, progress: number) => Values;
 };
 
 const str = (v: unknown) => (v === undefined || v === null ? "" : String(v)).trim();
@@ -175,7 +175,7 @@ export function lineOf(job: Row, c: Ctx, p: Pick<Prefs, "dateUse">): JobLine {
     lastStage: stageNo > 1 ? str(at(stageNo - 1)?.Title) || `Stage ${stageNo - 1}` : "", progress,
     recordsIn: str(job.RecordsReceived), recordsExpected: str(job.RecordsExpected), chased: num(job.ChaseCount), lastChased: str(job.LastChased),
     status, urgent: str(job.Priority) === "urgent", owner: c.owner(job), doer: c.doer(job, stageNo) || c.owner(job), fee: num(job.Fee), hours: c.hours(job),
-    completed: str(job.CompletedDate), custom: c.custom?.(str(job.Key)) || {},
+    completed: str(job.CompletedDate), custom: c.custom?.(str(job.Key), progress) || {},
   };
 }
 

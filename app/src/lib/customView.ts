@@ -1,7 +1,7 @@
 // Your own fields (lib/customFields) on the Jobs and Tasks pages: shown on cards and as list columns, used as board columns, rows and
 // orders. A field is named in the page's settings as "cf:<key>" beside the page's own groupings, so a saved view or a link can carry it.
 // Pure: the pages pass in the definitions and each item's values.
-import { AppliesTo, CustomDef, Values, displayValue } from "./customFields";
+import { AppliesTo, CustomDef, Values, displayValue, moneyOf } from "./customFields";
 
 export type FieldId = `cf:${string}`;
 export const fieldId = (key: string): FieldId => `cf:${key}`;
@@ -12,10 +12,20 @@ export const fieldKey = (id: string) => id.slice(3);
 export const fieldOf = (defs: CustomDef[], kind: AppliesTo, id: string): CustomDef | undefined =>
   isFieldId(id) ? defs.find((d) => d.appliesTo === kind && d.key === fieldKey(id)) : undefined;
 
-/** Fields whose values make sensible groups: one of a few known answers. */
-export const canGroup = (d: CustomDef) => d.type === "choice" || d.type === "yesno";
-/** Fields that can put items in order (every type, for now). */
-export const canSort = (_d: CustomDef) => true;
+/** Fields whose values make sensible groups: one of a few known answers, or a person. Labels can't: an item with two labels would have to
+ *  appear in two columns at once. */
+export const canGroup = (d: CustomDef) => d.type === "choice" || d.type === "yesno" || d.type === "person";
+/** Fields that can put items in order: not labels or long text. */
+export const canSort = (d: CustomDef) => d.type !== "labels" && d.type !== "longtext";
+
+/** Add the worked-out progress (0 to 100) for each progress field to an item's values. */
+export function withProgress(values: Values, defs: CustomDef[], kind: AppliesTo, pct: number): Values {
+  const auto = defs.filter((d) => d.appliesTo === kind && d.type === "progress");
+  if (!auto.length) return values;
+  const out = { ...values };
+  for (const d of auto) out[d.key] = String(Math.max(0, Math.min(100, Math.round(pct))));
+  return out;
+}
 
 /** The fields to offer as board columns, rows or list groups, as [id, label] beside the page's own groupings. */
 export const groupFields = (defs: CustomDef[], kind: AppliesTo): [FieldId, string][] => defs.filter((d) => d.appliesTo === kind && canGroup(d)).map((d) => [fieldId(d.key), d.label]);
@@ -44,7 +54,8 @@ export function fieldGroups<T>(items: T[], d: CustomDef, valueOf: (t: T) => Valu
 export function compareField(d: CustomDef, a: string | undefined, b: string | undefined, dir: number): number {
   const x = String(a ?? "").trim(), y = String(b ?? "").trim();
   if (!x || !y) return x ? -1 : y ? 1 : 0;
-  if (d.type === "number") return dir * (Number(x) - Number(y));
+  if (d.type === "number" || d.type === "progress") return dir * (Number(x) - Number(y));
+  if (d.type === "money") return dir * (moneyOf(x) - moneyOf(y));
   if (d.type === "choice") return dir * (d.options.indexOf(x) - d.options.indexOf(y));
   if (d.type === "yesno") return dir * ((x === "yes" ? 0 : 1) - (y === "yes" ? 0 : 1));
   return dir * x.localeCompare(y, undefined, { sensitivity: "base", numeric: true });
@@ -52,7 +63,8 @@ export function compareField(d: CustomDef, a: string | undefined, b: string | un
 
 /** Which way a field's order runs, in words, for the direction button. */
 export function fieldDirWords(d: CustomDef): [string, string] {
-  if (d.type === "number") return ["Smallest first", "Largest first"];
+  if (d.type === "number" || d.type === "money") return ["Smallest first", "Largest first"];
+  if (d.type === "progress") return ["Least done first", "Most done first"];
   if (d.type === "date") return ["Earliest first", "Latest first"];
   if (d.type === "choice") return ["In list order", "Reverse list order"];
   if (d.type === "yesno") return ["Yes first", "No first"];

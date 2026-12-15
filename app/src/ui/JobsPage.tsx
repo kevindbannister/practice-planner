@@ -29,7 +29,7 @@ import { downloadFile } from "./commsKit";
 import { readFlags, saveAs, toggleDefault, togglePin, viewLink } from "../lib/viewSettings";
 import { CopyViewLink, FieldChips, FieldPicker, PinnedViews, SavedViewFlags, useOpeningView } from "./ViewExtras";
 import { CustomDef, displayValue } from "../lib/customFields";
-import { groupFields, isFieldId, shownFields, sortFields, valuesByKey } from "../lib/customView";
+import { groupFields, isFieldId, shownFields, sortFields, valuesByKey, withProgress } from "../lib/customView";
 import { useCustomDefs } from "./CustomFields";
 
 const PREFS_KEY = "pp.jobs.prefs";
@@ -50,6 +50,7 @@ export function useJobCtx(): Ctx {
   const today = todayIso();
   const settings = useMemo(() => readSettings(data.settings), [data.settings]);
   const custom = useMemo(() => valuesByKey(data.customValues, "job"), [data.customValues]);
+  const fieldDefs = useCustomDefs();
   return useMemo(() => {
     const stagesFor = (k: string) => idx.stagesByService.get(k) || [];
     return {
@@ -59,9 +60,10 @@ export function useJobCtx(): Ctx {
       doer: (j, n) => assigneeOf(data.clientStages, stagesFor(String(j.ServiceKey || "")), String(j.ClientKey || ""), String(j.ServiceKey || ""), n),
       owner: (j) => ownerOf(j, idx.clientByKey.get(String(j.ClientKey || ""))), hours: (j) => jobHours(j as { EstimateHours?: number; ServiceKey?: string }, data.services),
       waitingForClient: (j) => waitingForClient(j, stagesFor(String(j.ServiceKey || ""))), finalising: (j) => inFinalise(j),
-      custom: (k) => custom.get(k) || {},
+      // a progress field is the job's progress through its stages
+      custom: (k, pct) => withProgress(custom.get(k) || {}, fieldDefs, "job", pct),
     };
-  }, [idx, data.services, data.clientStages, settings.tightDays, today, custom]);
+  }, [idx, data.services, data.clientStages, settings.tightDays, today, custom, fieldDefs]);
 }
 
 export function JobsPage() {
@@ -431,6 +433,8 @@ function TypePicker({ options, chosen, toggle, clear }: { options: [string, stri
   );
 }
 
+const NUM_TYPES = ["number", "money", "progress"];
+
 /** What each job shows: in Arrange, on every view. */
 const SHOW_OPTIONS: [keyof Prefs["show"], string][] = [["stage", "Stage and progress"], ["records", "Records"], ["status", "Status"], ["team", "Who's doing it"], ["fee", "Fee"]];
 
@@ -628,7 +632,7 @@ export function ListView({ lines, p, today, onOpen, inClient, defs = [] }: ViewP
               <thead><tr>
                 <th scope="col">{inClient ? "Job" : "Client and job"}</th><th scope="col">Next deadline</th>
                 {p.show.stage && <th scope="col">Stage</th>}{p.show.records && <th scope="col">Records</th>}{p.show.status && <th scope="col">Status</th>}
-                {p.show.team && <th scope="col">Who</th>}{p.show.fee && <th scope="col" className="num">Fee</th>}{fields.map((d) => <th key={d.key} scope="col" className={d.type === "number" ? "num" : ""}>{d.label}</th>)}<th scope="col"><span className="sr-only">Actions</span></th>
+                {p.show.team && <th scope="col">Who</th>}{p.show.fee && <th scope="col" className="num">Fee</th>}{fields.map((d) => <th key={d.key} scope="col" className={NUM_TYPES.includes(d.type) ? "num" : ""}>{d.label}</th>)}<th scope="col"><span className="sr-only">Actions</span></th>
               </tr></thead>
               <tbody>
                 {g.lines.map((l) => (
@@ -640,7 +644,7 @@ export function ListView({ lines, p, today, onOpen, inClient, defs = [] }: ViewP
                     {p.show.status && <td><Status l={l} /></td>}
                     {p.show.team && <td><Who l={l} /></td>}
                     {p.show.fee && <td className="num">{l.fee ? poundsWhole(l.fee) : ""}</td>}
-                    {fields.map((d) => <td key={d.key} className={d.type === "number" ? "num" : ""}>{displayValue(d, l.custom[d.key] || "")}</td>)}
+                    {fields.map((d) => <td key={d.key} className={NUM_TYPES.includes(d.type) ? "num" : ""}>{displayValue(d, l.custom[d.key] || "")}</td>)}
                     <td className="jb-act"><More l={l} /></td>
                   </tr>
                 ))}
@@ -668,7 +672,7 @@ function CompactList({ lines, p, today, onOpen, defs = [] }: ViewProps) {
               <thead><tr>
                 <th scope="col">Client</th><th scope="col">Job type</th><th scope="col">Period end</th><th scope="col">Next deadline</th><th scope="col">Internal</th><th scope="col">Statutory</th>
                 {p.show.stage && <><th scope="col">Stage</th><th scope="col">Last done</th></>}{p.show.records && <th scope="col">Records</th>}{p.show.status && <th scope="col">Status</th>}
-                {p.show.team && <><th scope="col">Who</th><th scope="col">Owner</th></>}<th scope="col" className="num">Fee</th>{fields.map((d) => <th key={d.key} scope="col" className={d.type === "number" ? "num" : ""}>{d.label}</th>)}<th scope="col"><span className="sr-only">Actions</span></th>
+                {p.show.team && <><th scope="col">Who</th><th scope="col">Owner</th></>}<th scope="col" className="num">Fee</th>{fields.map((d) => <th key={d.key} scope="col" className={NUM_TYPES.includes(d.type) ? "num" : ""}>{d.label}</th>)}<th scope="col"><span className="sr-only">Actions</span></th>
               </tr></thead>
               <tbody>
                 {g.lines.map((l) => (
@@ -682,7 +686,7 @@ function CompactList({ lines, p, today, onOpen, defs = [] }: ViewProps) {
                     {p.show.status && <td><Status l={l} /></td>}
                     {p.show.team && <><td>{l.doer || <span className="muted">Not assigned</span>}</td><td>{l.owner}</td></>}
                     <td className="num">{l.fee ? poundsWhole(l.fee) : ""}</td>
-                    {fields.map((d) => <td key={d.key} className={d.type === "number" ? "num" : ""}>{displayValue(d, l.custom[d.key] || "")}</td>)}
+                    {fields.map((d) => <td key={d.key} className={NUM_TYPES.includes(d.type) ? "num" : ""}>{displayValue(d, l.custom[d.key] || "")}</td>)}
                     <td className="jb-act"><More l={l} /></td>
                   </tr>
                 ))}

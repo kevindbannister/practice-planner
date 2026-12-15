@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readTask } from "../src/lib/work/model";
 import { readDefs } from "../src/lib/customFields";
 import {
-  DEFAULT_TASK_PREFS, TASK_ROWS, TaskPrefs, clearTaskFilters, taskLanes, readTaskPrefs, readyTaskViews, taskArrangeShort, taskArrangeText, taskChips, taskCsv, taskQuick, taskTotals, taskViewOf, orderTasks, taskOrderText, withSubtasks, groupTaskList, fixTaskPrefs, taskLanes,
+  DEFAULT_TASK_PREFS, TASK_ROWS, TaskPrefs, clearTaskFilters, taskLanes, readTaskPrefs, readyTaskViews, taskArrangeShort, taskArrangeText, taskChips, taskCsv, taskQuick, taskTotals, taskViewOf, orderTasks, taskOrderText, withSubtasks, groupTaskList, fixTaskPrefs, taskLanes, taskProgress,
 } from "../src/lib/work/taskPage";
 
 const today = "2026-12-14";
@@ -153,4 +153,10 @@ test("tasks grouped, ordered and split into rows by your own fields", () => {
   const fixed = fixTaskPrefs(p({ group: "cf:gone", lane: "cf:size", order: "cf:gone", fields: ["size", "gone"] }), defs);
   assert.deepEqual([fixed.group, fixed.lane, fixed.order, fixed.fields], ["client", "none", "due", ["size"]]);
   assert.equal(readTaskPrefs({ lane: "cf:effort" }).lane, "cf:effort");
+});
+
+test("a task's progress comes from its subtasks", () => {
+  const ts = [task({ Key: "p" }), task({ Key: "k1", ParentTaskKey: "p", Status: "Done" }), task({ Key: "k2", ParentTaskKey: "p" }), task({ Key: "k3", ParentTaskKey: "p", Status: "Cancelled" }), task({ Key: "solo", Status: "Done" }), task({ Key: "open" })];
+  const m = taskProgress(ts);
+  assert.deepEqual([m.get("p"), m.get("solo"), m.get("open")], [50, 100, 0]);
 });

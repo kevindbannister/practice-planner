@@ -1,7 +1,7 @@
 // The Tasks page laid out like the Jobs page: the views as buttons in the menu, search and quick filters at the top of the menu,
 // filters and saved views below, the arrangement behind an icon. These are the pure parts (what each filter, chip and total says),
 // so they can be tested alone. The task filters themselves are the same ones a client's Tasks tab uses (lib/work/tasks, taskFilters).
-import { WorkTask, isFinished } from "./model";
+import { WorkTask, isDone, isFinished } from "./model";
 import { FILTERS, Filter, GroupBy, groupTasks, isWaiting } from "./tasks";
 import { Lane, buildLanes, subLaneOf } from "../boardLanes";
 import { DUE_OPTIONS, DueFilter, Extra, NO_EXTRA } from "./taskFilters";
@@ -12,6 +12,18 @@ import { FieldId, canGroup, compareField, fieldDirWords, fieldGroups, fieldOf, i
 /** Your own task fields and each task's values, for grouping, ordering and showing them. */
 export type TaskFields = { defs: CustomDef[]; values: (taskKey: string) => Values };
 export const NO_FIELDS: TaskFields = { defs: [], values: () => ({}) };
+/** How far through each task is, 0 to 100: the share of its subtasks done (cancelled ones don't count), or 0 or 100 when it has none. */
+export function taskProgress(tasks: WorkTask[]): Map<string, number> {
+  const kids = new Map<string, { done: number; total: number }>();
+  for (const t of tasks) {
+    if (!t.parentKey || t.status === "Cancelled") continue;
+    const k = kids.get(t.parentKey) || { done: 0, total: 0 };
+    k.total++; if (isDone(t.status)) k.done++;
+    kids.set(t.parentKey, k);
+  }
+  return new Map(tasks.map((t) => { const k = kids.get(t.key); return [t.key, k ? Math.round((k.done / k.total) * 100) : isDone(t.status) ? 100 : 0]; }));
+}
+
 /** A grouping: the task list's own, or one of your fields ("cf:<key>"). */
 export type TaskGroup = GroupBy | FieldId;
 

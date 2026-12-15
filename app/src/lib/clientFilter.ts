@@ -2,7 +2,7 @@
 // group, set importance, a task for each). Pure logic: the screen passes in what it has and gets back what to show
 // or what to save.
 import { Client, KIND_LABEL, amlLabel, contactName, importanceOf, loeLabel } from "./domain";
-import { CustomDef, CustomTest, Values, hasTest, matchCustom } from "./customFields";
+import { CustomDef, CustomTest, Values, displayValue, hasTest, matchCustom } from "./customFields";
 import { Row } from "./schema";
 
 export type Criteria = {
@@ -147,7 +147,7 @@ export type ExportRow = FilterRow & { groupNames: string[]; serviceNames: string
 const withCustom = (table: string[][], rows: ExportRow[], defs: CustomDef[]): string[][] => {
   const mine = defs.filter((d) => d.appliesTo === "client");
   if (!mine.length) return table;
-  return table.map((row, i) => [...row, ...(i === 0 ? mine.map((d) => d.label) : mine.map((d) => { const v = String(rows[i - 1].custom?.[d.key] ?? ""); return d.type === "yesno" ? (v === "yes" ? "Yes" : v === "no" ? "No" : "") : v; }))]);
+  return table.map((row, i) => [...row, ...(i === 0 ? mine.map((d) => d.label) : mine.map((d) => displayValue(d, String(rows[i - 1].custom?.[d.key] ?? ""))))]);
 };
 
 const q = (s: string) => `"${s.replace(/"/g, '""')}"`;
