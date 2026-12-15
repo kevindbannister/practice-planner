@@ -20,7 +20,24 @@ export type TaxReadFile = { name: string; pages: string[][] };
 export type TaxReadAnswer = { ret: Record<string, unknown>; totals: Record<string, number>; model?: string; chars?: number };
 
 export type MeetingAction = { text: string; who: string; due: string };
-export type MeetingTidy = { summary: string; decisions: string[]; actions: MeetingAction[] };
+/** What else the AI noticed in a meeting's notes. Everything here is a suggestion for the person to check. */
+export type Insights = { proposals: string[]; risks: string[]; concerns: string[]; opportunities: string[]; objectives: string[]; changes: string[]; questions: string[] };
+export const INSIGHT_LABELS: [keyof Insights, string][] = [
+  ["proposals", "Suggested but not agreed"], ["risks", "Risks"], ["concerns", "Financial concerns"], ["opportunities", "Advisory opportunities"],
+  ["objectives", "The client's objectives and plans"], ["changes", "Changes in their circumstances"], ["questions", "Questions for next time"],
+];
+export const emptyInsights = (): Insights => ({ proposals: [], risks: [], concerns: [], opportunities: [], objectives: [], changes: [], questions: [] });
+export function readInsights(v: unknown): Insights {
+  const out = emptyInsights();
+  let o: unknown = v;
+  if (typeof v === "string") { try { o = JSON.parse(v || "{}"); } catch { o = {}; } }
+  if (!o || typeof o !== "object") return out;
+  for (const [k] of INSIGHT_LABELS) { const a = (o as Record<string, unknown>)[k]; if (Array.isArray(a)) out[k] = a.filter((x) => typeof x === "string" && x.trim()).map((x) => String(x)); }
+  return out;
+}
+export type MeetingTidy = { summary: string; decisions: string[]; actions: MeetingAction[]; insights?: Insights };
+/** A note's pages as images for the AI to read (JPEG, PNG or WebP, base64). */
+export type ReadNoteRequest = { images: { type: string; data: string }[]; model?: string };
 export type MeetingRequest = {
   meeting: { title: string; when: string; kind: string; attendees: string; agenda: { item: string; notes: string }[]; notes: string };
   context?: Record<string, unknown>;
@@ -56,6 +73,7 @@ export interface AiApi {
   status(model?: string): Promise<AiStatus>;
   write(req: AiRequest): Promise<AiAnswer>;
   tidyMeeting(req: MeetingRequest): Promise<MeetingTidy>;
+  readNote(req: ReadNoteRequest): Promise<{ text: string }>;
   assist(req: AssistRequest): Promise<AssistAnswer>;
   emails(req: { today: string; emails: Record<string, unknown>[]; model?: string }): Promise<{ emails: EmailVerdict[] }>;
   bank(req: BankRequest): Promise<{ items: BankVerdict[] }>;
@@ -129,6 +147,9 @@ export class HttpAi implements AiApi {
   }
   tidyMeeting(req: MeetingRequest): Promise<MeetingTidy> {
     return this.call("write", { method: "POST", body: JSON.stringify({ kind: "meeting", mode: "tidy", ...req }) });
+  }
+  readNote(req: ReadNoteRequest): Promise<{ text: string }> {
+    return this.call("readnote", { method: "POST", body: JSON.stringify(req) });
   }
 }
 
@@ -205,10 +226,18 @@ export class FakeAi implements AiApi {
         return { text, who: /\bclient\b/i.test(text) ? "client" : "me", due: (text.match(/\d{4}-\d{2}-\d{2}/) || [""])[0] };
       });
     const decisions = lines.filter((l) => /^(agreed|decided|decision)\b/i.test(l)).map((l) => l.replace(/^(agreed|decided|decision)\s*[:-]?\s*/i, ""));
+    const pick = (re: RegExp) => lines.filter((l) => re.test(l)).map((l) => l.replace(re, "").replace(/^\s*[:-]?\s*/, ""));
+    const insights: Insights = { ...emptyInsights(), risks: pick(/^risk\b/i), opportunities: pick(/^opportunit(y|ies)\b/i), questions: pick(/^(question|ask)\b/i), changes: pick(/^change\b/i), proposals: pick(/^(maybe|suggested|proposal)\b/i) };
     const summary = items.length
       ? `We talked about ${items.map((a) => a.item.toLowerCase()).join(", ")}. ${lines.filter((l) => !/^(action|todo|to do|agreed|decided|decision)\b/i.test(l)).slice(0, 3).join(" ")}`.trim()
       : lines.slice(0, 3).join(" ");
-    return { summary, decisions, actions };
+    return { summary, decisions, actions, insights };
+  }
+  /** Demo: "reads" pages by saying how many there were (or the text the demo sets). */
+  async readNote(req: ReadNoteRequest): Promise<{ text: string }> {
+    await new Promise((r) => setTimeout(r, 300));
+    const set = typeof window !== "undefined" ? (window as unknown as { __ppReadDemo?: string }).__ppReadDemo : undefined;
+    return { text: set ?? `Demo reading of ${req.images.length} page${req.images.length === 1 ? "" : "s"}.\nAgreed: pay a dividend in March\nAction: send the dividend paperwork\nRisk: one customer is most of the income` };
   }
   async status(): Promise<AiStatus> {
     return { configured: true, keyAccepted: true, model: "demo-writer", models: ["demo-writer"] };

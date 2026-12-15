@@ -2,7 +2,7 @@
 // then tidy up with AI into a summary, decisions and actions. Your actions and the follow-up
 // go into the plan as tasks; the summary can be emailed to the client.
 import { useEffect, useRef, useState } from "react";
-import { AiError, MeetingTidy } from "../lib/ai";
+import { AiError, INSIGHT_LABELS, Insights, MeetingTidy, emptyInsights, readInsights } from "../lib/ai";
 import { aiContext, emailGreeting, salutationFor } from "../lib/comms";
 import { Job, fmtDate, todayIso } from "../lib/domain";
 import { Action, AgendaItem, KIND_NAMES, MeetingKind, TEMPLATES, fmtWhen, readJson, summaryEmail, templateFor } from "../lib/meetings";
@@ -12,16 +12,19 @@ import { Row } from "../lib/schema";
 import { stageLabel } from "../lib/stages";
 import { TaxPayment, paymentsForAi } from "../lib/taxPayments";
 import { Icon, go, href } from "./bits";
-import { useData, useIndex } from "./data";
+import { readSetting, useData, useIndex } from "./data";
 import { CommsTabs, useAi, useCommsPrefs } from "./commsKit";
 import { useEditor } from "./Editors";
 import { MeetingNotesCard, useMeetingNotes } from "./MeetingNotes";
-import { meetingFolder, notesFor, notesText } from "../lib/meetingNotes";
+import { MeetingNote, fingerprint, meetingFolder, notesFor, notesText } from "../lib/meetingNotes";
+import { hasPages, notePages } from "./noteImages";
 
 type M = {
   Key: string; ClientKey: string; JobKey: string; Kind: MeetingKind; Template: string; Status: "planned" | "done"; When: string; Minutes: number;
   Location: string; Attendees: string; agenda: AgendaItem[]; Notes: string; Summary: string; decisions: string[]; actions: Action[];
   FollowUp: string; SummaryCommKey: string; Updated: string; Folder: string;
+  /** What else the AI noticed; and a fingerprint of the notes it read, and when, so a later change to the notes can be pointed out. */
+  insights: Insights; AiFrom: string; AiAt: string;
 };
 
 function fromRow(r: Row): M {
@@ -32,6 +35,7 @@ function fromRow(r: Row): M {
     Attendees: s("Attendees"), agenda: readJson<AgendaItem[]>(r.Agenda, []), Notes: s("Notes"), Summary: s("Summary"),
     decisions: readJson<string[]>(r.Decisions, []), actions: readJson<Action[]>(r.Actions, []), FollowUp: s("FollowUp"),
     SummaryCommKey: s("SummaryCommKey"), Updated: s("Updated"), Folder: s("Folder"),
+    insights: readInsights(r.Insights), AiFrom: s("AiFrom"), AiAt: s("AiAt"),
   };
 }
 
@@ -41,8 +45,18 @@ function toRow(m: M, clientName: string): Row {
     Status: m.Status, When: m.When, Minutes: m.Minutes, Location: m.Location, Attendees: m.Attendees, Agenda: JSON.stringify(m.agenda), Notes: m.Notes,
     Summary: m.Summary, Decisions: JSON.stringify(m.decisions), Actions: JSON.stringify(m.actions), FollowUp: m.FollowUp,
     SummaryCommKey: m.SummaryCommKey, Updated: m.Updated, ...(m.Folder ? { Folder: m.Folder } : {}),
+    Insights: JSON.stringify(m.insights), AiFrom: m.AiFrom, AiAt: m.AiAt,
   };
 }
+
+/** The setting that lets the AI read new photos and tidy up a meeting on its own (on unless turned off). */
+export const AUTO_AI = "meetings.autoAi";
+const TRIED = "pp.meetings.aiTried";
+/** Notes and meetings the AI has already been asked about on this device, so a failure isn't retried on every visit. */
+const triedSet = () => { try { return new Set<string>(JSON.parse(sessionStorage.getItem(TRIED) || "[]")); } catch { return new Set<string>(); } };
+const saveTried = (x: Set<string>) => { try { sessionStorage.setItem(TRIED, JSON.stringify([...x].slice(-500))); } catch { /* then it may be tried again */ } };
+/** A fingerprint of everything written for a meeting, to notice when it changes after the AI has tidied it up. */
+const notesSig = (m: Pick<M, "Notes" | "agenda">, notes: MeetingNote[]) => fingerprint(`${JSON.stringify(m.agenda.map((a) => a.notes))}\n${notesText({ typed: m.Notes, notes }, 1e9)}`);
 
 const nowLocal = () => {
   const d = new Date();
@@ -130,7 +144,7 @@ export function MeetingsTable({ clientKey }: { clientKey?: string }) {
 // ------------------------------------------------------------------ one meeting
 
 export function MeetingPage({ meetingKey, initial }: { meetingKey?: string; initial?: { clientKey: string; kind: string; jobKey: string } }) {
-  const { data, create, update, remove, user } = useData();
+  const { data, create, update, remove, user, store, saveSetting } = useData();
   const idx = useIndex();
   const prefs = useCommsPrefs();
   const ai = useAi();
@@ -147,7 +161,7 @@ export function MeetingPage({ meetingKey, initial }: { meetingKey?: string; init
       Key: newKey("MT"), ClientKey: initial?.clientKey || "", JobKey: initial?.jobKey || "", Kind: (t?.kind || initial?.kind || "meeting") as MeetingKind,
       Template: t?.key || "", Status: t?.key === "call" ? "done" : "planned", When: nowLocal(), Minutes: t?.minutes || 30, Location: "", Attendees: "",
       agenda: (t?.agenda || []).map((item) => ({ item, notes: "" })), Notes: "", Summary: "", decisions: [], actions: [], FollowUp: "",
-      SummaryCommKey: "", Updated: "", Folder: "",
+      SummaryCommKey: "", Updated: "", Folder: "", insights: emptyInsights(), AiFrom: "", AiAt: "",
     };
   });
   const [saved, setSaved] = useState(!!existing);
@@ -155,7 +169,11 @@ export function MeetingPage({ meetingKey, initial }: { meetingKey?: string; init
   const [busy, setBusy] = useState("");
   const [error, setError] = useState<string>();
   const [note, setNote] = useState<string>();
-  const [undo, setUndo] = useState<Pick<M, "Summary" | "decisions" | "actions"> | null>(null);
+  const [undo, setUndo] = useState<Pick<M, "Summary" | "decisions" | "actions" | "insights" | "AiFrom" | "AiAt"> | null>(null);
+  // the AI reads new photos and tidies up on its own, once, when the setting allows (see the auto step below)
+  const auto = useRef<(() => Promise<void>) | undefined>(undefined);
+  const attachedSig = notesFor(allNotes, m.Key).map((n) => `${n.Key}:${n.Text ? 1 : 0}`).join(",");
+  useEffect(() => { void auto.current?.(); }, [m.Key, attachedSig, saved]);
   const latest = useRef(m);
   latest.current = m;
   const client = idx.clientByKey.get(m.ClientKey);
@@ -234,19 +252,21 @@ export function MeetingPage({ meetingKey, initial }: { meetingKey?: string; init
         })
       : {};
 
-  const tidy = async () => {
+  const tidy = async (notes: MeetingNote[] = attached) => {
     setBusy("tidy");
     setError(undefined);
     try {
+      const x = latest.current;
+      const text = notesText({ typed: x.Notes, notes });
       const r: MeetingTidy = await ai.tidyMeeting({
-        meeting: { title: t.name, when: m.When, kind: KIND_NAMES[m.Kind], attendees: m.Attendees, agenda: m.agenda, notes: notesText({ typed: m.Notes, notes: attached }) },
+        meeting: { title: t.name, when: x.When, kind: KIND_NAMES[x.Kind], attendees: x.Attendees, agenda: x.agenda, notes: text },
         context: context(), style: prefs.style || undefined, model: prefs.model || undefined,
       });
-      setUndo({ Summary: m.Summary, decisions: m.decisions, actions: m.actions });
+      setUndo({ Summary: x.Summary, decisions: x.decisions, actions: x.actions, insights: x.insights, AiFrom: x.AiFrom, AiAt: x.AiAt });
       // keep actions already in the plan
-      const kept = m.actions.filter((a) => a.taskKey);
+      const kept = x.actions.filter((a) => a.taskKey);
       set({
-        Summary: r.summary, decisions: r.decisions, Status: "done",
+        Summary: r.summary, decisions: r.decisions, Status: "done", insights: r.insights || emptyInsights(), AiFrom: notesSig(x, notes), AiAt: new Date().toISOString(),
         actions: [...kept, ...r.actions.filter((a) => !kept.some((k) => k.text === a.text)).map((a) => ({ text: a.text, who: a.who === "me" ? "Me" : a.who === "client" ? "Client" : a.who, due: a.due }))],
       });
     } catch (e) {
@@ -255,6 +275,47 @@ export function MeetingPage({ meetingKey, initial }: { meetingKey?: string; init
       setBusy("");
     }
   };
+
+  /** Ask the AI to write out a note's photos or PDF pages. The original file is untouched; the text is marked "Read by AI". */
+  const readNote = async (n: MeetingNote, quiet = false): Promise<MeetingNote | null> => {
+    const row = data.meetingNotes.find((r) => r.Key === n.Key);
+    if (!row) return null;
+    if (!quiet) { setBusy("read"); setError(undefined); }
+    try {
+      const pages = await notePages(store, n);
+      const r = await ai.readNote({ images: pages, model: prefs.model || undefined });
+      const text = n.Text && n.TextFrom !== "ai" ? `${n.Text}\n\n${r.text}` : r.text;
+      await update("MeetingNotes", row, { Text: text, TextFrom: "ai", Version: n.Version + 1, Updated: new Date().toISOString() });
+      return { ...n, Text: text, TextFrom: "ai" };
+    } catch (e) {
+      setError(e instanceof AiError || e instanceof Error ? e.message : "The AI couldn't read that note.");
+      return null;
+    } finally { if (!quiet) setBusy(""); }
+  };
+  const autoOn = readSetting<boolean>(data.settings, AUTO_AI) !== false;
+  auto.current = async () => {
+    if (!autoOn || busy || !client || !saved) return;
+    const tried = triedSet();
+    const unread = attached.filter((n) => hasPages(n) && !n.Text.trim() && !tried.has(n.Key));
+    if (!unread.length && (latest.current.AiAt || !hasNotes || latest.current.Summary.trim() || tried.has(`tidy:${m.Key}`))) return;
+    setBusy("auto");
+    try {
+      let notes = attached;
+      for (const n of unread) {
+        tried.add(n.Key); saveTried(tried);
+        const done = await readNote(n, true);
+        if (done) notes = notes.map((x) => (x.Key === done.Key ? done : x));
+      }
+      const x = latest.current;
+      const anyText = !!x.Notes.trim() || x.agenda.some((a) => a.notes.trim()) || notes.some((n) => n.Text.trim());
+      if (!x.AiAt && !x.Summary.trim() && anyText && !tried.has(`tidy:${m.Key}`)) {
+        tried.add(`tidy:${m.Key}`); saveTried(tried);
+        setBusy("");
+        await tidy(notes);
+      }
+    } finally { setBusy((b) => (b === "auto" ? "" : b)); }
+  };
+  const changedSinceAi = !!m.AiAt && m.AiFrom !== notesSig(m, attached);
 
   // Turn agreed actions into real tasks. Every action is listed for review first; the person ticks which ones to create. Creating twice can't make two (capture key).
   const loose = m.actions.map((a, i) => ({ a, i })).filter(({ a }) => a.text.trim() && !a.taskKey);
@@ -382,16 +443,25 @@ export function MeetingPage({ meetingKey, initial }: { meetingKey?: string; init
         </label>
       </section>
 
-      {client && <MeetingNotesCard meetingKey={m.Key} clientKey={m.ClientKey} ensureFolder={ensureFolder} />}
+      {client && <MeetingNotesCard meetingKey={m.Key} clientKey={m.ClientKey} ensureFolder={ensureFolder} onRead={(n) => void readNote(n)} />}
 
       <section className="card pad stack after-card" aria-labelledby="af-h">
         <div className="row-wrap" style={{ justifyContent: "space-between" }}>
           <h2 id="af-h" className="composer-h">After the {m.Kind === "call" ? "call" : "meeting"}</h2>
           <div className="row-wrap">
             {undo && <button type="button" className="btn small" onClick={() => { set(undo); setUndo(null); }}>Undo AI tidy-up</button>}
-            <button type="button" className="btn" disabled={!hasNotes || busy !== ""} onClick={tidy}><Icon name="spark" />{busy === "tidy" ? "Tidying up…" : "Tidy up with AI"}</button>
+            <button type="button" className="btn" disabled={!hasNotes || busy !== ""} onClick={() => void tidy()}><Icon name="spark" />{busy === "tidy" ? "Tidying up…" : m.AiAt ? "Tidy up again" : "Tidy up with AI"}</button>
           </div>
         </div>
+        <label className="row-wrap muted" style={{ gap: 6, fontSize: 13 }}>
+          <input type="checkbox" checked={autoOn} onChange={(e) => void saveSetting(AUTO_AI, e.target.checked)} />
+          Let the AI read new photos and handwriting, and tidy up, on its own (for every meeting). Tasks are still only made when you say.
+        </label>
+        {(busy === "auto" || busy === "read") && <p className="muted" role="status" style={{ margin: 0 }}>{busy === "read" ? "The AI is reading the note…" : "The AI is reading the new notes…"}</p>}
+        {changedSinceAi && busy === "" && (
+          <div className="alert" role="status">The notes have changed since the AI tidied up. <button type="button" className="linkbtn" onClick={() => void tidy()}>Tidy up again</button> (your current summary can be brought back with Undo).</div>
+        )}
+        {m.AiAt && <p className="muted" style={{ margin: 0, fontSize: 13 }}>Tidied up by AI on {fmtDate(m.AiAt.slice(0, 10))}. Check it before you send anything or make tasks.</p>}
         <label>
           Summary
           <GrowText className="input" value={m.Summary} placeholder="What was discussed, in a few sentences. Tidy up with AI writes this from your notes." label="Summary" onChange={(v) => set({ Summary: v })} />
@@ -443,6 +513,23 @@ export function MeetingPage({ meetingKey, initial }: { meetingKey?: string; init
             </div>
           )}
         </div>
+
+        {INSIGHT_LABELS.some(([k]) => m.insights[k].length > 0) && (
+          <div className="stack mt-insights" style={{ gap: 10 }} aria-label="What else the AI noticed">
+            <span className="field-label">What else the AI noticed <span className="muted" style={{ fontWeight: 400 }}>(suggestions: check them)</span></span>
+            {INSIGHT_LABELS.filter(([k]) => m.insights[k].length > 0).map(([k, label]) => (
+              <div key={k} className="stack" style={{ gap: 4 }}>
+                <span style={{ fontSize: 14, fontWeight: 600 }}>{label}</span>
+                {m.insights[k].map((x, i) => (
+                  <div key={i} className="row-wrap" style={{ gap: 6, flexWrap: "nowrap" }}>
+                    <input className="input" value={x} aria-label={`${label} ${i + 1}`} onChange={(e) => set({ insights: { ...m.insights, [k]: m.insights[k].map((y, j) => (j === i ? e.target.value : y)) } })} />
+                    <button type="button" className="iconbtn small" aria-label="Remove" onClick={() => set({ insights: { ...m.insights, [k]: m.insights[k].filter((_, j) => j !== i) } })}><Icon name="close" size={14} /></button>
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+        )}
 
         <div className="row-wrap" style={{ alignItems: "flex-end" }}>
           <label style={{ maxWidth: 220 }}>Follow up on<input className="input" type="date" value={m.FollowUp} onChange={(e) => set({ FollowUp: e.target.value })} /></label>
