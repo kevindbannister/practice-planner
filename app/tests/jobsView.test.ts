@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  Ctx, DEFAULT_PREFS, Prefs, activeFilters, arrangeText, chipKind, csvTable, filterLines, groupLines, lineOf,
+  Ctx, DEFAULT_PREFS, Prefs, activeFilters, jobLanes, laneText, arrangeText, chipKind, csvTable, filterLines, groupLines, lineOf,
   readPrefs, recordsText, viewOf, picksFor, quickFilters, readyViews, arrangeShort, CLEAR_FILTERS, rangeText, untilDate, sortLines, totals, whenText, workload,
 } from "../src/lib/jobsView";
 import { Row } from "../src/lib/schema";
@@ -106,7 +106,10 @@ test("totals, filter chips and the arrangement line", () => {
   assert.deepEqual(chips[0].clear, { search: "" });
   assert.equal(activeFilters(p(), String, today).length, 0);
   assert.deepEqual(activeFilters(p({ until: "xmas", days: 30 }), String, today).map((c) => `${c.label}: ${c.value}`), ["Due by: Xmas (31 Dec 2026)"]);
-  assert.equal(arrangeText("board", p({ group: "type" })), "Grouped by job type · ordered by deadline");
+  assert.equal(arrangeText("board", p({ group: "type" })), "Columns by job type · ordered by deadline");
+  assert.equal(arrangeText("board", p({ group: "status", lane: "client", sublane: "type" })), "Columns by status · ordered by deadline · rows by client, then job type");
+  // rows are a board thing: the list's wording doesn't change
+  assert.equal(arrangeText("list", p({ group: "week", lane: "client" })), "Grouped by week due · ordered by deadline");
   assert.equal(arrangeText("list", p({ group: "none", order: "client" })), "No grouping · ordered by client");
   assert.equal(arrangeText("list", p({ group: "week", compact: true })), "Compact rows · Grouped by week due · ordered by deadline");
   assert.match(arrangeText("workload", p()), /next deadline/);
@@ -231,4 +234,29 @@ test("a due-by date cuts off jobs on hold and jobs with no date too", () => {
   assert.equal(keys({ until: "jan31" }), "dec,sa-hold,sa-open");
   assert.equal(keys({ days: 30 }), "dec,nodate");
   assert.equal(keys({}), "dec,nodate,sa-hold,sa-open");
+});
+
+test("board rows: by client, then job type, each row with the same columns", () => {
+  const ls = filterLines(sample(), p(), today);
+  const by = jobLanes(ls, p({ group: "status", lane: "client", sublane: "type" }), today);
+  assert.deepEqual(by.map((l) => `${l.label}:${l.items.map((x) => x.key).sort().join("")}`), ["Calder Bakery:cd", "Harbour Joinery Ltd:a", "Moss Architects:b"]);
+  const twoJobs = by.find((l) => l.items.length === 2)!;
+  assert.equal(twoJobs.subs.length, 2);
+  assert.ok(twoJobs.subs.every((s) => s.key.startsWith(`${twoJobs.key}/`)));
+  // no rows, rows the same as the columns, and sub-rows the same as the rows or columns all add nothing
+  assert.deepEqual(jobLanes(ls, p({ lane: "none" }), today), []);
+  assert.deepEqual(jobLanes(ls, p({ group: "client", lane: "client" }), today), []);
+  assert.ok(jobLanes(ls, p({ group: "status", lane: "client", sublane: "client" }), today).every((l) => l.subs.length === 0));
+  assert.ok(jobLanes(ls, p({ group: "status", lane: "client", sublane: "status" }), today).every((l) => l.subs.length === 0));
+  assert.equal(laneText("client", "person", "status"), "rows by client, then person");
+  assert.equal(laneText("status", "person", "status"), "");
+});
+
+test("grouping by client, and saved row choices are read safely", () => {
+  const g = groupLines(filterLines(sample(), p(), today), "client", today);
+  assert.deepEqual(g.map((x) => `${x.label}:${x.lines.length}`), ["Calder Bakery:2", "Harbour Joinery Ltd:1", "Moss Architects:1"]);
+  assert.equal(readPrefs({}).lane, "none");
+  assert.deepEqual([readPrefs({ lane: "client", sublane: "type" }).lane, readPrefs({ lane: "client", sublane: "type" }).sublane], ["client", "type"]);
+  assert.equal(readPrefs({ lane: "nonsense", sublane: "type" }).sublane, "none");
+  assert.equal(readPrefs({ lane: "client", sublane: 7 }).sublane, "none");
 });

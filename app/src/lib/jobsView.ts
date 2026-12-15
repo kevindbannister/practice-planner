@@ -4,6 +4,7 @@
 import { Row } from "./schema";
 import { daysBetween, fmtDate, holdLabel, isOnHold, isOpen } from "./domain";
 import { addDays, mondayOf } from "./planning";
+import { Lane, buildLanes, subLaneOf } from "./boardLanes";
 
 export type ViewKey = "list" | "board" | "workload";
 export const VIEWS: [ViewKey, string][] = [["list", "List"], ["board", "Board"], ["workload", "Workload"]];
@@ -17,8 +18,10 @@ export type StatusKey = "start" | "progress" | "client" | "finalise" | "hold" | 
 export const STATUSES: [StatusKey, string][] = [["start", "Not started"], ["progress", "In progress"], ["client", "With the client"], ["finalise", "Ready to finalise"], ["hold", "On hold"], ["done", "Complete"]];
 export const STATUS_LABEL = Object.fromEntries(STATUSES) as Record<StatusKey, string>;
 
-export type GroupBy = "type" | "week" | "status" | "person" | "none";
-export const GROUP_BY: [GroupBy, string][] = [["type", "Job type"], ["week", "Week due"], ["status", "Status"], ["person", "Person"], ["none", "No grouping"]];
+export type GroupBy = "type" | "client" | "week" | "status" | "person" | "none";
+export const GROUP_BY: [GroupBy, string][] = [["type", "Job type"], ["client", "Client"], ["week", "Week due"], ["status", "Status"], ["person", "Person"], ["none", "No grouping"]];
+/** What a board can be split into rows by (the same groupings; "none" is a board with no rows). */
+export const ROW_BY: [GroupBy, string][] = GROUP_BY.map(([k, l]) => [k, k === "none" ? "No rows" : l]);
 export type OrderBy = "deadline" | "priority" | "period" | "client";
 export const ORDER_BY: [OrderBy, string][] = [["deadline", "Deadline"], ["priority", "Priority"], ["period", "Period end"], ["client", "Client"]];
 export type DateUse = "next" | "statutory" | "planned";
@@ -35,11 +38,14 @@ export type Prefs = {
   until: string;
   types: string[]; due: DueFilter; status: StatusKey | ""; person: string;
   show: { stage: boolean; records: boolean; status: boolean; team: boolean; fee: boolean };
+  /** The board split into rows (by client, say) and each row into sub-rows; "none" for a plain board. Only the board uses these. */
+  lane: GroupBy; sublane: GroupBy;
 };
 export const DEFAULT_PREFS: Prefs = {
   group: "type", order: "deadline", dateUse: "next", ignoreHolds: false, showDone: false, compact: false,
   search: "", days: 365, until: "", types: [], due: "all", status: "", person: "",
   show: { stage: true, records: true, status: true, team: true, fee: false },
+  lane: "none", sublane: "none",
 };
 /** The view's own grouping when nothing has been chosen for it (a board by job type, a list by week). */
 export const VIEW_GROUP: Record<ViewKey, GroupBy> = { list: "week", board: "type", workload: "person" };
@@ -63,6 +69,8 @@ export function readPrefs(v: unknown): Prefs {
     due: oneOf(o.due, DUE_FILTERS, "all"), status: o.status === "" ? "" : oneOf(o.status, STATUSES, "" as StatusKey),
     person: typeof o.person === "string" ? o.person.slice(0, 100) : "",
     show: { stage: s.stage !== false, records: s.records !== false, status: s.status !== false, team: s.team !== false, fee: s.fee === true },
+    lane: oneOf(o.lane, GROUP_BY, "none"),
+    sublane: oneOf(o.lane, GROUP_BY, "none") === "none" ? "none" : oneOf(o.sublane, GROUP_BY, "none"),
   };
 }
 
@@ -241,6 +249,7 @@ export function groupLines(lines: JobLine[], by: GroupBy, today: string): Group[
   };
   for (const l of lines) {
     if (by === "type") put(`t:${l.type}`, l.type, l);
+    else if (by === "client") put(`c:${l.clientKey || l.client}`, l.client || "No client", l);
     else if (by === "status") put(`s:${l.status}`, STATUS_LABEL[l.status], l);
     else if (by === "person") put(`p:${l.doer.toLowerCase()}`, l.doer || "Not assigned", l);
     else if (l.state === "overdue") put("w:0late", "Overdue", l, "overdue");
@@ -250,8 +259,25 @@ export function groupLines(lines: JobLine[], by: GroupBy, today: string): Group[
   const groups = order.map((k) => map.get(k)!);
   if (by === "week") groups.sort((a, b) => a.key.localeCompare(b.key));
   if (by === "status") { const rank = STATUSES.map(([k]) => `s:${k}`); groups.sort((a, b) => rank.indexOf(a.key) - rank.indexOf(b.key)); }
+  if (by === "client") groups.sort((a, b) => (a.label === "No client" ? 1 : b.label === "No client" ? -1 : a.label.localeCompare(b.label)));
   if (by === "type" || by === "person") groups.sort((a, b) => (a.label === "Not assigned" ? 1 : b.label === "Not assigned" ? -1 : a.label.localeCompare(b.label)));
   return groups;
+}
+
+/** The board's rows and sub-rows. Rows that match the columns, or sub-rows that match either, are ignored (they would add nothing). */
+export function jobLanes(lines: JobLine[], p: Pick<Prefs, "group" | "lane" | "sublane">, today: string): Lane<JobLine>[] {
+  const lane = p.lane === p.group ? "none" : p.lane;
+  const sub = subLaneOf(lane, p.sublane, p.group, "none");
+  const split = (by: GroupBy) => (by === "none" ? undefined : (ls: JobLine[]) => groupLines(ls, by, today).map((g) => ({ key: g.key, label: g.label, items: g.lines })));
+  return buildLanes(lines, split(lane), split(sub));
+}
+
+/** "rows by client, then job type" (or "" for a board without rows). */
+export function laneText(lane: GroupBy, sub: GroupBy, columns: GroupBy): string {
+  const l = lane === columns ? "none" : lane, s = subLaneOf(l, sub, columns, "none");
+  if (l === "none") return "";
+  const name = (k: GroupBy) => GROUP_BY.find(([x]) => x === k)![1].toLowerCase();
+  return `rows by ${name(l)}${s !== "none" ? `, then ${name(s)}` : ""}`;
 }
 
 export const sumFee = (lines: JobLine[]) => lines.reduce((s, l) => s + l.fee, 0);
@@ -308,6 +334,7 @@ export function readyViews(me: string, base: Prefs): ReadyView[] {
 export function arrangeShort(view: ViewKey, p: Prefs): string {
   const bits: string[] = [];
   if (view === "list" || view === "board") bits.push(GROUP_BY.find(([k]) => k === p.group)![1], ORDER_BY.find(([k]) => k === p.order)![1]);
+  if (view === "board" && laneText(p.lane, p.sublane, p.group)) bits.push(laneText(p.lane, p.sublane, p.group).replace(/^rows/, "Rows"));
   if (p.dateUse !== "next") bits.push(p.dateUse === "statutory" ? "Statutory" : "Planned");
   if (view === "list" && p.compact) bits.push("Compact");
   if (p.ignoreHolds) bits.push("On-hold hidden");
@@ -320,8 +347,9 @@ export function arrangeText(view: ViewKey, p: Prefs): string {
   const order = `ordered by ${ORDER_BY.find(([k]) => k === p.order)![1].toLowerCase()}`;
   const date = p.dateUse === "next" ? "next deadline" : p.dateUse === "statutory" ? "statutory deadline" : "planned day";
   if (view === "workload") return `By person · jobs sit in the week of their ${date} · hours from each job's estimate`;
-  const g = p.group === "none" ? "No grouping" : `Grouped by ${GROUP_BY.find(([k]) => k === p.group)![1].toLowerCase()}`;
-  return `${view === "list" && p.compact ? "Compact rows · " : ""}${g} · ${order}`;
+  const g = p.group === "none" ? (view === "board" ? "One column" : "No grouping") : `${view === "board" ? "Columns" : "Grouped"} by ${GROUP_BY.find(([k]) => k === p.group)![1].toLowerCase()}`;
+  const rows = view === "board" ? laneText(p.lane, p.sublane, p.group) : "";
+  return `${view === "list" && p.compact ? "Compact rows · " : ""}${g} · ${order}${rows ? ` · ${rows}` : ""}`;
 }
 
 

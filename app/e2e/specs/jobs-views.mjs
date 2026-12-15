@@ -73,13 +73,32 @@ await page.locator('.rail a', { hasText: /^Board$/ }).click(); await page.waitFo
 check('board view', /#\/jobs\/board/.test(page.url()) && await page.locator('.jb-col').count() > 0);
 check('board cards match the list', await page.locator('.jb-card .jb-cn').count() === rows);
 check('first job is on the board', await page.locator('.jb-card .jb-cn', { hasText: first }).count() > 0, first);
-check('board grouped by job type', /Grouped by job type/.test(await page.locator('.jb-arr').innerText()));
+check('board columns by job type', /Columns by job type/.test(await page.locator('.jb-arr').innerText()));
 await page.screenshot({ path: `${base}/jobs/board.png` });
 
 // grouping is per view; filters are shared
-await arrange(); await page.locator('.rail-extra').getByLabel('Group by').selectOption('status'); await page.waitForTimeout(500);
-check('board regroups by status', /Grouped by status/.test(await page.locator('.jb-arr').innerText()));
+await arrange(); await page.locator('.rail-extra').getByLabel('Columns').selectOption('status'); await page.waitForTimeout(500);
+check('board regroups by status', /Columns by status/.test(await page.locator('.jb-arr').innerText()));
 check('the Arrange icon shows a dot once changed', await arrBtn.evaluate((b) => b.classList.contains('changed')));
+
+// rows and sub-rows on the board
+{
+  const ex = page.locator('.rail-extra');
+  check('Rows offers client and not the column grouping', (await ex.getByLabel('Rows').locator('option').allInnerTexts()).includes('Client') && !(await ex.getByLabel('Rows').locator('option').allInnerTexts()).includes('Status'));
+  check('no Then by until rows are chosen', await ex.getByLabel('Then by').count() === 0);
+  await ex.getByLabel('Rows').selectOption('client'); await page.waitForTimeout(500);
+  const lanes = await page.locator('.bl-lanes > .bl-lane').count();
+  check('board split into a row per client', lanes > 1 && /rows by client/.test(await page.locator('.jb-arr').innerText()), String(lanes));
+  check('every card is still on the board once', await page.locator('.jb-card .jb-cn').count() === rows);
+  check('each row shows the same columns', await page.evaluate(() => { const n = [...document.querySelectorAll('.bl-lane .jb-board')].map((b) => [...b.querySelectorAll('.jb-col h3')].map((h) => h.textContent).join('|')); return n.length > 1 && n.every((x) => x === n[0]); }));
+  await ex.getByLabel('Then by').selectOption('type'); await page.waitForTimeout(500);
+  check('sub-rows by job type inside each client', await page.locator('.bl-sub').count() >= lanes && /then job type/.test(await page.locator('.jb-arr').innerText()));
+  await page.screenshot({ path: `${base}/jobs/board-rows.png` });
+  await page.locator('.bl-lanes > .bl-lane > summary').first().click(); await page.waitForTimeout(200);
+  check('a row folds away', await page.locator('.bl-lanes > .bl-lane').first().evaluate((d) => !d.open));
+  await arrange(); await ex.getByLabel('Rows').selectOption('none'); await page.waitForTimeout(400);
+  check('No rows goes back to one board', await page.locator('.bl-lane').count() === 0 && await page.locator('.jb-board').count() === 1);
+}
 await page.keyboard.press('Escape');
 await page.locator('.rail-extra').getByLabel('Search').fill(first.slice(0, 6)); await page.waitForTimeout(500);
 const found = await page.locator('.jb-card').count();

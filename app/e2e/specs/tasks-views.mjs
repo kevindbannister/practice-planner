@@ -59,6 +59,17 @@ await ex.locator('.jb-arrp').getByRole('switch', { name: 'Compact rows, every co
 // the other views
 await page.locator('.rail a.rail-btn', { hasText: 'Board' }).click(); await page.waitForTimeout(1000);
 check('board view', /#\/plan\/tasks\/board/.test(page.url()) && await page.locator('.tv-board').count() === 1 && (await page.locator('.rail-btn[aria-current]').innerText()).trim() === 'Board');
+await ex.locator('.jb-arrbtn').click(); await page.waitForTimeout(200);
+check('board Rows has no Status (that is the columns)', !(await ex.getByLabel('Rows').locator('option').allInnerTexts()).includes('Status'));
+const cards = await page.locator('.tv-card').count();
+await ex.getByLabel('Rows').selectOption('client'); await page.waitForTimeout(500);
+check('task board split into a row per client', await page.locator('.bl-lanes > .bl-lane').count() >= 1 && await page.locator('.bl-lane .tv-board').count() >= 1 && /rows by client/.test(await page.locator('.jb-arr').innerText()));
+check('every task card is still there once', await page.locator('.tv-card').count() === cards, `${cards} -> ${await page.locator('.tv-card').count()}`);
+await ex.getByLabel('Then by').selectOption('priority'); await page.waitForTimeout(500);
+check('sub-rows by priority', await page.locator('.bl-sub').count() >= 1 && /then priority/.test(await page.locator('.jb-arr').innerText()));
+await page.screenshot({ path: `${process.env.E2E_OUT || '.'}/tasks-board-rows.png` });
+await ex.getByLabel('Rows').selectOption('none'); await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+check('No rows goes back to one board', await page.locator('.bl-lane').count() === 0 && await page.locator('.tv-board').count() === 1);
 await page.goto(url('#/plan/tasks/calendar')); await page.waitForTimeout(1200);
 check('an old Tasks calendar link opens Plan › Month', /#\/plan\/month/.test(page.url()), page.url());
 await page.goto(url('#/plan/tasks/timeline')); await page.waitForTimeout(1200);

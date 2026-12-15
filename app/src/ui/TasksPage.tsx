@@ -13,7 +13,7 @@ import { FILTERS, GroupBy, childProgress, filterCounts, filterTasks, groupTasks 
 import { START_KEY, readStartRules } from "../lib/jobBands";
 import { isJobItem, jobKeyOf, nestUnderJobs, readyJobItems } from "../lib/work/jobItems";
 import {
-  DEFAULT_TASK_PREFS, PRIORITIES, TASK_GROUPS, TASK_VIEWS, TaskPrefs, TaskView, clearTaskFilters, readTaskPrefs, readyTaskViews,
+  DEFAULT_TASK_PREFS, PRIORITIES, TASK_GROUPS, TASK_ROWS, taskLanes, TASK_VIEWS, TaskPrefs, TaskView, clearTaskFilters, readTaskPrefs, readyTaskViews,
   taskArrangeShort, taskArrangeText, taskChips, taskCsv, taskQuick, taskTotals, taskViewHref, taskViewOf,
 } from "../lib/work/taskPage";
 import { toCsv } from "../lib/timeReports";
@@ -27,6 +27,7 @@ import { useMedia } from "./PageMenu";
 import { downloadFile } from "./commsKit";
 import { BulkAdd, QuickAdd, TaskLine, UndoBar, useTaskChanges } from "./taskKit";
 import { BoardView, MindMapView, TableView, TimelineView } from "./ClientTaskViews";
+import { BoardLanes } from "./BoardLanes";
 import { Switch, useDismiss } from "./JobsPage";
 
 const PREFS_KEY = "pp.tasks.prefs";
@@ -162,7 +163,9 @@ export function TasksPage() {
           <p><strong>{allTasks.length || allJobs.length ? "Nothing matches these filters." : "No tasks yet."}</strong></p>
           {chips.length > 0 && <button type="button" className="btn" onClick={() => setPrefs(clearTaskFilters(p))}>Clear the filters</button>}
         </div>
-      ) : view === "board" ? <BoardView {...common} />
+      ) : view === "board" ? (p.lane !== "none"
+        ? <BoardLanes lanes={taskLanes(items, p, { today, jobTitle, clientTitle })} noun={["item", "items"]} render={(ts) => <BoardView {...common} tasks={ts} />} />
+        : <BoardView {...common} />)
         : view === "timeline" ? <TimelineView {...common} />
             : view === "map" ? <MindMapView client="All clients" groups={mapGroups} />
               : p.compact ? <TableView {...common} />
@@ -199,7 +202,7 @@ function TasksControls(props: {
   const [arranging, setArranging] = useState(false);
   const topRef = useRef<HTMLDivElement>(null);
   useDismiss(topRef, arranging, () => setArranging(false));
-  const arrangeChanged = (view === "list" && (p.compact || p.group !== DEFAULT_TASK_PREFS.group)) || (view === "map" && p.mapGroup !== DEFAULT_TASK_PREFS.mapGroup) || p.withJobs;
+  const arrangeChanged = (view === "list" && (p.compact || p.group !== DEFAULT_TASK_PREFS.group)) || (view === "map" && p.mapGroup !== DEFAULT_TASK_PREFS.mapGroup) || (view === "board" && p.lane !== "none") || p.withJobs;
   const quick = taskQuick(p, me);
   const clients = useMemo(() => [...props.clients].filter((c) => c.Status !== "Archived" && c.Archived !== true).sort((a, b) => String(a.Title).localeCompare(String(b.Title))), [props.clients]);
   const fold = (k: string, d: boolean, title: string, summary: string, extra: ReactNode, body: ReactNode) => {
@@ -237,6 +240,18 @@ function TasksControls(props: {
             {view === "list" && !p.compact && (
               <label className="jb-field"><span>Group by</span>
                 <select className="input" aria-label="Group by" value={p.group} onChange={(e) => patch({ group: e.target.value as GroupBy })}>{TASK_GROUPS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+              </label>
+            )}
+            {view === "board" && (
+              <label className="jb-field"><span>Rows</span>
+                <select className="input" aria-label="Rows" value={p.lane} onChange={(e) => patch({ lane: e.target.value as GroupBy, sublane: "none" })}>{TASK_ROWS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+              </label>
+            )}
+            {view === "board" && p.lane !== "none" && (
+              <label className="jb-field"><span>Then by</span>
+                <select className="input" aria-label="Then by" value={p.sublane} onChange={(e) => patch({ sublane: e.target.value as GroupBy })}>
+                  {TASK_ROWS.filter(([k]) => k !== p.lane).map(([k, l]) => <option key={k} value={k}>{k === "none" ? "No sub-rows" : l}</option>)}
+                </select>
               </label>
             )}
             {view === "map" && (

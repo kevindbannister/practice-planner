@@ -2,7 +2,8 @@
 // filters and saved views below, the arrangement behind an icon. These are the pure parts (what each filter, chip and total says),
 // so they can be tested alone. The task filters themselves are the same ones a client's Tasks tab uses (lib/work/tasks, taskFilters).
 import { WorkTask, isFinished } from "./model";
-import { FILTERS, Filter, GroupBy, isWaiting } from "./tasks";
+import { FILTERS, Filter, GroupBy, groupTasks, isWaiting } from "./tasks";
+import { Lane, buildLanes, subLaneOf } from "../boardLanes";
 import { DUE_OPTIONS, DueFilter, Extra, NO_EXTRA } from "./taskFilters";
 import { addDays, whoOf } from "./taskViews";
 
@@ -30,8 +31,12 @@ export type TaskPrefs = {
   /** Jobs that can be worked on now, shown among the tasks. Off unless chosen ("Include jobs ready to start"). Saved as `withJobs`, so the old
    *  `jobs` setting, which was on by default, is ignored and everyone starts with tasks only. */
   withJobs: boolean;
+  /** The board split into rows (by client, say) and each row into sub-rows; "none" for a plain board. The board's columns are always the status. */
+  lane: GroupBy; sublane: GroupBy;
 };
-export const DEFAULT_TASK_PREFS: TaskPrefs = { show: "outstanding", ex: NO_EXTRA, group: "client", mapGroup: "job", compact: false, withJobs: false };
+/** What the board can be split into rows by: the groupings, except status (that's the columns). */
+export const TASK_ROWS: [GroupBy, string][] = TASK_GROUPS.filter(([k]) => k !== "status").map(([k, l]) => [k, k === "none" ? "No rows" : l]);
+export const DEFAULT_TASK_PREFS: TaskPrefs = { show: "outstanding", ex: NO_EXTRA, group: "client", mapGroup: "job", compact: false, withJobs: false, lane: "none", sublane: "none" };
 
 const oneOf = <T extends string>(v: unknown, list: [T, string][], d: T): T => (list.some(([k]) => k === v) ? (v as T) : d);
 const str = (v: unknown, n = 100) => (typeof v === "string" ? v.slice(0, n) : "");
@@ -45,6 +50,7 @@ export function readTaskPrefs(v: unknown): TaskPrefs {
     ex: { q: str(e.q), client: str(e.client), person: str(e.person), priority: oneOf(e.priority, PRIORITIES, ""), due: oneOf(e.due, DUE_OPTIONS, "" as DueFilter) },
     group: oneOf(o.group, TASK_GROUPS, "client"), mapGroup: oneOf(o.mapGroup, TASK_GROUPS, "job"),
     compact: o.compact === true, withJobs: o.withJobs === true,
+    lane: oneOf(o.lane, TASK_ROWS, "none"), sublane: oneOf(o.lane, TASK_ROWS, "none") === "none" ? "none" : subLaneOf(oneOf(o.lane, TASK_ROWS, "none"), oneOf(o.sublane, TASK_ROWS, "none"), "status", "none"),
   };
 }
 
@@ -98,8 +104,22 @@ export function taskArrangeText(view: TaskView, p: TaskPrefs): string {
   const jobs = p.withJobs ? " · with jobs ready to start" : "";
   if (view === "list") return `${p.compact ? "Compact rows, sortable" : g(p.group)}${jobs}`;
   if (view === "map") return `Branches by ${TASK_GROUPS.find(([x]) => x === p.mapGroup)![1].toLowerCase()}${jobs}`;
-  if (view === "board") return `Columns by status · drag a card to move it${jobs}`;
+  if (view === "board") { const r = taskLaneText(p); return `Columns by status${r ? ` · ${r}` : ""} · drag a card to move it${jobs}`; }
   return `Each task from its start to its due date${jobs}`;
+}
+
+/** "rows by client, then job" for a board split into rows, or "". */
+export function taskLaneText(p: Pick<TaskPrefs, "lane" | "sublane">): string {
+  if (p.lane === "none") return "";
+  const name = (k: GroupBy) => TASK_GROUPS.find(([x]) => x === k)![1].toLowerCase();
+  const sub = subLaneOf(p.lane, p.sublane, "status", "none");
+  return `rows by ${name(p.lane)}${sub !== "none" ? `, then ${name(sub)}` : ""}`;
+}
+
+/** The board's rows and sub-rows, using the same groups as the list (`label` names a client or a job). */
+export function taskLanes(items: WorkTask[], p: Pick<TaskPrefs, "lane" | "sublane">, label: Parameters<typeof groupTasks>[2]): Lane<WorkTask>[] {
+  const split = (by: GroupBy) => (by === "none" ? undefined : (ts: WorkTask[]) => groupTasks(ts, by, label).map((g) => ({ key: g.key, label: g.label, items: g.tasks })));
+  return buildLanes(items, split(p.lane), split(subLaneOf(p.lane, p.sublane, "status", "none")));
 }
 
 /** "Client · Grouping" for the Arrange icon's hover text. */
@@ -107,6 +127,7 @@ export function taskArrangeShort(view: TaskView, p: TaskPrefs): string {
   const bits: string[] = [];
   if (view === "list") bits.push(p.compact ? "Compact" : TASK_GROUPS.find(([k]) => k === p.group)![1]);
   if (view === "map") bits.push(TASK_GROUPS.find(([k]) => k === p.mapGroup)![1]);
+  if (view === "board" && taskLaneText(p)) bits.push(taskLaneText(p).replace(/^rows/, "Rows"));
   bits.push(p.withJobs ? "With jobs" : "Tasks only");
   return bits.join(" · ");
 }

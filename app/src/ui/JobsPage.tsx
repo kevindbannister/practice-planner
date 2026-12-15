@@ -12,9 +12,11 @@ import { inFinalise, waitingForClient } from "../lib/waiting";
 import {
   DATE_USE, DEFAULT_PREFS, GROUP_BY, ORDER_BY, STATUSES, STATUS_LABEL, VIEWS, VIEW_GROUP,
   Ctx, GroupBy, JobLine, Prefs, ViewKey, activeFilters, arrangeText, chipKind, csvTable, filterLines, groupLines,
-  lineOf, viewOf, picksFor, CLEAR_FILTERS, arrangeShort, quickFilters, readyViews, rangeText, untilDate, poundsWhole, readPrefs, recordsText, sortLines, totals, whenText, workload,
+  lineOf, viewOf, jobLanes, ROW_BY, sumFee, picksFor, CLEAR_FILTERS, arrangeShort, quickFilters, readyViews, rangeText, untilDate, poundsWhole, readPrefs, recordsText, sortLines, totals, whenText, workload,
 } from "../lib/jobsView";
 import { toCsv } from "../lib/timeReports";
+import { subLaneOf } from "../lib/boardLanes";
+import { BoardLanes } from "./BoardLanes";
 import { Icon, ItemTabs, href, useRoute } from "./bits";
 import { readSetting, useData, useIndex } from "./data";
 import { useEditor } from "./Editors";
@@ -84,6 +86,7 @@ export function JobsPage() {
   const all = useMemo(() => (prefs.showDone ? (data.jobs as Row[]) : (idx.openJobs as Row[])).map((j) => lineOf(j, ctx, prefs)),
     [data.jobs, idx.openJobs, ctx, prefs.showDone, prefs.dateUse]); // eslint-disable-line react-hooks/exhaustive-deps
   const lines = useMemo(() => sortLines(filterLines(all, p, today), p.order), [all, p.search, p.days, p.until, p.types, p.due, p.status, p.person, p.showDone, p.ignoreHolds, p.order, today]); // eslint-disable-line react-hooks/exhaustive-deps
+  const laned = useMemo(() => (view === "board" ? jobLanes(lines, p, today) : []), [view, lines, p.group, p.lane, p.sublane, today]); // eslint-disable-line react-hooks/exhaustive-deps
   const t = totals(lines);
   const typeOptions = useMemo(() => {
     const seen = new Map<string, string>();
@@ -167,7 +170,9 @@ export function JobsPage() {
           <p><strong>{all.length ? "No jobs match these filters." : "No open jobs yet."}</strong></p>
           {all.length > 0 && chips.length > 0 && <button type="button" className="btn" onClick={() => setPrefs(CLEAR_FILTERS)}>Clear the filters</button>}
         </div>
-      ) : view === "board" ? <BoardView lines={lines} p={p} today={today} onOpen={openJob} />
+      ) : view === "board" ? (laned.length
+        ? <BoardLanes lanes={laned} noun={["job", "jobs"]} render={(ls) => <BoardView lines={ls} colsFrom={lines} p={p} today={today} onOpen={openJob} />} />
+        : <BoardView lines={lines} p={p} today={today} onOpen={openJob} />)
           : view === "workload" ? <WorkloadView lines={lines} today={today} weekHours={Object.values(settings.hours).reduce((s, h) => s + Number(h || 0), 0)} onOpen={openJob} />
               : p.compact ? <CompactList lines={lines} p={p} today={today} onOpen={openJob} /> : <ListView lines={lines} p={p} today={today} onOpen={openJob} />}
     </div>
@@ -196,7 +201,7 @@ function JobsControls(props: {
   const [arranging, setArranging] = useState(false);
   const topRef = useRef<HTMLDivElement>(null);
   useDismiss(topRef, arranging, () => setArranging(false));
-  const arrangeChanged = (groupable && p.group !== VIEW_GROUP[view]) || (groupable && p.order !== DEFAULT_PREFS.order) || p.dateUse !== "next" || p.ignoreHolds || (view === "list" && p.compact) || (view !== "workload" && p.showDone);
+  const arrangeChanged = (view === "board" && p.lane !== "none" && p.lane !== p.group) || (groupable && p.group !== VIEW_GROUP[view]) || (groupable && p.order !== DEFAULT_PREFS.order) || p.dateUse !== "next" || p.ignoreHolds || (view === "list" && p.compact) || (view !== "workload" && p.showDone);
   const fold = (k: string, d: boolean, title: string, summary: string, extra: ReactNode, body: ReactNode) => {
     const isOpen = isOpenFold(k, d);
     return (
@@ -224,8 +229,22 @@ function JobsControls(props: {
           <div className="jb-arrp" id="jb-arrp" role="group" aria-label="Arrange">
             <div className="jb-arrh"><b>Arrange</b><button type="button" className="jb-x" aria-label="Close arrange" onClick={() => setArranging(false)}><Icon name="close" size={11} /></button></div>
             {groupable && (
-              <label className="jb-field"><span>Group by</span>
-                <select className="input" aria-label="Group by" value={p.group} onChange={(e) => setGroup(e.target.value as GroupBy)}>{GROUP_BY.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+              <label className="jb-field"><span>{view === "board" ? "Columns" : "Group by"}</span>
+                <select className="input" aria-label={view === "board" ? "Columns" : "Group by"} value={p.group} onChange={(e) => setGroup(e.target.value as GroupBy)}>{GROUP_BY.map(([k, l]) => <option key={k} value={k}>{k === "none" && view === "board" ? "One column" : l}</option>)}</select>
+              </label>
+            )}
+            {view === "board" && (
+              <label className="jb-field"><span>Rows</span>
+                <select className="input" aria-label="Rows" value={p.lane === p.group ? "none" : p.lane} onChange={(e) => setPrefs({ lane: e.target.value as GroupBy, sublane: "none" })}>
+                  {ROW_BY.filter(([k]) => k === "none" || k !== p.group).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                </select>
+              </label>
+            )}
+            {view === "board" && p.lane !== "none" && p.lane !== p.group && (
+              <label className="jb-field"><span>Then by</span>
+                <select className="input" aria-label="Then by" value={subLaneOf(p.lane, p.sublane, p.group, "none")} onChange={(e) => setPrefs({ sublane: e.target.value as GroupBy })}>
+                  {ROW_BY.filter(([k]) => k === "none" || (k !== p.group && k !== p.lane)).map(([k, l]) => <option key={k} value={k}>{k === "none" ? "No sub-rows" : l}</option>)}
+                </select>
               </label>
             )}
             {groupable && (
@@ -546,8 +565,10 @@ export function JobCard({ l, p, onOpen, inClient }: { l: JobLine; p: Prefs; onOp
 
 type ViewProps = { lines: JobLine[]; p: Prefs; today: string; onOpen: (l: JobLine) => void; inClient?: boolean };
 
-export function BoardView({ lines, p, today, onOpen, inClient }: ViewProps) {
-  const groups = groupLines(lines, p.group, today);
+/** `colsFrom`: every job on the page, so each row of a board split into rows shows the same columns in the same order. */
+export function BoardView({ lines, p, today, onOpen, inClient, colsFrom }: ViewProps & { colsFrom?: JobLine[] }) {
+  const mine = colsFrom ? new Set(lines.map((l) => l.key)) : undefined;
+  const groups = mine ? groupLines(colsFrom!, p.group, today).map((g) => { const ls = g.lines.filter((l) => mine.has(l.key)); return { ...g, lines: ls, fee: sumFee(ls) }; }) : groupLines(lines, p.group, today);
   return (
     <div className="jb-board" style={{ gridTemplateColumns: `repeat(${groups.length}, minmax(232px, 1fr))`, ["--cols" as string]: groups.length }}>
       {groups.map((g) => (

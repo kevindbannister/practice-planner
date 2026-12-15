@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readTask } from "../src/lib/work/model";
 import {
-  DEFAULT_TASK_PREFS, TaskPrefs, clearTaskFilters, readTaskPrefs, readyTaskViews, taskArrangeShort, taskArrangeText, taskChips, taskCsv, taskQuick, taskTotals, taskViewOf,
+  DEFAULT_TASK_PREFS, TASK_ROWS, TaskPrefs, clearTaskFilters, taskLanes, readTaskPrefs, readyTaskViews, taskArrangeShort, taskArrangeText, taskChips, taskCsv, taskQuick, taskTotals, taskViewOf,
 } from "../src/lib/work/taskPage";
 
 const today = "2026-12-14";
@@ -81,4 +81,21 @@ test("arrangement wording, ready-made views and export", () => {
   assert.equal(readyTaskViews("", p()).length, 2);
   const csv = taskCsv([task({ Title: "Send VAT figures", DueDate: "2026-12-20", AssignedUser: "Tom", JobKey: "J1" })], () => "Acme Ltd", () => "VAT Q3");
   assert.deepEqual(csv[1], ["Send VAT figures", "Acme Ltd", "Open", "Tom", "", "2026-12-20", "VAT Q3"]);
+});
+
+test("board rows: by client, then priority; status stays the columns", () => {
+  const list = [task({ ClientKey: "C1", Priority: "High" }), task({ ClientKey: "C1" }), task({ ClientKey: "C2", Priority: "High" })];
+  const names = { today, clientTitle: (k: string) => (k === "C1" ? "Acme Ltd" : "Brown & Co") };
+  const rows = taskLanes(list, p({ lane: "client", sublane: "priority" }), names);
+  assert.deepEqual(rows.map((r) => `${r.label}:${r.items.length}`), ["Acme Ltd:2", "Brown & Co:1"]);
+  assert.deepEqual(rows[0].subs.map((s) => `${s.label}:${s.items.length}`), ["High:1", "No priority:1"]);
+  assert.deepEqual(taskLanes(list, p(), names), []);
+  assert.ok(!TASK_ROWS.some(([k]) => k === "status"));
+  assert.equal(taskArrangeText("board", p({ lane: "client", sublane: "priority" })), "Columns by status · rows by client, then priority · drag a card to move it");
+  assert.equal(taskArrangeText("board", p()), "Columns by status · drag a card to move it");
+  // saved choices are checked: status can't be rows, and sub-rows need rows
+  assert.equal(readTaskPrefs({ lane: "status" }).lane, "none");
+  assert.equal(readTaskPrefs({ sublane: "client" }).sublane, "none");
+  assert.equal(readTaskPrefs({ lane: "client", sublane: "client" }).sublane, "none");
+  assert.deepEqual([readTaskPrefs({ lane: "client", sublane: "job" }).lane, readTaskPrefs({ lane: "client", sublane: "job" }).sublane], ["client", "job"]);
 });
