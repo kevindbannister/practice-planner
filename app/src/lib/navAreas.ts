@@ -11,7 +11,7 @@ export const AREAS: NavArea[] = [
 ];
 
 export const MODULE_LABELS: Record<string, string> = {
-  home: "Home", plan: "Plan", jobs: "Jobs", clients: "Clients", sales: "Sales", comms: "Email", correspondence: "Correspondence", files: "Files", practice: "Practice view", aml: "AML", papers: "Papers", tax: "Tax",
+  home: "Home", plan: "Plan", jobs: "Jobs", clients: "Clients", sales: "Sales", comms: "Email", correspondence: "Comms", files: "Files", practice: "Practice view", aml: "AML", papers: "Papers", tax: "Tax",
   payroll: "Payroll", cosec: "Co Sec", reporting: "Reporting", advisory: "Advisory", taxplan: "Tax planning", settings: "Settings", tasks: "Tasks", compliance: "Compliance", reports: "Reports", focus: "Focus",
 };
 
