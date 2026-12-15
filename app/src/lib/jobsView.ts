@@ -5,6 +5,8 @@ import { Row } from "./schema";
 import { daysBetween, fmtDate, holdLabel, isOnHold, isOpen } from "./domain";
 import { addDays, mondayOf } from "./planning";
 import { Lane, buildLanes, subLaneOf } from "./boardLanes";
+import { CustomDef, Values, displayValue } from "./customFields";
+import { FieldId, canGroup, compareField, fieldDirWords, fieldGroups, fieldOf, isFieldId, readFieldList } from "./customView";
 
 export type ViewKey = "list" | "board" | "workload";
 export const VIEWS: [ViewKey, string][] = [["list", "List"], ["board", "Board"], ["workload", "Workload"]];
@@ -18,12 +20,15 @@ export type StatusKey = "start" | "progress" | "client" | "finalise" | "hold" | 
 export const STATUSES: [StatusKey, string][] = [["start", "Not started"], ["progress", "In progress"], ["client", "With the client"], ["finalise", "Ready to finalise"], ["hold", "On hold"], ["done", "Complete"]];
 export const STATUS_LABEL = Object.fromEntries(STATUSES) as Record<StatusKey, string>;
 
-export type GroupBy = "type" | "client" | "week" | "status" | "person" | "none";
-export const GROUP_BY: [GroupBy, string][] = [["type", "Job type"], ["client", "Client"], ["week", "Week due"], ["status", "Status"], ["person", "Person"], ["none", "No grouping"]];
+/** The page's own groupings, or one of your own fields ("cf:<key>"). */
+export type GroupBy = BuiltGroup | FieldId;
+export type BuiltGroup = "type" | "client" | "week" | "status" | "person" | "none";
+export const GROUP_BY: [BuiltGroup, string][] = [["type", "Job type"], ["client", "Client"], ["week", "Week due"], ["status", "Status"], ["person", "Person"], ["none", "No grouping"]];
 /** What a board can be split into rows by (the same groupings; "none" is a board with no rows). */
-export const ROW_BY: [GroupBy, string][] = GROUP_BY.map(([k, l]) => [k, k === "none" ? "No rows" : l]);
-export type OrderBy = "deadline" | "priority" | "period" | "client";
-export const ORDER_BY: [OrderBy, string][] = [["deadline", "Deadline"], ["priority", "Priority"], ["period", "Period end"], ["client", "Client"]];
+export const ROW_BY: [BuiltGroup, string][] = GROUP_BY.map(([k, l]) => [k, k === "none" ? "No rows" : l]);
+export type OrderBy = OrderKey | FieldId;
+export type OrderKey = "deadline" | "priority" | "period" | "client";
+export const ORDER_BY: [OrderKey, string][] = [["deadline", "Deadline"], ["priority", "Priority"], ["period", "Period end"], ["client", "Client"]];
 export type DateUse = "next" | "statutory" | "planned";
 export const DATE_USE: [DateUse, string][] = [["next", "Next"], ["statutory", "Statutory"], ["planned", "Planned"]];
 export type DueFilter = "all" | "overdue" | "week" | "soon" | "hold";
@@ -46,6 +51,8 @@ export type Prefs = {
   hideEmpty: boolean;
   /** A second order for jobs that tie on the first ("" for none), and whether the first runs newest or largest first. */
   order2: OrderBy | ""; desc: boolean;
+  /** Your own job fields shown on cards and as list columns, in this order (their keys), and whether a field with nothing in it still shows. */
+  fields: string[]; showEmpty: boolean;
 };
 export type CardSize = "comfortable" | "compact";
 export const CARD_SIZES: [CardSize, string][] = [["comfortable", "Comfortable"], ["compact", "Compact"]];
@@ -53,12 +60,15 @@ export const DEFAULT_PREFS: Prefs = {
   group: "type", order: "deadline", dateUse: "next", ignoreHolds: false, showDone: false, compact: false,
   search: "", days: 365, until: "", types: [], due: "all", status: "", person: "",
   show: { stage: true, records: true, status: true, team: true, fee: false },
-  lane: "none", sublane: "none", cardSize: "comfortable", hideEmpty: false, order2: "", desc: false,
+  lane: "none", sublane: "none", cardSize: "comfortable", hideEmpty: false, order2: "", desc: false, fields: [], showEmpty: false,
 };
 /** The view's own grouping when nothing has been chosen for it (a board by job type, a list by week). */
 export const VIEW_GROUP: Record<ViewKey, GroupBy> = { list: "week", board: "type", workload: "person" };
 
 const oneOf = <T extends string>(v: unknown, list: [T, string][], d: T): T => (list.some(([k]) => k === v) ? (v as T) : d);
+/** A grouping or order: one of the page's own, or a field id (checked against the fields later, by fixPrefs). */
+const grp = (v: unknown, d: GroupBy): GroupBy => (isFieldId(v) ? v : oneOf(v, GROUP_BY, d as BuiltGroup));
+const ord = (v: unknown, d: OrderBy | ""): OrderBy | "" => (isFieldId(v) ? v : oneOf(v, ORDER_BY, d as OrderKey));
 
 /** Saved preferences, checked field by field so a damaged or older copy can't break the page. */
 export function readPrefs(v: unknown): Prefs {
@@ -66,7 +76,7 @@ export function readPrefs(v: unknown): Prefs {
   const s = (o.show && typeof o.show === "object" ? o.show : {}) as Record<string, unknown>;
   const days = Number(o.days);
   return {
-    group: oneOf(o.group, GROUP_BY, DEFAULT_PREFS.group), order: oneOf(o.order, ORDER_BY, "deadline"),
+    group: grp(o.group, DEFAULT_PREFS.group), order: ord(o.order, "deadline") || "deadline",
     // "Ignore internal deadlines" was the same as using the statutory deadline, so an old copy with it on reads as that
     dateUse: o.ignoreInternal === true && oneOf(o.dateUse, DATE_USE, "next") === "next" ? "statutory" : oneOf(o.dateUse, DATE_USE, "next"),
     ignoreHolds: o.ignoreHolds === true, showDone: o.showDone === true, compact: o.compact === true,
@@ -77,13 +87,29 @@ export function readPrefs(v: unknown): Prefs {
     due: oneOf(o.due, DUE_FILTERS, "all"), status: o.status === "" ? "" : oneOf(o.status, STATUSES, "" as StatusKey),
     person: typeof o.person === "string" ? o.person.slice(0, 100) : "",
     show: { stage: s.stage !== false, records: s.records !== false, status: s.status !== false, team: s.team !== false, fee: s.fee === true },
-    lane: oneOf(o.lane, GROUP_BY, "none"),
-    sublane: oneOf(o.lane, GROUP_BY, "none") === "none" ? "none" : oneOf(o.sublane, GROUP_BY, "none"),
+    lane: grp(o.lane, "none"),
+    sublane: grp(o.lane, "none") === "none" ? "none" : grp(o.sublane, "none"),
     cardSize: oneOf(o.cardSize, CARD_SIZES, "comfortable"), hideEmpty: o.hideEmpty === true,
-    order2: o.order2 === "" ? "" : oneOf(o.order2, ORDER_BY, "" as OrderBy | "") === oneOf(o.order, ORDER_BY, "deadline") ? "" : oneOf(o.order2, ORDER_BY, "" as OrderBy | ""),
+    order2: ord(o.order2, "") === (ord(o.order, "deadline") || "deadline") ? "" : ord(o.order2, ""),
     desc: o.desc === true,
+    fields: readFieldList(o.fields), showEmpty: o.showEmpty === true,
   };
 }
+
+/** Settings that name fields which no longer exist (or can't group) fall back to the page's own, so a removed field can't break a view. */
+export function fixPrefs(p: Prefs, defs: CustomDef[], viewGroup: GroupBy): Prefs {
+  const okGroup = (g: GroupBy) => { if (!isFieldId(g)) return true; const f = fieldOf(defs, "job", g); return !!f && canGroup(f); };
+  const okOrder = (o: OrderBy | "") => !isFieldId(o) || !!fieldOf(defs, "job", o);
+  const group = okGroup(p.group) ? p.group : viewGroup;
+  const lane = okGroup(p.lane) ? p.lane : "none";
+  const fields = p.fields.filter((k) => defs.some((d) => d.appliesTo === "job" && d.key === k));
+  const same = group === p.group && lane === p.lane && okGroup(p.sublane) && okOrder(p.order) && okOrder(p.order2) && fields.length === p.fields.length;
+  return same ? p : { ...p, group, lane, sublane: okGroup(p.sublane) ? p.sublane : "none", order: okOrder(p.order) ? p.order : "deadline", order2: okOrder(p.order2) ? p.order2 : "", fields };
+}
+
+/** A grouping's name: "Job type", or a field's own name. */
+export const groupName = (k: GroupBy, defs: CustomDef[] = []): string => (isFieldId(k) ? fieldOf(defs, "job", k)?.label || "Field" : GROUP_BY.find(([x]) => x === k)![1]);
+export const orderName = (k: OrderBy, defs: CustomDef[] = []): string => (isFieldId(k) ? fieldOf(defs, "job", k)?.label || "Field" : ORDER_BY.find(([x]) => x === k)![1]);
 
 export type JobLine = {
   key: string; job: Row; client: string; clientKey: string; title: string; type: string; serviceKey: string;
@@ -95,6 +121,8 @@ export type JobLine = {
   stageNo: number; stageCount: number; stageName: string; lastStage: string; progress: number;
   recordsIn: string; recordsExpected: string; chased: number; lastChased: string;
   status: StatusKey; urgent: boolean; owner: string; doer: string; fee: number; hours: number; completed: string;
+  /** The job's values for your own fields. */
+  custom: Values;
 };
 
 export type Ctx = {
@@ -102,6 +130,8 @@ export type Ctx = {
   clientName: (key: string) => string; serviceName: (key: string) => string; statutory: (serviceKey: string) => boolean;
   stages: (serviceKey: string) => Row[]; doer: (job: Row, stageNo: number) => string; owner: (job: Row) => string;
   hours: (job: Row) => number; waitingForClient: (job: Row) => boolean; finalising: (job: Row) => boolean;
+  /** The job's own-field values (none when not given). */
+  custom?: (jobKey: string) => Values;
 };
 
 const str = (v: unknown) => (v === undefined || v === null ? "" : String(v)).trim();
@@ -145,7 +175,7 @@ export function lineOf(job: Row, c: Ctx, p: Pick<Prefs, "dateUse">): JobLine {
     lastStage: stageNo > 1 ? str(at(stageNo - 1)?.Title) || `Stage ${stageNo - 1}` : "", progress,
     recordsIn: str(job.RecordsReceived), recordsExpected: str(job.RecordsExpected), chased: num(job.ChaseCount), lastChased: str(job.LastChased),
     status, urgent: str(job.Priority) === "urgent", owner: c.owner(job), doer: c.doer(job, stageNo) || c.owner(job), fee: num(job.Fee), hours: c.hours(job),
-    completed: str(job.CompletedDate),
+    completed: str(job.CompletedDate), custom: c.custom?.(str(job.Key)) || {},
   };
 }
 
@@ -238,16 +268,21 @@ const STATE_RANK: Record<DueState, number> = { overdue: 0, soon: 1, hold: 2, lat
  * Jobs in order: by `order` (reversed when `desc`), then by `then` for ties, then by date and client so the order is always the same.
  * Jobs with no date stay at the end whichever way the dates run.
  */
-export function sortLines(lines: JobLine[], order: OrderBy, then: OrderBy | "" = "", desc = false): JobLine[] {
+export function sortLines(lines: JobLine[], order: OrderBy, then: OrderBy | "" = "", desc = false, defs: CustomDef[] = []): JobLine[] {
   const dated = (x: string, y: string, dir: number) => (!x && !y ? 0 : !x ? 1 : !y ? -1 : dir * x.localeCompare(y));
-  const key: Record<OrderBy, (a: JobLine, b: JobLine, dir: number) => number> = {
+  const builtIn: Record<OrderKey, (a: JobLine, b: JobLine, dir: number) => number> = {
     deadline: (a, b, dir) => dated(a.date, b.date, dir),
     priority: (a, b, dir) => dir * (Number(b.urgent) - Number(a.urgent) || STATE_RANK[a.state] - STATE_RANK[b.state]),
     period: (a, b, dir) => dated(a.periodEnd, b.periodEnd, dir),
     client: (a, b, dir) => dir * a.client.localeCompare(b.client),
   };
+  const key = (k: OrderBy): ((a: JobLine, b: JobLine, dir: number) => number) => {
+    if (!isFieldId(k)) return builtIn[k];
+    const d = fieldOf(defs, "job", k);
+    return d ? (a, b, dir) => compareField(d, a.custom[d.key], b.custom[d.key], dir) : () => 0;
+  };
   const dir = desc ? -1 : 1;
-  return [...lines].sort((a, b) => key[order](a, b, dir) || (then && then !== order ? key[then](a, b, 1) : 0) || dated(a.date, b.date, 1) || a.client.localeCompare(b.client));
+  return [...lines].sort((a, b) => key(order)(a, b, dir) || (then && then !== order ? key(then)(a, b, 1) : 0) || dated(a.date, b.date, 1) || a.client.localeCompare(b.client));
 }
 
 export type Group = { key: string; label: string; lines: JobLine[]; fee: number; tone?: "overdue" };
@@ -255,7 +290,12 @@ export type Group = { key: string; label: string; lines: JobLine[]; fee: number;
 const weekLabel = (monday: string, today: string) => `Week of ${fmtDate(monday, { weekday: true, year: false }).replace(/^Mon /, "Monday ")}${monday === mondayOf(today) ? " (this week)" : ""}`;
 
 /** Lines in groups, each group in the order the lines are sorted. Week groups run in date order with anything late first. */
-export function groupLines(lines: JobLine[], by: GroupBy, today: string): Group[] {
+export function groupLines(lines: JobLine[], by: GroupBy, today: string, defs: CustomDef[] = []): Group[] {
+  if (isFieldId(by)) {
+    const d = fieldOf(defs, "job", by);
+    if (d) return fieldGroups(lines, d, (l) => l.custom).map((g) => ({ key: g.key, label: g.label, lines: g.items, fee: sumFee(g.items) }));
+    by = "none";
+  }
   if (by === "none") return lines.length ? [{ key: "all", label: "All jobs", lines, fee: sumFee(lines) }] : [];
   const map = new Map<string, Group>();
   const order: string[] = [];
@@ -281,18 +321,18 @@ export function groupLines(lines: JobLine[], by: GroupBy, today: string): Group[
 }
 
 /** The board's rows and sub-rows. Rows that match the columns, or sub-rows that match either, are ignored (they would add nothing). */
-export function jobLanes(lines: JobLine[], p: Pick<Prefs, "group" | "lane" | "sublane">, today: string): Lane<JobLine>[] {
+export function jobLanes(lines: JobLine[], p: Pick<Prefs, "group" | "lane" | "sublane">, today: string, defs: CustomDef[] = []): Lane<JobLine>[] {
   const lane = p.lane === p.group ? "none" : p.lane;
   const sub = subLaneOf(lane, p.sublane, p.group, "none");
-  const split = (by: GroupBy) => (by === "none" ? undefined : (ls: JobLine[]) => groupLines(ls, by, today).map((g) => ({ key: g.key, label: g.label, items: g.lines })));
+  const split = (by: GroupBy) => (by === "none" ? undefined : (ls: JobLine[]) => groupLines(ls, by, today, defs).map((g) => ({ key: g.key, label: g.label, items: g.lines })));
   return buildLanes(lines, split(lane), split(sub));
 }
 
 /** "rows by client, then job type" (or "" for a board without rows). */
-export function laneText(lane: GroupBy, sub: GroupBy, columns: GroupBy): string {
+export function laneText(lane: GroupBy, sub: GroupBy, columns: GroupBy, defs: CustomDef[] = []): string {
   const l = lane === columns ? "none" : lane, s = subLaneOf(l, sub, columns, "none");
   if (l === "none") return "";
-  const name = (k: GroupBy) => GROUP_BY.find(([x]) => x === k)![1].toLowerCase();
+  const name = (k: GroupBy) => (isFieldId(k) ? groupName(k, defs) : groupName(k).toLowerCase());
   return `rows by ${name(l)}${s !== "none" ? `, then ${name(s)}` : ""}`;
 }
 
@@ -347,21 +387,28 @@ export function readyViews(me: string, base: Prefs): ReadyView[] {
 }
 
 /** Which way each order runs when reversed. */
-export const DESC_WORDS: Record<OrderBy, [string, string]> = { deadline: ["Earliest first", "Latest first"], priority: ["Most urgent first", "Least urgent first"], period: ["Earliest first", "Latest first"], client: ["A to Z", "Z to A"] };
+export const DESC_WORDS: Record<OrderKey, [string, string]> = { deadline: ["Earliest first", "Latest first"], priority: ["Most urgent first", "Least urgent first"], period: ["Earliest first", "Latest first"], client: ["A to Z", "Z to A"] };
 /** "deadline, latest first, then client" (or "Deadline" in short). The direction is only mentioned when it's been reversed. */
-export function orderWords(p: Pick<Prefs, "order" | "order2" | "desc">, long: boolean): string {
-  const name = (k: OrderBy) => ORDER_BY.find(([x]) => x === k)![1];
-  const first = long ? name(p.order).toLowerCase() : name(p.order);
-  const dir = p.desc ? `, ${DESC_WORDS[p.order][1].toLowerCase()}` : "";
-  const then = p.order2 && p.order2 !== p.order ? `, then ${name(p.order2).toLowerCase()}` : "";
+export function orderWords(p: Pick<Prefs, "order" | "order2" | "desc">, long: boolean, defs: CustomDef[] = []): string {
+  const name = (k: OrderBy, low: boolean) => (low && !isFieldId(k) ? orderName(k).toLowerCase() : orderName(k, defs));
+  const first = name(p.order, long);
+  const dir = p.desc ? `, ${dirWords(p.order, defs)[1].toLowerCase()}` : "";
+  const then = p.order2 && p.order2 !== p.order ? `, then ${name(p.order2, true)}` : "";
   return `${first}${dir}${then}`;
 }
 
+/** The direction button's words for an order. */
+export const dirWords = (k: OrderBy, defs: CustomDef[] = []): [string, string] => {
+  if (!isFieldId(k)) return DESC_WORDS[k];
+  const d = fieldOf(defs, "job", k);
+  return d ? fieldDirWords(d) : ["Ascending", "Descending"];
+};
+
 /** "Week due · Deadline" for the folded Arrange heading. */
-export function arrangeShort(view: ViewKey, p: Prefs): string {
+export function arrangeShort(view: ViewKey, p: Prefs, defs: CustomDef[] = []): string {
   const bits: string[] = [];
-  if (view === "list" || view === "board") bits.push(GROUP_BY.find(([k]) => k === p.group)![1], orderWords(p, false));
-  if (view === "board" && laneText(p.lane, p.sublane, p.group)) bits.push(laneText(p.lane, p.sublane, p.group).replace(/^rows/, "Rows"));
+  if (view === "list" || view === "board") bits.push(groupName(p.group, defs), orderWords(p, false, defs));
+  if (view === "board" && laneText(p.lane, p.sublane, p.group, defs)) bits.push(laneText(p.lane, p.sublane, p.group, defs).replace(/^rows/, "Rows"));
   if (p.dateUse !== "next") bits.push(p.dateUse === "statutory" ? "Statutory" : "Planned");
   if (view === "list" && p.compact) bits.push("Compact");
   if (p.ignoreHolds) bits.push("On-hold hidden");
@@ -370,12 +417,12 @@ export function arrangeShort(view: ViewKey, p: Prefs): string {
 }
 
 /** "Grouped by job type · ordered by deadline" for the line above the jobs. */
-export function arrangeText(view: ViewKey, p: Prefs): string {
-  const order = `ordered by ${orderWords(p, true)}`;
+export function arrangeText(view: ViewKey, p: Prefs, defs: CustomDef[] = []): string {
+  const order = `ordered by ${orderWords(p, true, defs)}`;
   const date = p.dateUse === "next" ? "next deadline" : p.dateUse === "statutory" ? "statutory deadline" : "planned day";
   if (view === "workload") return `By person · jobs sit in the week of their ${date} · hours from each job's estimate`;
-  const g = p.group === "none" ? (view === "board" ? "One column" : "No grouping") : `${view === "board" ? "Columns" : "Grouped"} by ${GROUP_BY.find(([k]) => k === p.group)![1].toLowerCase()}`;
-  const rows = view === "board" ? laneText(p.lane, p.sublane, p.group) : "";
+  const g = p.group === "none" ? (view === "board" ? "One column" : "No grouping") : `${view === "board" ? "Columns" : "Grouped"} by ${isFieldId(p.group) ? groupName(p.group, defs) : groupName(p.group).toLowerCase()}`;
+  const rows = view === "board" ? laneText(p.lane, p.sublane, p.group, defs) : "";
   return `${view === "list" && p.compact ? "Compact rows · " : ""}${g} · ${order}${rows ? ` · ${rows}` : ""}`;
 }
 
@@ -408,10 +455,10 @@ export function workload(lines: JobLine[], today: string, weeks: number, capacit
 }
 
 /** The visible lines as a spreadsheet (first row is the headings). */
-export function csvTable(lines: JobLine[]): string[][] {
+export function csvTable(lines: JobLine[], fields: CustomDef[] = []): string[][] {
   return [
-    ["Client", "Job type", "Period end", "Next deadline", "Kind", "Internal deadline", "Statutory deadline", "Due state", "Stage", "Stage no.", "Records", "Status", "Who", "Owner", "Fee", "Urgent"],
-    ...lines.map((l) => [l.client, l.type, l.periodEnd, l.date, l.dateKind, l.internal, l.deadline, DUE_LABEL[l.state], l.stageName, `${l.stageNo} of ${l.stageCount}`, recordsText(l), STATUS_LABEL[l.status], l.doer, l.owner, l.fee ? String(l.fee) : "", l.urgent ? "Yes" : ""]),
+    ["Client", "Job type", "Period end", "Next deadline", "Kind", "Internal deadline", "Statutory deadline", "Due state", "Stage", "Stage no.", "Records", "Status", "Who", "Owner", "Fee", "Urgent", ...fields.map((d) => d.label)],
+    ...lines.map((l) => [l.client, l.type, l.periodEnd, l.date, l.dateKind, l.internal, l.deadline, DUE_LABEL[l.state], l.stageName, `${l.stageNo} of ${l.stageCount}`, recordsText(l), STATUS_LABEL[l.status], l.doer, l.owner, l.fee ? String(l.fee) : "", l.urgent ? "Yes" : "", ...fields.map((d) => displayValue(d, l.custom[d.key] || ""))]),
   ];
 }
 

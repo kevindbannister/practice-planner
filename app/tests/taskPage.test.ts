@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readTask } from "../src/lib/work/model";
+import { readDefs } from "../src/lib/customFields";
 import {
-  DEFAULT_TASK_PREFS, TASK_ROWS, TaskPrefs, clearTaskFilters, taskLanes, readTaskPrefs, readyTaskViews, taskArrangeShort, taskArrangeText, taskChips, taskCsv, taskQuick, taskTotals, taskViewOf, orderTasks, taskOrderText, withSubtasks,
+  DEFAULT_TASK_PREFS, TASK_ROWS, TaskPrefs, clearTaskFilters, taskLanes, readTaskPrefs, readyTaskViews, taskArrangeShort, taskArrangeText, taskChips, taskCsv, taskQuick, taskTotals, taskViewOf, orderTasks, taskOrderText, withSubtasks, groupTaskList, fixTaskPrefs, taskLanes,
 } from "../src/lib/work/taskPage";
 
 const today = "2026-12-14";
@@ -138,4 +139,18 @@ test("new task view settings are read safely", () => {
   const ok = readTaskPrefs({ cardSize: "compact", hideEmpty: true, order: "title", order2: "priority", desc: true, subtasks: "flat" });
   assert.deepEqual([ok.cardSize, ok.hideEmpty, ok.order, ok.order2, ok.desc, ok.subtasks], ["compact", true, "title", "priority", true, "flat"]);
   assert.equal(readTaskPrefs({ order: "title", order2: "title" }).order2, "", "the second order can't repeat the first");
+});
+
+test("tasks grouped, ordered and split into rows by your own fields", () => {
+  const defs = readDefs([{ label: "Effort", type: "choice", appliesTo: "task", options: ["Quick", "Long"] }, { label: "Size", type: "number", appliesTo: "task" }]);
+  const vals: Record<string, Record<string, string>> = { a: { effort: "Long", size: "3" }, b: { effort: "Quick", size: "8" } };
+  const f = { defs, values: (k: string) => vals[k] || {} };
+  const ts = [task({ Key: "a", Title: "A" }), task({ Key: "b", Title: "B" }), task({ Key: "c", Title: "C" })];
+  assert.deepEqual(groupTaskList(ts, "cf:effort", { today }, f).map((g) => [g.label, g.tasks.map((t) => t.key).join("")]), [["Quick", "b"], ["Long", "a"], ["Effort: not set", "c"]]);
+  assert.deepEqual(orderTasks(ts, "cf:size", "", true, f).map((t) => t.key), ["b", "a", "c"]);
+  assert.deepEqual(taskLanes(ts, { lane: "cf:effort", sublane: "none" }, { today }, f).map((l) => l.label), ["Quick", "Long", "Effort: not set"]);
+  assert.match(taskArrangeText("list", p({ group: "cf:effort", order: "cf:size" }), defs), /Grouped by Effort · ordered by Size/);
+  const fixed = fixTaskPrefs(p({ group: "cf:gone", lane: "cf:size", order: "cf:gone", fields: ["size", "gone"] }), defs);
+  assert.deepEqual([fixed.group, fixed.lane, fixed.order, fixed.fields], ["client", "none", "due", ["size"]]);
+  assert.equal(readTaskPrefs({ lane: "cf:effort" }).lane, "cf:effort");
 });

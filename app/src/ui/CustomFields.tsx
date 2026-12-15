@@ -1,6 +1,6 @@
-// Custom fields: where they are defined (Settings), and where their values are entered (a client's Details card and the job panel).
+// Custom fields: where they are defined (Settings), and where their values are entered (a client's Details card, the job panel and the task panel).
 import { useMemo, useState } from "react";
-import { AppliesTo, CUSTOM_FIELDS_KEY, CustomDef, FIELD_TYPE_LABEL, FieldType, addDef, readDefs, removeDef, saveValues, valuesOf } from "../lib/customFields";
+import { APPLIES_LABEL, AppliesTo, CUSTOM_FIELDS_KEY, CustomDef, FIELD_TYPE_LABEL, FieldType, addDef, readDefs, removeDef, saveValues, valuesOf } from "../lib/customFields";
 import { newKey } from "../lib/planning";
 import { Row } from "../lib/schema";
 import { readSetting, useData } from "./data";
@@ -33,7 +33,7 @@ export function CustomFieldSettings() {
     <div className="stack" style={{ maxWidth: 900 }}>
       <section className="card pad stack" aria-labelledby="cf-h">
         <h2 id="cf-h" style={{ margin: 0 }}>Your own fields</h2>
-        <p className="muted" style={{ margin: 0 }}>Record what matters to your pricing and planning that the planner doesn't ask for, such as monthly bank transactions, employees or bookkeeping standard. Fill them in on each client's overview (or on a job), then filter the Clients list by them, export them, and use them in emails as merge fields like <code>{"{{client.custom.transactions}}"}</code>.</p>
+        <p className="muted" style={{ margin: 0 }}>Record what matters to your pricing and planning that the planner doesn't ask for, such as monthly bank transactions, employees or bookkeeping standard. Fill them in on each client's overview, a job or a task. Show them on the Jobs and Tasks cards, and use the ones with set answers as board columns or rows (Arrange on each page). Filter the Clients list by them, export them, and use them in emails as merge fields like <code>{"{{client.custom.transactions}}"}</code>.</p>
         {!ready && <p className="import-list warn" role="alert">The custom values list isn't set up yet. It is added automatically when the planner starts.</p>}
         {defs.length === 0 ? <p className="muted" style={{ margin: 0 }}>No fields yet.</p> : (
           <div className="table-wrap"><table className="grid" style={{ minWidth: 520 }}>
@@ -41,8 +41,8 @@ export function CustomFieldSettings() {
             <tbody>{defs.map((d) => (
               <tr key={`${d.appliesTo}.${d.key}`}>
                 <td><strong>{d.label}</strong>{d.type === "choice" && <span className="muted" style={{ display: "block", fontSize: 13 }}>{d.options.join(" · ")}</span>}</td>
-                <td>{d.appliesTo === "client" ? "Clients" : "Jobs"}</td><td>{FIELD_TYPE_LABEL[d.type]}</td>
-                <td className="mono" style={{ fontSize: 13 }}>{`{{${d.appliesTo}.custom.${d.key}}}`}</td>
+                <td>{APPLIES_LABEL[d.appliesTo]}</td><td>{FIELD_TYPE_LABEL[d.type]}</td>
+                <td className="mono" style={{ fontSize: 13 }}>{d.appliesTo === "task" ? <span className="muted">None</span> : `{{${d.appliesTo}.custom.${d.key}}}`}</td>
                 <td><button type="button" className="linkbtn danger-link" disabled={busy} onClick={() => { if (window.confirm(`Remove "${d.label}"? What was entered is kept, and comes back if you add a field with the same name.`)) void save(removeDef(defs, d.appliesTo, d.key)); }}>Remove</button></td>
               </tr>
             ))}</tbody>
@@ -51,7 +51,7 @@ export function CustomFieldSettings() {
         <div className="cf-grid" aria-label="Add a field">
           <label className="field"><span>Name</span><input className="input" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="e.g. Monthly transactions" /></label>
           <label className="field"><span>Type</span><select className="input" value={type} onChange={(e) => setType(e.target.value as FieldType)}>{(Object.keys(FIELD_TYPE_LABEL) as FieldType[]).map((t) => <option key={t} value={t}>{FIELD_TYPE_LABEL[t]}</option>)}</select></label>
-          <label className="field"><span>On</span><select className="input" value={applies} onChange={(e) => setApplies(e.target.value as AppliesTo)}><option value="client">Clients</option><option value="job">Jobs</option></select></label>
+          <label className="field"><span>On</span><select className="input" value={applies} onChange={(e) => setApplies(e.target.value as AppliesTo)}>{(Object.keys(APPLIES_LABEL) as AppliesTo[]).map((k) => <option key={k} value={k}>{APPLIES_LABEL[k]}</option>)}</select></label>
           {type === "choice" && <label className="field"><span>Choices, separated by commas</span><input className="input" value={options} onChange={(e) => setOptions(e.target.value)} placeholder="Good, Patchy, Poor" /></label>}
           <label className="field"><span>Hint (optional)</span><input className="input" value={help} onChange={(e) => setHelp(e.target.value)} /></label>
         </div>

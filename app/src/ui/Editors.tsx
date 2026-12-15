@@ -1327,6 +1327,7 @@ function TaskPanel({ taskKey, clientKey, plannedDate, startTime, projectKey, onC
         {isOpen(existing) && <HoldSection item={existing} deadline={existing.DueDate} save={save} what="task" />}
         <ProgressSection item={existing} kind="task" estimate={Number(existing.EstimateHours) || 1} save={save} />
         <TaskFields value={existing} clients={clients} projects={data.projects} onChange={(patch) => save(patch)} live />
+        <CustomValuesEditor kind="task" entityKey={String(existing.Key)} clientKey={String(existing.ClientKey || "")} />
         <TaskDetails task={existing} />
         <SubtaskList value={existing.Subtasks as string} onChange={(v) => save({ Subtasks: v })}
           onAllDone={isOpen(existing) ? () => setFinishing(true) : undefined} />

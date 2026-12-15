@@ -2,9 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   Ctx, DEFAULT_PREFS, Prefs, activeFilters, jobLanes, laneText, arrangeText, chipKind, csvTable, filterLines, groupLines, lineOf,
-  readPrefs, recordsText, viewOf, picksFor, quickFilters, readyViews, arrangeShort, CLEAR_FILTERS, rangeText, untilDate, sortLines, orderWords, totals, whenText, workload,
+  readPrefs, recordsText, viewOf, picksFor, quickFilters, readyViews, arrangeShort, CLEAR_FILTERS, rangeText, untilDate, sortLines, orderWords, fixPrefs, totals, whenText, workload,
 } from "../src/lib/jobsView";
 import { Row } from "../src/lib/schema";
+import { readDefs } from "../src/lib/customFields";
 
 const today = "2026-12-14"; // a Monday
 const stages: Record<string, Row[]> = {
@@ -281,4 +282,23 @@ test("grouping by client, and saved row choices are read safely", () => {
   assert.deepEqual([readPrefs({ lane: "client", sublane: "type" }).lane, readPrefs({ lane: "client", sublane: "type" }).sublane], ["client", "type"]);
   assert.equal(readPrefs({ lane: "nonsense", sublane: "type" }).sublane, "none");
   assert.equal(readPrefs({ lane: "client", sublane: 7 }).sublane, "none");
+});
+
+test("jobs grouped, ordered and exported by your own fields", () => {
+  const defs = readDefs([{ label: "Complexity", type: "choice", appliesTo: "job", options: ["Simple", "Hard"] }, { label: "Lines", type: "number", appliesTo: "job" }]);
+  const vals: Record<string, Record<string, string>> = { A: { complexity: "Hard", lines: "50" }, B: { complexity: "Simple", lines: "900" }, C: { lines: "7" } };
+  const c = { ...ctx, custom: (k: string) => vals[k] || {} };
+  const ls = ["A", "B", "C"].map((k) => lineOf(job({ Key: k, ClientKey: "C1", ServiceKey: "VAT", Deadline: "2026-12-20" }), c, p()));
+  assert.deepEqual(ls[0].custom, { complexity: "Hard", lines: "50" });
+  assert.deepEqual(groupLines(ls, "cf:complexity", today, defs).map((g) => [g.label, g.lines.map((l) => l.key).join("")]), [["Simple", "B"], ["Hard", "A"], ["Complexity: not set", "C"]]);
+  assert.deepEqual(sortLines(ls, "cf:lines", "", true, defs).map((l) => l.key), ["B", "A", "C"]);
+  assert.match(arrangeText("board", p({ group: "cf:complexity", order: "cf:lines", desc: true }), defs), /Columns by Complexity · ordered by Lines, largest first/);
+  const csv = csvTable(ls, defs);
+  assert.deepEqual(csv[0].slice(-2), ["Complexity", "Lines"]);
+  assert.deepEqual(csv[1].slice(-2), ["Hard", "50"]);
+  // a saved view naming a field that's since been removed falls back
+  const fixed = fixPrefs(p({ group: "cf:gone", lane: "cf:lines", order: "cf:gone", fields: ["lines", "gone"] }), defs, "type");
+  assert.deepEqual([fixed.group, fixed.lane, fixed.order, fixed.fields], ["type", "none", "deadline", ["lines"]], "a number field can't make rows either");
+  assert.deepEqual(readPrefs({ group: "cf:complexity", order2: "cf:lines", fields: ["lines"], showEmpty: true }).fields, ["lines"]);
+  assert.equal(readPrefs({ group: "cf:Not OK" }).group, "type");
 });

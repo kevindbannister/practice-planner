@@ -24,7 +24,7 @@ const short = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…
 /* ---------- board ---------- */
 
 /** `sortBy` orders each column (the Tasks page's Order by); `hideEmpty` leaves out empty columns; `small` gives slimmer cards. */
-export function BoardView({ tasks, change, sortBy, hideEmpty, small }: Common & { sortBy?: (ts: WorkTask[]) => WorkTask[]; hideEmpty?: boolean; small?: boolean }) {
+export function BoardView({ tasks, change, sortBy, hideEmpty, small, extra }: Common & { sortBy?: (ts: WorkTask[]) => WorkTask[]; hideEmpty?: boolean; small?: boolean; extra?: (t: WorkTask) => React.ReactNode }) {
   const open = useOpenItem();
   const today = todayIso();
   const cols = boardColumns(tasks).map((c) => (sortBy ? { ...c, tasks: sortBy(c.tasks) } : c)).filter((c) => !hideEmpty || c.tasks.length);
@@ -53,6 +53,7 @@ export function BoardView({ tasks, change, sortBy, hideEmpty, small }: Common & 
                   {t.ownerType !== "user" && <span className="chip">{whoOf(t)}</span>}
                   {t.status !== col.move && !isDone(t.status) && <span className="chip">{statusLabel(t.status)}</span>}
                 </div>
+                {extra && !isJobItem(t) && extra(t)}
                 {!isJobItem(t) && <select className="input tv-move" aria-label={`Move ${t.title} to`} value={col.key} onChange={(e) => { const c = BOARD.find((x) => x.key === e.target.value); if (c) change(t.key, { status: c.move }, `Moved to ${c.label}`); }}>
                   {BOARD.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
                 </select>}

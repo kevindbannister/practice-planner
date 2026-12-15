@@ -10,7 +10,7 @@ import { assigneeOf, ownerOf } from "../lib/jobBands";
 import { isStatutory } from "../lib/workGroups";
 import { inFinalise, waitingForClient } from "../lib/waiting";
 import {
-  CARD_SIZES, DATE_USE, DEFAULT_PREFS, DESC_WORDS, GROUP_BY, ORDER_BY, STATUSES, STATUS_LABEL, VIEWS, VIEW_GROUP,
+  CARD_SIZES, DATE_USE, DEFAULT_PREFS, GROUP_BY, dirWords, fixPrefs, ORDER_BY, STATUSES, STATUS_LABEL, VIEWS, VIEW_GROUP,
   Ctx, GroupBy, JobLine, Prefs, ViewKey, activeFilters, arrangeText, chipKind, csvTable, filterLines, groupLines,
   lineOf, viewOf, jobLanes, ROW_BY, sumFee, picksFor, CLEAR_FILTERS, arrangeShort, quickFilters, readyViews, rangeText, untilDate, poundsWhole, readPrefs, recordsText, sortLines, totals, whenText, workload,
 } from "../lib/jobsView";
@@ -27,7 +27,10 @@ import { useStaff } from "./staffKit";
 import { currentStage, orderedStages, stageMove } from "../lib/stageMove";
 import { downloadFile } from "./commsKit";
 import { readFlags, saveAs, toggleDefault, togglePin, viewLink } from "../lib/viewSettings";
-import { CopyViewLink, PinnedViews, SavedViewFlags, useOpeningView } from "./ViewExtras";
+import { CopyViewLink, FieldChips, FieldPicker, PinnedViews, SavedViewFlags, useOpeningView } from "./ViewExtras";
+import { CustomDef, displayValue } from "../lib/customFields";
+import { groupFields, isFieldId, shownFields, sortFields, valuesByKey } from "../lib/customView";
+import { useCustomDefs } from "./CustomFields";
 
 const PREFS_KEY = "pp.jobs.prefs";
 const GROUPS_KEY = "pp.jobs.groups";
@@ -38,7 +41,7 @@ const keep = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.str
 type SavedView = { name: string; view: ViewKey; group: GroupBy; prefs: Prefs; pin?: boolean; def?: boolean };
 const savedKey = (user: string) => `jobviews:${user.trim().toLowerCase() || "me"}`;
 const readSaved = (v: unknown): SavedView[] => (Array.isArray(v) ? v : []).filter((s) => s && typeof s.name === "string" && s.name.trim())
-  .map((s) => { const v = viewOf(s.view); const prefs = readPrefs(s.prefs); return { name: String(s.name).slice(0, 60), ...readFlags(s), view: v.view, group: (GROUP_BY.find(([k]) => k === s.group)?.[0] || "type") as GroupBy, prefs: v.compact ? { ...prefs, compact: true } : prefs }; }).slice(0, 30);
+  .map((s) => { const v = viewOf(s.view); const prefs = readPrefs(s.prefs); return { name: String(s.name).slice(0, 60), ...readFlags(s), view: v.view, group: (isFieldId(s.group) ? s.group : GROUP_BY.find(([k]) => k === s.group)?.[0] || "type") as GroupBy, prefs: v.compact ? { ...prefs, compact: true } : prefs }; }).slice(0, 30);
 
 /** How a job reads on a card or a row (client, type, deadline, stage, who): the same on the Jobs page and a client's Work page. */
 export function useJobCtx(): Ctx {
@@ -46,6 +49,7 @@ export function useJobCtx(): Ctx {
   const idx = useIndex();
   const today = todayIso();
   const settings = useMemo(() => readSettings(data.settings), [data.settings]);
+  const custom = useMemo(() => valuesByKey(data.customValues, "job"), [data.customValues]);
   return useMemo(() => {
     const stagesFor = (k: string) => idx.stagesByService.get(k) || [];
     return {
@@ -55,8 +59,9 @@ export function useJobCtx(): Ctx {
       doer: (j, n) => assigneeOf(data.clientStages, stagesFor(String(j.ServiceKey || "")), String(j.ClientKey || ""), String(j.ServiceKey || ""), n),
       owner: (j) => ownerOf(j, idx.clientByKey.get(String(j.ClientKey || ""))), hours: (j) => jobHours(j as { EstimateHours?: number; ServiceKey?: string }, data.services),
       waitingForClient: (j) => waitingForClient(j, stagesFor(String(j.ServiceKey || ""))), finalising: (j) => inFinalise(j),
+      custom: (k) => custom.get(k) || {},
     };
-  }, [idx, data.services, data.clientStages, settings.tightDays, today]);
+  }, [idx, data.services, data.clientStages, settings.tightDays, today, custom]);
 }
 
 export function JobsPage() {
@@ -71,8 +76,11 @@ export function JobsPage() {
 
   const [prefs, setPrefsState] = useState<Prefs>(() => readPrefs(load(PREFS_KEY)));
   const [groups, setGroupsState] = useState<Record<string, GroupBy>>(() => { const v = load(GROUPS_KEY); return v && typeof v === "object" ? v as Record<string, GroupBy> : {}; });
-  const group: GroupBy = GROUP_BY.some(([k]) => k === groups[view]) ? groups[view] : VIEW_GROUP[view];
-  const p: Prefs = { ...prefs, group };
+  const group: GroupBy = GROUP_BY.some(([k]) => k === groups[view]) || isFieldId(groups[view]) ? groups[view] : VIEW_GROUP[view];
+  const allDefs = useCustomDefs();
+  const defs = useMemo(() => allDefs.filter((d) => d.appliesTo === "job"), [allDefs]);
+  // a field that's been removed since the view was set up quietly falls back to the page's own settings
+  const p: Prefs = fixPrefs({ ...prefs, group }, defs, VIEW_GROUP[view]);
   const setPrefs = (patch: Partial<Prefs>) => setPrefsState((old) => { const next = { ...old, ...patch }; keep(PREFS_KEY, next); return next; });
   // old links: the Table view is the list with compact rows; jobs on a calendar are in Plan's Month view now
   useEffect(() => {
@@ -87,8 +95,8 @@ export function JobsPage() {
 
   const all = useMemo(() => (prefs.showDone ? (data.jobs as Row[]) : (idx.openJobs as Row[])).map((j) => lineOf(j, ctx, prefs)),
     [data.jobs, idx.openJobs, ctx, prefs.showDone, prefs.dateUse]); // eslint-disable-line react-hooks/exhaustive-deps
-  const lines = useMemo(() => sortLines(filterLines(all, p, today), p.order, p.order2, p.desc), [all, p.search, p.days, p.until, p.types, p.due, p.status, p.person, p.showDone, p.ignoreHolds, p.order, p.order2, p.desc, today]); // eslint-disable-line react-hooks/exhaustive-deps
-  const laned = useMemo(() => (view === "board" ? jobLanes(lines, p, today) : []), [view, lines, p.group, p.lane, p.sublane, today]); // eslint-disable-line react-hooks/exhaustive-deps
+  const lines = useMemo(() => sortLines(filterLines(all, p, today), p.order, p.order2, p.desc, defs), [all, p.search, p.days, p.until, p.types, p.due, p.status, p.person, p.showDone, p.ignoreHolds, p.order, p.order2, p.desc, today, defs]); // eslint-disable-line react-hooks/exhaustive-deps
+  const laned = useMemo(() => (view === "board" ? jobLanes(lines, p, today, defs) : []), [view, lines, p.group, p.lane, p.sublane, today, defs]); // eslint-disable-line react-hooks/exhaustive-deps
   const t = totals(lines);
   const typeOptions = useMemo(() => {
     const seen = new Map<string, string>();
@@ -113,7 +121,7 @@ export function JobsPage() {
   // a link to a view carries the page's view, its columns and every setting; the page opens with the default saved view once a visit
   const linkOf = () => viewLink(window.location.origin + window.location.pathname, viewHref(view), { view, group, prefs });
   useOpeningView("jobs", query, saved, (o) => {
-    const g = (GROUP_BY.find(([k]) => k === o.group)?.[0] || VIEW_GROUP[view]) as GroupBy;
+    const g = (isFieldId(o.group) ? o.group : GROUP_BY.find(([k]) => k === o.group)?.[0] || VIEW_GROUP[view]) as GroupBy;
     applySaved({ name: "", view, group: g, prefs: readPrefs(o.prefs) });
   }, applySaved, viewHref(view));
 
@@ -127,13 +135,13 @@ export function JobsPage() {
   const ready = readyViews(user || "", prefs);
   const countWith = (patch: Partial<Prefs>) => filterLines(all, { ...p, ...patch }, today).length;
   const controls = (
-    <JobsControls view={view} today={today} p={p} countWith={countWith} filtersOn={chips.length} ready={ready} setPrefs={setPrefs} setGroup={setGroup} typeOptions={typeOptions} people={people} me={user || ""}
+    <JobsControls view={view} today={today} p={p} defs={defs} countWith={countWith} filtersOn={chips.length} ready={ready} setPrefs={setPrefs} setGroup={setGroup} typeOptions={typeOptions} people={people} me={user || ""}
       saved={saved} isSaved={sameAs} onApply={applySaved} onDelete={(s) => saveViews(saved.filter((x) => x !== s))}
       onPin={(s) => saveViews(togglePin(saved, s.name))} onDefault={(s) => saveViews(toggleDefault(saved, s.name))} linkOf={linkOf}
       naming={naming} setNaming={setNaming} onSave={(name) => { saveViews(saveAs(saved, { name, view, group, prefs })); setNaming(false); }} />
   );
 
-  const exportCsv = () => downloadFile(new TextEncoder().encode("﻿" + toCsv(csvTable(lines))), `Jobs ${today}.csv`, "text/csv;charset=utf-8");
+  const exportCsv = () => downloadFile(new TextEncoder().encode("﻿" + toCsv(csvTable(lines, shownFields(defs, "job", p.fields)))), `Jobs ${today}.csv`, "text/csv;charset=utf-8");
   const openJob = (l: JobLine) => open({ kind: "job", key: l.key });
 
   return (
@@ -170,7 +178,7 @@ export function JobsPage() {
           </span>
         ))}
         {chips.length > 1 && <button type="button" className="linkbtn" onClick={() => setPrefs(CLEAR_FILTERS)}>Clear all</button>}
-        <span className="jb-arr">{arrangeText(view, p)}</span>
+        <span className="jb-arr">{arrangeText(view, p, defs)}</span>
       </div>
 
       {!lines.length ? (
@@ -179,10 +187,10 @@ export function JobsPage() {
           {all.length > 0 && chips.length > 0 && <button type="button" className="btn" onClick={() => setPrefs(CLEAR_FILTERS)}>Clear the filters</button>}
         </div>
       ) : view === "board" ? (laned.length
-        ? <BoardLanes lanes={laned} noun={["job", "jobs"]} render={(ls) => <BoardView lines={ls} colsFrom={lines} p={p} today={today} onOpen={openJob} />} />
-        : <BoardView lines={lines} p={p} today={today} onOpen={openJob} />)
+        ? <BoardLanes lanes={laned} noun={["job", "jobs"]} render={(ls) => <BoardView lines={ls} colsFrom={lines} p={p} defs={defs} today={today} onOpen={openJob} />} />
+        : <BoardView lines={lines} p={p} defs={defs} today={today} onOpen={openJob} />)
           : view === "workload" ? <WorkloadView lines={lines} today={today} weekHours={Object.values(settings.hours).reduce((s, h) => s + Number(h || 0), 0)} onOpen={openJob} />
-              : p.compact ? <CompactList lines={lines} p={p} today={today} onOpen={openJob} /> : <ListView lines={lines} p={p} today={today} onOpen={openJob} />}
+              : p.compact ? <CompactList lines={lines} p={p} defs={defs} today={today} onOpen={openJob} /> : <ListView lines={lines} p={p} defs={defs} today={today} onOpen={openJob} />}
     </div>
   );
 }
@@ -192,13 +200,18 @@ const viewHref = (v: ViewKey) => (v === "list" ? "#/jobs" : `#/jobs/${v}`);
 /* ---------------- the controls: in the secondary menu or the fold-out panel ---------------- */
 
 function JobsControls(props: {
-  view: ViewKey; today: string; p: Prefs; setPrefs: (x: Partial<Prefs>) => void; setGroup: (g: GroupBy) => void; typeOptions: [string, string][]; people: string[]; me: string;
+  view: ViewKey; today: string; p: Prefs; defs: CustomDef[]; setPrefs: (x: Partial<Prefs>) => void; setGroup: (g: GroupBy) => void; typeOptions: [string, string][]; people: string[]; me: string;
   countWith: (patch: Partial<Prefs>) => number; filtersOn: number; ready: SavedView[];
   saved: SavedView[]; isSaved: (s: SavedView) => boolean; onApply: (s: SavedView) => void; onDelete: (s: SavedView) => void;
   onPin: (s: SavedView) => void; onDefault: (s: SavedView) => void; linkOf: () => string;
   naming: boolean; setNaming: (b: boolean) => void; onSave: (name: string) => void;
 }) {
-  const { view, today, p, setPrefs, setGroup, typeOptions, people, me } = props;
+  const { view, today, p, defs, setPrefs, setGroup, typeOptions, people, me } = props;
+  const fieldGroupOpts = groupFields(defs, "job"), fieldSortOpts = sortFields(defs, "job");
+  const fieldOpts = (list: [string, string][], skip: (k: string) => boolean) => list.length > 0 && list.some(([k]) => !skip(k)) && (
+    <optgroup label="Your fields">{list.filter(([k]) => !skip(k)).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</optgroup>
+  );
+  const dir = dirWords(p.order, defs);
   const byDate = p.until !== "";
   const [name, setName] = useState("");
   const [folds, setFoldsState] = useState<Record<string, boolean>>(() => { const v = load(FOLDS_KEY); return v && typeof v === "object" ? v as Record<string, boolean> : {}; });
@@ -210,7 +223,7 @@ function JobsControls(props: {
   const [arranging, setArranging] = useState(false);
   const topRef = useRef<HTMLDivElement>(null);
   useDismiss(topRef, arranging, () => setArranging(false));
-  const arrangeChanged = (view === "board" && p.lane !== "none" && p.lane !== p.group) || (groupable && p.group !== VIEW_GROUP[view]) || (groupable && (p.order !== DEFAULT_PREFS.order || p.desc || p.order2 !== "")) || (view === "board" && (p.cardSize !== "comfortable" || p.hideEmpty)) || SHOW_OPTIONS.some(([k]) => !p.show[k]) || p.dateUse !== "next" || p.ignoreHolds || (view === "list" && p.compact) || (view !== "workload" && p.showDone);
+  const arrangeChanged = (view === "board" && p.lane !== "none" && p.lane !== p.group) || (groupable && p.group !== VIEW_GROUP[view]) || (groupable && (p.order !== DEFAULT_PREFS.order || p.desc || p.order2 !== "")) || (view === "board" && (p.cardSize !== "comfortable" || p.hideEmpty)) || SHOW_OPTIONS.some(([k]) => !p.show[k]) || p.fields.length > 0 || p.dateUse !== "next" || p.ignoreHolds || (view === "list" && p.compact) || (view !== "workload" && p.showDone);
   const fold = (k: string, d: boolean, title: string, summary: string, extra: ReactNode, body: ReactNode) => {
     const isOpen = isOpenFold(k, d);
     return (
@@ -232,27 +245,27 @@ function JobsControls(props: {
           <label className="jb-search"><Icon name="search" size={14} />
             <input className="input" aria-label="Search" type="search" value={p.search} onChange={(e) => setPrefs({ search: e.target.value })} placeholder="Search" title="Search clients or jobs" />
           </label>
-          <button type="button" className={`jb-arrbtn${arrangeChanged ? " changed" : ""}`} aria-label="Arrange" aria-expanded={arranging} aria-controls="jb-arrp" title={`Arrange: ${arrangeShort(view, p)}`} onClick={() => setArranging(!arranging)}><Icon name="sliders" size={16} /></button>
+          <button type="button" className={`jb-arrbtn${arrangeChanged ? " changed" : ""}`} aria-label="Arrange" aria-expanded={arranging} aria-controls="jb-arrp" title={`Arrange: ${arrangeShort(view, p, defs)}`} onClick={() => setArranging(!arranging)}><Icon name="sliders" size={16} /></button>
         </div>
         {arranging && (
           <div className="jb-arrp" id="jb-arrp" role="group" aria-label="Arrange">
             <div className="jb-arrh"><b>Arrange</b><button type="button" className="jb-x" aria-label="Close arrange" onClick={() => setArranging(false)}><Icon name="close" size={11} /></button></div>
             {groupable && (
               <label className="jb-field"><span>{view === "board" ? "Columns" : "Group by"}</span>
-                <select className="input" aria-label={view === "board" ? "Columns" : "Group by"} value={p.group} onChange={(e) => setGroup(e.target.value as GroupBy)}>{GROUP_BY.map(([k, l]) => <option key={k} value={k}>{k === "none" && view === "board" ? "One column" : l}</option>)}</select>
+                <select className="input" aria-label={view === "board" ? "Columns" : "Group by"} value={p.group} onChange={(e) => setGroup(e.target.value as GroupBy)}>{GROUP_BY.map(([k, l]) => <option key={k} value={k}>{k === "none" && view === "board" ? "One column" : l}</option>)}{fieldOpts(fieldGroupOpts, () => false)}</select>
               </label>
             )}
             {view === "board" && (
               <label className="jb-field"><span>Rows</span>
                 <select className="input" aria-label="Rows" value={p.lane === p.group ? "none" : p.lane} onChange={(e) => setPrefs({ lane: e.target.value as GroupBy, sublane: "none" })}>
-                  {ROW_BY.filter(([k]) => k === "none" || k !== p.group).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                  {ROW_BY.filter(([k]) => k === "none" || k !== p.group).map(([k, l]) => <option key={k} value={k}>{l}</option>)}{fieldOpts(fieldGroupOpts, (k) => k === p.group)}
                 </select>
               </label>
             )}
             {view === "board" && p.lane !== "none" && p.lane !== p.group && (
               <label className="jb-field"><span>Then by</span>
                 <select className="input" aria-label="Then by" value={subLaneOf(p.lane, p.sublane, p.group, "none")} onChange={(e) => setPrefs({ sublane: e.target.value as GroupBy })}>
-                  {ROW_BY.filter(([k]) => k === "none" || (k !== p.group && k !== p.lane)).map(([k, l]) => <option key={k} value={k}>{k === "none" ? "No sub-rows" : l}</option>)}
+                  {ROW_BY.filter(([k]) => k === "none" || (k !== p.group && k !== p.lane)).map(([k, l]) => <option key={k} value={k}>{k === "none" ? "No sub-rows" : l}</option>)}{fieldOpts(fieldGroupOpts, (k) => k === p.group || k === p.lane)}
                 </select>
               </label>
             )}
@@ -262,15 +275,15 @@ function JobsControls(props: {
             {groupable && (
               <div className="jb-field"><span>Order by</span>
                 <div className="vx-order">
-                  <select className="input" aria-label="Order by" value={p.order} onChange={(e) => { const order = e.target.value as Prefs["order"]; setPrefs({ order, ...(p.order2 === order ? { order2: "" as const } : {}) }); }}>{ORDER_BY.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
-                  <button type="button" className="btn small vx-dir" aria-label={`Direction: ${DESC_WORDS[p.order][p.desc ? 1 : 0]}. Reverse it`} title="Reverse the order" onClick={() => setPrefs({ desc: !p.desc })}>{DESC_WORDS[p.order][p.desc ? 1 : 0]}</button>
+                  <select className="input" aria-label="Order by" value={p.order} onChange={(e) => { const order = e.target.value as Prefs["order"]; setPrefs({ order, ...(p.order2 === order ? { order2: "" as const } : {}) }); }}>{ORDER_BY.map(([k, l]) => <option key={k} value={k}>{l}</option>)}{fieldOpts(fieldSortOpts, () => false)}</select>
+                  <button type="button" className="btn small vx-dir" aria-label={`Direction: ${dir[p.desc ? 1 : 0]}. Reverse it`} title="Reverse the order" onClick={() => setPrefs({ desc: !p.desc })}>{dir[p.desc ? 1 : 0]}</button>
                 </div>
               </div>
             )}
             {groupable && (
               <label className="jb-field"><span>Then order by</span>
                 <select className="input" aria-label="Then order by" value={p.order2} onChange={(e) => setPrefs({ order2: e.target.value as Prefs["order2"] })}>
-                  <option value="">Nothing else</option>{ORDER_BY.filter(([k]) => k !== p.order).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                  <option value="">Nothing else</option>{ORDER_BY.filter(([k]) => k !== p.order).map(([k, l]) => <option key={k} value={k}>{l}</option>)}{fieldOpts(fieldSortOpts, (k) => k === p.order)}
                 </select>
               </label>
             )}
@@ -296,6 +309,7 @@ function JobsControls(props: {
                 {SHOW_OPTIONS.map(([k, l]) => <label key={k}><input type="checkbox" checked={p.show[k]} onChange={(e) => setPrefs({ show: { ...p.show, [k]: e.target.checked } })} />{l}</label>)}
               </fieldset>
             )}
+            {view !== "workload" && <FieldPicker defs={defs} chosen={p.fields} set={(fields) => setPrefs({ fields })} showEmpty={p.showEmpty} setShowEmpty={(showEmpty) => setPrefs({ showEmpty })} where={view === "board" ? "on cards" : "in rows"} />}
             <div className="vx-foot"><CopyViewLink link={props.linkOf} /></div>
           </div>
         )}
@@ -547,7 +561,7 @@ const More = ({ l }: { l: JobLine }) => <JobActions l={l} className="jb-more" la
 /** On a client's own page every job is theirs: the card leads with the job, not the client's name. */
 const head = (l: JobLine, inClient?: boolean) => (inClient ? { main: l.type, sub: l.period || l.title } : { main: l.client, sub: `${l.type}${l.period ? ` · ${l.period}` : ""}` });
 
-export function JobCard({ l, p, onOpen, inClient }: { l: JobLine; p: Prefs; onOpen: (l: JobLine) => void; inClient?: boolean }) {
+export function JobCard({ l, p, onOpen, inClient, fields = [] }: { l: JobLine; p: Prefs; onOpen: (l: JobLine) => void; inClient?: boolean; fields?: CustomDef[] }) {
   const h = head(l, inClient);
   return (
     // a click anywhere on the card opens the job; its own buttons and menus keep doing their own thing
@@ -565,6 +579,7 @@ export function JobCard({ l, p, onOpen, inClient }: { l: JobLine; p: Prefs; onOp
         <More l={l} />
       </div>
       <div className="jb-c2"><DueChip l={l} />{l.urgent && <span className="jb-urgent"><Icon name="flag" size={11} />Urgent</span>}</div>
+      {fields.length > 0 && <FieldChips fields={fields} values={l.custom} showEmpty={p.showEmpty} />}
       {p.show.stage && p.cardSize !== "compact" && <Stage l={l} />}
       {p.cardSize !== "compact" && (p.show.records || p.show.status || p.show.fee) && (
         <div className="jb-c3">
@@ -579,27 +594,30 @@ export function JobCard({ l, p, onOpen, inClient }: { l: JobLine; p: Prefs; onOp
 
 /* ---------------- the views ---------------- */
 
-type ViewProps = { lines: JobLine[]; p: Prefs; today: string; onOpen: (l: JobLine) => void; inClient?: boolean };
+/** `defs`: the job fields, for grouping by one and showing the chosen ones. */
+type ViewProps = { lines: JobLine[]; p: Prefs; today: string; onOpen: (l: JobLine) => void; inClient?: boolean; defs?: CustomDef[] };
 
 /** `colsFrom`: every job on the page, so each row of a board split into rows shows the same columns in the same order. */
-export function BoardView({ lines, p, today, onOpen, inClient, colsFrom }: ViewProps & { colsFrom?: JobLine[] }) {
+export function BoardView({ lines, p, today, onOpen, inClient, colsFrom, defs = [] }: ViewProps & { colsFrom?: JobLine[] }) {
   const mine = colsFrom ? new Set(lines.map((l) => l.key)) : undefined;
-  const all = mine ? groupLines(colsFrom!, p.group, today).map((g) => { const ls = g.lines.filter((l) => mine.has(l.key)); return { ...g, lines: ls, fee: sumFee(ls) }; }) : groupLines(lines, p.group, today);
+  const fields = shownFields(defs, "job", p.fields);
+  const all = mine ? groupLines(colsFrom!, p.group, today, defs).map((g) => { const ls = g.lines.filter((l) => mine.has(l.key)); return { ...g, lines: ls, fee: sumFee(ls) }; }) : groupLines(lines, p.group, today, defs);
   const groups = mine && p.hideEmpty ? all.filter((g) => g.lines.length) : all;
   return (
     <div className="jb-board" style={{ gridTemplateColumns: `repeat(${groups.length}, minmax(232px, 1fr))`, ["--cols" as string]: groups.length }}>
       {groups.map((g) => (
         <section key={g.key} className={`jb-col${g.tone ? " " + g.tone : ""}`} aria-label={g.label}>
           <div className="jb-col-h"><h3>{g.label}</h3><span className="jb-cnt">{g.lines.length}</span>{p.show.fee && g.fee > 0 && <span className="jb-colv">{poundsWhole(g.fee)}</span>}</div>
-          {g.lines.map((l) => <JobCard key={l.key} l={l} p={p} onOpen={onOpen} inClient={inClient} />)}
+          {g.lines.map((l) => <JobCard key={l.key} l={l} p={p} onOpen={onOpen} inClient={inClient} fields={fields} />)}
         </section>
       ))}
     </div>
   );
 }
 
-export function ListView({ lines, p, today, onOpen, inClient }: ViewProps) {
-  const groups = groupLines(lines, p.group, today);
+export function ListView({ lines, p, today, onOpen, inClient, defs = [] }: ViewProps) {
+  const groups = groupLines(lines, p.group, today, defs);
+  const fields = shownFields(defs, "job", p.fields);
   return (
     <div className="jb-list">
       {groups.map((g) => (
@@ -610,7 +628,7 @@ export function ListView({ lines, p, today, onOpen, inClient }: ViewProps) {
               <thead><tr>
                 <th scope="col">{inClient ? "Job" : "Client and job"}</th><th scope="col">Next deadline</th>
                 {p.show.stage && <th scope="col">Stage</th>}{p.show.records && <th scope="col">Records</th>}{p.show.status && <th scope="col">Status</th>}
-                {p.show.team && <th scope="col">Who</th>}{p.show.fee && <th scope="col" className="num">Fee</th>}<th scope="col"><span className="sr-only">Actions</span></th>
+                {p.show.team && <th scope="col">Who</th>}{p.show.fee && <th scope="col" className="num">Fee</th>}{fields.map((d) => <th key={d.key} scope="col" className={d.type === "number" ? "num" : ""}>{d.label}</th>)}<th scope="col"><span className="sr-only">Actions</span></th>
               </tr></thead>
               <tbody>
                 {g.lines.map((l) => (
@@ -622,6 +640,7 @@ export function ListView({ lines, p, today, onOpen, inClient }: ViewProps) {
                     {p.show.status && <td><Status l={l} /></td>}
                     {p.show.team && <td><Who l={l} /></td>}
                     {p.show.fee && <td className="num">{l.fee ? poundsWhole(l.fee) : ""}</td>}
+                    {fields.map((d) => <td key={d.key} className={d.type === "number" ? "num" : ""}>{displayValue(d, l.custom[d.key] || "")}</td>)}
                     <td className="jb-act"><More l={l} /></td>
                   </tr>
                 ))}
@@ -635,8 +654,9 @@ export function ListView({ lines, p, today, onOpen, inClient }: ViewProps) {
 }
 
 /** The list with compact rows: every column on one line per job (once a separate Table view). */
-function CompactList({ lines, p, today, onOpen }: ViewProps) {
-  const groups = groupLines(lines, p.group, today);
+function CompactList({ lines, p, today, onOpen, defs = [] }: ViewProps) {
+  const groups = groupLines(lines, p.group, today, defs);
+  const fields = shownFields(defs, "job", p.fields);
   const d = (iso: string) => (iso ? fmtDate(iso) : "");
   return (
     <div className="jb-list">
@@ -648,7 +668,7 @@ function CompactList({ lines, p, today, onOpen }: ViewProps) {
               <thead><tr>
                 <th scope="col">Client</th><th scope="col">Job type</th><th scope="col">Period end</th><th scope="col">Next deadline</th><th scope="col">Internal</th><th scope="col">Statutory</th>
                 {p.show.stage && <><th scope="col">Stage</th><th scope="col">Last done</th></>}{p.show.records && <th scope="col">Records</th>}{p.show.status && <th scope="col">Status</th>}
-                {p.show.team && <><th scope="col">Who</th><th scope="col">Owner</th></>}<th scope="col" className="num">Fee</th><th scope="col"><span className="sr-only">Actions</span></th>
+                {p.show.team && <><th scope="col">Who</th><th scope="col">Owner</th></>}<th scope="col" className="num">Fee</th>{fields.map((d) => <th key={d.key} scope="col" className={d.type === "number" ? "num" : ""}>{d.label}</th>)}<th scope="col"><span className="sr-only">Actions</span></th>
               </tr></thead>
               <tbody>
                 {g.lines.map((l) => (
@@ -662,6 +682,7 @@ function CompactList({ lines, p, today, onOpen }: ViewProps) {
                     {p.show.status && <td><Status l={l} /></td>}
                     {p.show.team && <><td>{l.doer || <span className="muted">Not assigned</span>}</td><td>{l.owner}</td></>}
                     <td className="num">{l.fee ? poundsWhole(l.fee) : ""}</td>
+                    {fields.map((d) => <td key={d.key} className={d.type === "number" ? "num" : ""}>{displayValue(d, l.custom[d.key] || "")}</td>)}
                     <td className="jb-act"><More l={l} /></td>
                   </tr>
                 ))}

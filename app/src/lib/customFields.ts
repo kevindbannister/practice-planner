@@ -1,11 +1,12 @@
-// Your own fields on clients and jobs: monthly transactions, employees, bookkeeping standard, whatever the practice wants to record.
+// Your own fields on clients, jobs and tasks: monthly transactions, employees, bookkeeping standard, whatever the practice wants to record.
 // The definitions are a setting; the values live in their own list (one row per client or job), so no existing list changes.
 // Values are kept as text and read according to the field's type. They can be filtered on, exported and used as merge fields.
 import { Row } from "./schema";
 
 export type FieldType = "number" | "text" | "yesno" | "choice" | "date";
 export const FIELD_TYPE_LABEL: Record<FieldType, string> = { number: "Number", text: "Short text", yesno: "Yes / no", choice: "Choose one", date: "Date" };
-export type AppliesTo = "client" | "job";
+export type AppliesTo = "client" | "job" | "task";
+export const APPLIES_LABEL: Record<AppliesTo, string> = { client: "Clients", job: "Jobs", task: "Tasks" };
 export type CustomDef = { key: string; label: string; type: FieldType; appliesTo: AppliesTo; options: string[]; help: string };
 export const CUSTOM_FIELDS_KEY = "custom-fields";
 export const MAX_FIELDS = 40;
@@ -23,7 +24,7 @@ export function readDefs(raw: unknown): CustomDef[] {
     const label = s(o.label).slice(0, 80);
     const key = cleanKey(s(o.key) || label);
     const type = (["number", "text", "yesno", "choice", "date"] as const).find((t) => t === o.type);
-    const appliesTo: AppliesTo = o.appliesTo === "job" ? "job" : "client";
+    const appliesTo: AppliesTo = o.appliesTo === "job" || o.appliesTo === "task" ? o.appliesTo : "client";
     if (!label || !key || !type || seen.has(`${appliesTo}.${key}`)) continue;
     seen.add(`${appliesTo}.${key}`);
     const options = type === "choice" && Array.isArray(o.options) ? [...new Set(o.options.map(s).filter(Boolean))].slice(0, 30) : [];
@@ -48,7 +49,7 @@ export const removeDef = (defs: CustomDef[], appliesTo: AppliesTo, key: string):
 // ---- values
 
 export type Values = Record<string, string>;
-/** The stored values for one client or job, from the CustomValues list. */
+/** The stored values for one client, job or task, from the CustomValues list. */
 export function valuesOf(rows: Row[], kind: AppliesTo, entityKey: string): Values {
   const r = rows.find((x) => s(x.Kind) === kind && s(x.EntityKey) === entityKey);
   if (!r) return {};
@@ -87,7 +88,7 @@ export function saveValues(defs: CustomDef[], kind: AppliesTo, entityKey: string
   return existing ? { row: base, isNew: false } : { row: { Key: newKey("CV"), PracticeId: "", Kind: kind, EntityKey: entityKey, ClientKey: clientKey, ...base }, isNew: true };
 }
 
-/** Merge fields: {{client.custom.transactions}} and {{job.custom.x}}. Every defined field is present, blank where there is no value, so a missing one is reported, not "unknown". */
+/** Merge fields: {{client.custom.transactions}} and {{job.custom.x}} (tasks have none). Every defined field is present, blank where there is no value, so a missing one is reported, not "unknown". */
 export function mergeValues(defs: CustomDef[], kind: AppliesTo, values: Values): Record<string, string> {
   const out: Record<string, string> = {};
   for (const d of defs.filter((x) => x.appliesTo === kind)) {
