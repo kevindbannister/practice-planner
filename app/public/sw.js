@@ -3,9 +3,36 @@
 // The cache is used only when the network fails. It never touches sign-in, SharePoint, Microsoft Graph or /api: only this site's own files.
 const CACHE = "xproflow-shell-v1";
 self.addEventListener("install", () => self.skipWaiting());
-self.addEventListener("activate", (e) => e.waitUntil((async () => { for (const k of await caches.keys()) if (k !== CACHE) await caches.delete(k); await self.clients.claim(); })()));
+self.addEventListener("activate", (e) => e.waitUntil((async () => { for (const k of await caches.keys()) if (k !== CACHE && k !== SHARE) await caches.delete(k); await self.clients.claim(); })()));
+
+// Android's Share menu: photos, PDFs, Word and text files, and text or links, sent here as a form. They are kept on this phone only
+// (in the browser's own storage, not uploaded) until the app opens and you choose where they go; then they're saved and removed from here.
+const SHARE = "xproflow-share";
+const SHARE_MAX_FILES = 10, SHARE_MAX_BYTES = 25 * 1024 * 1024;
+async function receiveShare(request) {
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  try {
+    const form = await request.formData();
+    const c = await caches.open(SHARE);
+    const files = [], skipped = [];
+    for (const f of form.getAll("files")) {
+      if (!f || typeof f === "string") continue;
+      if (files.length >= SHARE_MAX_FILES || !f.size || f.size > SHARE_MAX_BYTES) { skipped.push(f.name || "file"); continue; }
+      await c.put(`/share/${id}/file/${files.length}`, new Response(f, { headers: { "Content-Type": f.type || "application/octet-stream" } }));
+      files.push({ name: f.name || `shared-${files.length + 1}`, type: f.type || "", size: f.size });
+    }
+    const text = (k) => String(form.get(k) || "").slice(0, 20000);
+    const meta = { id, at: new Date().toISOString(), title: text("title"), text: text("text"), url: text("url"), files, skipped };
+    await c.put(`/share/${id}/meta`, new Response(JSON.stringify(meta), { headers: { "Content-Type": "application/json" } }));
+    return Response.redirect(`${self.location.origin}/#/comms/share/${id}`, 303);
+  } catch {
+    return Response.redirect(`${self.location.origin}/#/comms/share/failed`, 303);
+  }
+}
+
 self.addEventListener("fetch", (e) => {
   const r = e.request, u = new URL(r.url);
+  if (r.method === "POST" && u.origin === self.location.origin && u.pathname === "/share-target") { e.respondWith(receiveShare(r)); return; }
   if (r.method !== "GET" || u.origin !== self.location.origin || u.pathname.startsWith("/api/") || u.pathname.startsWith("/.auth/") || u.pathname.startsWith("/portal") || u.pathname.startsWith("/accept")) return;
   e.respondWith((async () => {
     try {

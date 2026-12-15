@@ -166,3 +166,54 @@ export function clientChoices(clients: Row[], meetings: Row[], today: string, li
 export function meetingChoices(meetings: Row[], clientKey: string, limit = 8): Row[] {
   return meetings.filter((m) => s(m.ClientKey) === clientKey).sort((a, b) => s(b.When).localeCompare(s(a.When))).slice(0, limit);
 }
+
+// ------------------------------------------------------------------ things shared from a phone
+
+/** What the phone's Share menu sent, as the service worker keeps it until you choose where it goes. */
+export type SharedMeta = { id: string; at: string; title: string; text: string; url: string; files: { name: string; type: string; size: number }[]; skipped: string[] };
+
+export function readShared(raw: unknown): SharedMeta | null {
+  if (!raw || typeof raw !== "object") return null;
+  const o = raw as Record<string, unknown>;
+  if (typeof o.id !== "string" || !/^[a-z0-9]{4,40}$/.test(o.id)) return null;
+  const files = Array.isArray(o.files) ? o.files.filter((f) => f && typeof f.name === "string").map((f) => ({ name: String(f.name), type: s(f.type), size: Number(f.size) || 0 })) : [];
+  return { id: o.id, at: s(o.at), title: s(o.title), text: s(o.text), url: s(o.url), files, skipped: Array.isArray(o.skipped) ? o.skipped.map(String) : [] };
+}
+
+/** The text of a share: the text, with the link added if it isn't already in it. A phone often sends the title again as the first line. */
+export function sharedText(m: SharedMeta): string {
+  const text = m.text.trim(), url = m.url.trim();
+  return [text, url && !text.includes(url) ? url : ""].filter(Boolean).join("\n");
+}
+
+export type Suggestion = { clientKey: string; meetingKey?: string; why: string };
+type CalLike = { subject?: string; start: Date; end: Date; cancelled?: boolean; allDay?: boolean };
+
+const words = (x: string) => s(x).toLowerCase().replace(/&/g, " and ").replace(/['’.]/g, "").replace(/[^a-z0-9]+/g, " ").replace(/\b(limited|ltd|llp|plc|the|and)\b/g, " ").trim().split(/\s+/).filter((w) => w.length > 1);
+/** Whether an appointment's subject names a client: all the client's main words appear in it (so "Acme" matches "Acme Ltd year end"). */
+export function subjectNames(subject: string, clientName: string): boolean {
+  const have = new Set(words(subject)), want = words(clientName).filter((w) => !/^(mr|mrs|ms|miss|dr|mx)$/.test(w));
+  return want.length > 0 && want.every((w) => have.has(w)) && want.join("").length >= 3;
+}
+
+/** The client (and meeting) a note shared now most likely belongs to: a meeting in XProFlow from three hours ago to an hour
+ *  ahead, else an Outlook appointment in that window whose subject names exactly one client. Only ever a suggestion. */
+export function suggestFor(now: Date, o: { meetings: Row[]; clients: Row[]; events?: CalLike[] }): Suggestion | null {
+  const from = now.getTime() - 3 * 3600_000, to = now.getTime() + 3600_000;
+  const localIso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}T${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  const lo = localIso(new Date(from)), hi = localIso(new Date(to));
+  const near = o.meetings.filter((m) => s(m.ClientKey) && s(m.When).length >= 16 && s(m.When).slice(0, 16) >= lo && s(m.When).slice(0, 16) <= hi)
+    .sort((a, b) => Math.abs(new Date(s(a.When)).getTime() - now.getTime()) - Math.abs(new Date(s(b.When)).getTime() - now.getTime()));
+  if (near[0]) {
+    const c = o.clients.find((x) => x.Key === near[0].ClientKey);
+    return { clientKey: s(near[0].ClientKey), meetingKey: s(near[0].Key), why: `You have a meeting with ${s(c?.Title) || "this client"} at ${s(near[0].When).slice(11, 16)}.` };
+  }
+  const live = o.clients.filter((c) => s(c.Status) !== "Archived");
+  const events = (o.events || []).filter((e) => !e.cancelled && !e.allDay && e.start.getTime() <= to && e.end.getTime() >= from)
+    .sort((a, b) => Math.abs(a.start.getTime() - now.getTime()) - Math.abs(b.start.getTime() - now.getTime()));
+  for (const e of events) {
+    const hits = live.filter((c) => subjectNames(s(e.subject), s(c.Title)));
+    if (hits.length === 1) return { clientKey: s(hits[0].Key), why: `Your calendar has "${s(e.subject).slice(0, 80)}" at ${localIso(e.start).slice(11, 16)}.` };
+  }
+  return null;
+}

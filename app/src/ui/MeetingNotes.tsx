@@ -14,6 +14,7 @@ import { Icon, go } from "./bits";
 import { CommsTabs } from "./commsKit";
 import { useData, useIndex } from "./data";
 import { Incoming, buildNote, moveFiles, readPicked } from "./meetingNotesKit";
+import { WaitingShares } from "./ShareCapture";
 
 const sizeText = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
@@ -199,6 +200,7 @@ export function NotesInbox() {
           <input ref={input} type="file" multiple accept={ACCEPT} hidden aria-label="Photos or files to add" onChange={async (e) => { const f = [...(e.target.files || [])]; e.target.value = ""; if (f.length) await add(await readPicked(f)); }} />
         </div>
       </div>
+      <WaitingShares />
       {busy && <p className="muted" role="status">{busy}</p>}
       {error && <p className="error-text" role="alert">{error}</p>}
       <section className="card pad stack" aria-label="Notes waiting">
@@ -219,52 +221,72 @@ function InboxItem({ note }: { note: MeetingNote }) {
 }
 
 /** Choose the client (recent ones first) and then one of their meetings, or start a new meeting from the note. */
-export function FileTo({ note, onDone, suggestClient = "" }: { note: MeetingNote; onDone: (meetingKey: string) => void; suggestClient?: string }) {
-  const { data, create } = useData();
-  const idx = useIndex();
+export function FileTo({ note, onDone }: { note: MeetingNote; onDone: (meetingKey: string) => void }) {
   const fileNote = useFileNote();
-  const today = todayIso();
-  const { recent, rest } = clientChoices(data.clients, data.meetings, today);
-  const [client, setClient] = useState(note.ClientKey || suggestClient), [meeting, setMeeting] = useState(""), [busy, setBusy] = useState(false), [error, setError] = useState("");
-  const choices = client ? meetingChoices(data.meetings, client) : [];
-  const ensure = useEnsureFolder();
+  const target = useMeetingTarget();
+  const [pick, setPick] = useState<Pick>({ clientKey: note.ClientKey, meetingKey: "" }), [busy, setBusy] = useState(false), [error, setError] = useState("");
   const submit = async () => {
-    if (!client) return;
+    if (!pick.clientKey) return;
     setBusy(true); setError("");
     try {
-      let key = meeting, fresh: Row | undefined;
-      if (!key || key === "new") {
-        key = newKey("MT");
-        const when = note.Received.slice(0, 10) + "T" + (note.Received.slice(11, 16) || "09:00");
-        const c = idx.clientByKey.get(client);
-        fresh = await create("Meetings", { Key: key, Title: `Meeting: ${c?.Title || ""}`.slice(0, 250), ClientKey: client, Kind: "meeting", Template: "blank", Status: "done", When: when, Minutes: 30, Agenda: "[]", Decisions: "[]", Actions: "[]", Updated: new Date().toISOString() });
-      }
-      const folder = await ensure(key, client, fresh);
-      await fileNote(note, { meetingKey: key, clientKey: client, folder });
-      onDone(key);
+      const t = await target(pick.clientKey, pick.meetingKey, note.Received);
+      await fileNote(note, { meetingKey: t.meetingKey, clientKey: pick.clientKey, folder: t.folder });
+      onDone(t.meetingKey);
     } catch { setError("It couldn't be filed. Try again."); } finally { setBusy(false); }
   };
   return (
     <div className="mn-fileto stack" role="group" aria-label={`File ${note.Title}`}>
       <div className="row-wrap" style={{ alignItems: "flex-end" }}>
-        <label>Client
-          <select className="input" value={client} onChange={(e) => { setClient(e.target.value); setMeeting(""); }}>
-            <option value="">Choose…</option>
-            {recent.length > 0 && <optgroup label="Recent">{recent.map((c) => <option key={`r${c.Key}`} value={c.Key}>{c.Title}</option>)}</optgroup>}
-            <optgroup label="All clients">{rest.map((c) => <option key={c.Key} value={c.Key}>{c.Title}</option>)}</optgroup>
-          </select>
-        </label>
-        <label>Meeting
-          <select className="input" value={meeting} disabled={!client} onChange={(e) => setMeeting(e.target.value)}>
-            <option value="">A new meeting</option>
-            {choices.map((m) => <option key={String(m.Key)} value={String(m.Key)}>{templateFor(String(m.Template)).name} · {fmtDate(String(m.When).slice(0, 10))}</option>)}
-          </select>
-        </label>
-        <button type="button" className="btn primary" disabled={!client || busy} onClick={submit}>{busy ? "Filing…" : "File"}</button>
+        <ClientMeetingPicker value={pick} onChange={setPick} />
+        <button type="button" className="btn primary" disabled={!pick.clientKey || busy} onClick={submit}>{busy ? "Filing…" : "File"}</button>
       </div>
       {error && <p className="error-text" role="alert" style={{ margin: 0 }}>{error}</p>}
     </div>
   );
+}
+
+export type Pick = { clientKey: string; meetingKey: string };
+/** A client (recent ones first) and one of their meetings, or "a new meeting" (meetingKey ""). */
+export function ClientMeetingPicker({ value, onChange }: { value: Pick; onChange: (p: Pick) => void }) {
+  const { data } = useData();
+  const { recent, rest } = clientChoices(data.clients, data.meetings, todayIso());
+  const choices = value.clientKey ? meetingChoices(data.meetings, value.clientKey) : [];
+  return (
+    <>
+      <label>Client
+        <select className="input" value={value.clientKey} onChange={(e) => onChange({ clientKey: e.target.value, meetingKey: "" })}>
+          <option value="">Choose…</option>
+          {recent.length > 0 && <optgroup label="Recent">{recent.map((c) => <option key={`r${c.Key}`} value={c.Key}>{c.Title}</option>)}</optgroup>}
+          <optgroup label="All clients">{rest.map((c) => <option key={c.Key} value={c.Key}>{c.Title}</option>)}</optgroup>
+        </select>
+      </label>
+      <label>Meeting
+        <select className="input" value={value.meetingKey} disabled={!value.clientKey} onChange={(e) => onChange({ ...value, meetingKey: e.target.value })}>
+          <option value="">A new meeting</option>
+          {choices.map((m) => <option key={String(m.Key)} value={String(m.Key)}>{templateFor(String(m.Template)).name} · {fmtDate(String(m.When).slice(0, 10))}</option>)}
+        </select>
+      </label>
+    </>
+  );
+}
+
+/** "2026-12-15T14:30" in local time, from an ISO time. */
+const localWhen = (iso: string) => { const d = iso ? new Date(iso) : new Date(); const p = (n: number) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
+
+/** The meeting a note goes to, and its folder: an existing meeting, or a new one dated when the note was taken. */
+export function useMeetingTarget() {
+  const { create } = useData();
+  const idx = useIndex();
+  const ensure = useEnsureFolder();
+  return async (clientKey: string, meetingKey: string, at: string): Promise<{ meetingKey: string; folder: string }> => {
+    let key = meetingKey, fresh: Row | undefined;
+    if (!key) {
+      key = newKey("MT");
+      const c = idx.clientByKey.get(clientKey);
+      fresh = await create("Meetings", { Key: key, Title: `Meeting: ${c?.Title || ""}`.slice(0, 250), ClientKey: clientKey, Kind: "meeting", Template: "blank", Status: "done", When: localWhen(at), Minutes: 30, Agenda: "[]", Decisions: "[]", Actions: "[]", Updated: new Date().toISOString() });
+    }
+    return { meetingKey: key, folder: await ensure(key, clientKey, fresh) };
+  };
 }
 
 /** The folder for a meeting's files: kept on the meeting once made, so a later change of title or date doesn't split its files. */

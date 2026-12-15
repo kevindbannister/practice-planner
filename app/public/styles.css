@@ -8390,3 +8390,16 @@ html[data-text] .dtype-pick, html[data-text] .dtype-pick select { max-width: 100
 .mn-file { padding: 0 0 12px; }
 .mn-fileto { background: var(--surface-2); border: 1px solid var(--line-2); border-radius: 12px; padding: 12px; }
 .mn-fileto label { display: flex; flex-direction: column; gap: 4px; min-width: 200px; flex: 1 1 200px; }
+
+/* ---------- saving something shared from a phone ---------- */
+.share-page { max-width: 720px; }
+.share-files { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.share-files li { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.share-files img, .share-file-icon { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); display: flex; align-items: center; justify-content: center; color: var(--muted); }
+.share-file-name { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.share-where { align-self: flex-start; }
+.share-hint { margin: 0; padding: 8px 10px; border-radius: 10px; background: var(--blue-soft); color: var(--blue-ink); font-size: 14px; display: flex; gap: 6px; align-items: flex-start; }
+.share-pick { display: flex; flex-wrap: wrap; gap: 10px; }
+.share-pick label { display: flex; flex-direction: column; gap: 4px; flex: 1 1 220px; min-width: 0; }
+.share-actions { justify-content: space-between; }
+@media (max-width: 640px) { .share-actions .btn.primary { flex: 1 1 auto; justify-content: center; } .share-where { align-self: stretch; } .share-where button { flex: 1 1 0; } }
