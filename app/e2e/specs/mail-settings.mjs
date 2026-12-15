@@ -61,7 +61,7 @@ check('phone: reading pane alone', await page.locator('.mail-read').isVisible() 
 await page.screenshot({ path: `${base}/mail/phone.png` });
 await page.setViewportSize({ width: 1440, height: 900 });
 await page.goto(url('#/comms/letters')); await page.waitForTimeout(1500);
-check('letters live under Comms', /Comms/.test(await page.locator('.rail-slot .rail-head').innerText()) && (await page.locator('.rail-slot .rail-name').allInnerTexts()).join(',') === 'Letters and emails,Documents,Meetings and calls');
+check('letters live under Comms', /Comms/.test(await page.locator('.rail-slot .rail-head').innerText()) && (await page.locator('.rail-slot .rail-name').allInnerTexts()).join(',') === 'Letters and emails,Documents,Meetings and calls,Notes inbox');
 await page.goto(url('#/comms/payments')); await page.waitForTimeout(1500);
 check('payment reminders under Sales', /Sales/.test(await page.locator('.rail-slot .rail-head').innerText()) && (await page.locator('.rail-slot [aria-current="page"]').allInnerTexts()).some((t) => /tax reminders/.test(t)));
 check('no page errors', errs.length === 0, errs.join(' | '));

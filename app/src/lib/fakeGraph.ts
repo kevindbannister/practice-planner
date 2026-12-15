@@ -3,7 +3,7 @@
 import { BatchRequest, BatchResponse, Graph, GraphError, RawAnswer, rawAnswer } from "./graph";
 
 type Item = { id: string; fields: Record<string, unknown> };
-type List = { id: string; displayName: string; description?: string; columns: { name: string }[]; items: Item[]; nextItem: number };
+type List = { id: string; displayName: string; description?: string; columns: { name: string; short?: boolean }[]; items: Item[]; nextItem: number };
 type DriveFile = { id: string; name: string; path: string; size: number; at: string; data64?: string };
 type FakeMessage = { id: string; subject: string; to: string[]; html: string; attachments: { name: string; size: number }[] };
 type FakeEvent = { id: string; subject: string; start: string; end: string; showAs: string; isAllDay: boolean; categories: string[]; props: { id: string; value: string }[] };
@@ -63,7 +63,11 @@ export class FakeGraph implements Graph {
 
   // ---------------------------------------------------------------- OneNote (on the practice site)
   private on(): FakeOneNote { return (this.state.onenote ||= { notebooks: [], resources: {}, next: 1 }); }
-  private pageMeta(p: FakePage) { return { id: p.id, title: p.title, createdDateTime: p.created, lastModifiedDateTime: p.modified, links: { oneNoteWebUrl: { href: `https://example.sharepoint.com/onenote/${p.id}` }, oneNoteClientUrl: { href: `onenote:https://example.sharepoint.com/onenote/${p.id}` } } }; }
+  /** Like SharePoint: a single line of text over 255 characters fails the whole save. */
+  private checkLengths(list: List, fields: Record<string, unknown>): void {
+    for (const c of list.columns) if (c.short && typeof fields[c.name] === "string" && (fields[c.name] as string).length > 255) throw new GraphError(400, "Invalid request", "invalidRequest");
+  }
+  private pageMeta(p: FakePage) { return { id: p.id, title: p.title, createdDateTime: p.created, lastModifiedDateTime: p.modified, links: { oneNoteWebUrl: { href: `https://example.sharepoint.com/sites/practice/_layouts/15/Doc.aspx?sourcedoc={0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d}&action=edit&wd=target%28Meetings.one%7C5f6e7d8c-9b0a-4c1d-8e2f-3a4b5c6d7e8f%2F${encodeURIComponent(encodeURIComponent(p.title))}%7C${p.id}%2F%29&wdorigin=NavigationUrl` }, oneNoteClientUrl: { href: `onenote:https://example.sharepoint.com/onenote/${p.id}` } } }; }
   private findPage(id: string): FakePage | undefined { for (const nb of this.on().notebooks) for (const sec of nb.sections) { const p = sec.pages.find((x) => x.id === id); if (p) return p; } return undefined; }
   /** OneNote routes; undefined when the path isn't OneNote's. A raw answer is wrapped as { __raw }. */
   private oneNote(method: string, path: string, q: URLSearchParams, body?: unknown): unknown {
@@ -556,7 +560,7 @@ export class FakeGraph implements Graph {
           id: `list-${this.state.nextList++}`,
           displayName: body.displayName,
           description: body.description,
-          columns: [...BUILT_IN.map((name) => ({ name })), ...(body.columns || []).map((c: any) => ({ name: c.name }))],
+          columns: [...BUILT_IN.map((name) => ({ name, short: name === "Title" })), ...(body.columns || []).map((c: any) => ({ name: c.name, short: !!c.text && !c.text.allowMultipleLines }))],
           items: [],
           nextItem: 1,
         };
@@ -570,7 +574,7 @@ export class FakeGraph implements Graph {
       if (method === "GET") return { value: list.columns };
       if (method === "POST") {
         if (list.columns.some((c) => c.name === body.name)) throw new GraphError(409, "Column exists");
-        list.columns.push({ name: body.name });
+        list.columns.push({ name: body.name, short: !!body.text && !body.text.allowMultipleLines });
         this.save();
         return { name: body.name };
       }
@@ -594,6 +598,7 @@ export class FakeGraph implements Graph {
         for (const k of Object.keys(body.fields || {})) {
           if (!known.has(k)) throw new GraphError(400, `Field '${k}' is not recognized`);
         }
+        this.checkLengths(list, body.fields || {});
         const item: Item = {
           id: String(list.nextItem++),
           fields: { ...body.fields, Modified: new Date().toISOString(), Created: new Date().toISOString() },
@@ -621,6 +626,7 @@ export class FakeGraph implements Graph {
       const list = this.list(m[1]);
       const item = list.items.find((i) => i.id === m![2]);
       if (!item) throw new GraphError(404, "Item not found");
+      this.checkLengths(list, body);
       for (const [k, v] of Object.entries(body)) {
         if (v === null) delete item.fields[k];
         else item.fields[k] = v;

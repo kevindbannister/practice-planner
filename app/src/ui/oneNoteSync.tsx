@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { addScope, hasExtraScope } from "../lib/auth";
 import { GraphError } from "../lib/graph";
 import { KIND_NAMES, MeetingKind, readJson, templateFor } from "../lib/meetings";
-import { INBOX_FOLDER, MeetingNote, fingerprint, fromNoteRow, meetingFolder, safeName, siteItem, toNoteRow } from "../lib/meetingNotes";
+import { INBOX_FOLDER, TEXT_LIMIT, linkFields, MeetingNote, fingerprint, fromNoteRow, meetingFolder, safeName, siteItem, toNoteRow } from "../lib/meetingNotes";
 import {
   CONFIG_KEY, INBOX_SECTION, MEETINGS_SECTION, NOTEBOOK_NAME, NOTES_SCOPE, OneNoteConfig, PAGE_SELECT, PageInfo, SYNC_EVERY_MS, htmlToText, inkStrokes,
   mayReplaceText, meetingPageHtml, oneNoteBase, pageImages, pageTitle, planSync, readConfig, readPages, splitMultipart,
@@ -172,9 +172,9 @@ export function syncOneNote(ctx: Ctx, cfg: OneNoteConfig, take = ""): Promise<Sy
         const keepText = n.Key !== take && !mayReplaceText(n) && n.Text.trim() !== text.trim();
         const row = rowOf(n);
         const patch: Row = {
-          Title: (page.title || n.Title).slice(0, 250), SourceModified: page.lastModifiedDateTime, SourceUrl: page.webUrl || n.SourceUrl, SourceState: keepText ? "changed" : "",
+          Title: (page.title || n.Title).slice(0, 250), SourceModified: page.lastModifiedDateTime, ...linkFields(page.webUrl || n.SourceUrl), SourceState: keepText ? "changed" : "",
           Files: JSON.stringify(saved), Version: n.Version + 1, Updated: new Date().toISOString(), Fingerprint: fingerprint(text + saved.map((f) => `${f.name}:${f.size}`).join("|")),
-          ...(keepText ? {} : { Text: text, TextFrom: "onenote" }),
+          ...(keepText ? {} : { Text: text.slice(0, TEXT_LIMIT), TextFrom: "onenote" }),
         };
         if (row) await ctx.update("MeetingNotes", row, patch);
         if (keepText) out.kept++;

@@ -54,6 +54,7 @@ const pg = started.pages[0];
 check('a page is made in Meetings, titled with the date and client', started.pages.length === 1 && pg.title.includes(client.Title) && pg.title.startsWith('2026-12-15'), pg?.title);
 check('the page starts with the agenda', /Year-end planning/.test(pg?.html || ''));
 check('the meeting gets a OneNote note linked to the page', !!started.note && started.note.SourceId === pg.id);
+check('a long OneNote link (as on SharePoint) is saved in full', (started.note?.SourceLink || '').length > 255 && !started.note.SourceUrl, String((started.note?.SourceLink || '').length));
 
 // write on the page (typed and pen), then sync
 await page.evaluate((id) => window.__fakeGraph.oneNoteEdit(id, {

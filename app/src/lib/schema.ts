@@ -180,6 +180,8 @@ export const LISTS: ListDef[] = [
     columns: [
       t("Key", true), t("MeetingKey", true), t("ClientKey", true), t("Source"), t("SourceId", true), t("SourceUrl"), t("Status", true), t("SourceState"),
       t("Received"), t("SourceModified"), note("Text"), t("TextFrom"), note("Files"), t("Fingerprint"), n("Version"), t("AddedBy"), t("Updated"), t("PracticeId", true),
+      // OneNote's links to pages on SharePoint run past SourceUrl's 255 characters, so the link is kept here (SourceUrl only for short ones).
+      note("SourceLink"),
     ],
   },
   {

@@ -47,16 +47,21 @@ export function fromNoteRow(r: Row): MeetingNote {
   const tf = s(r.TextFrom);
   return {
     Key: s(r.Key), Title: s(r.Title), MeetingKey: s(r.MeetingKey), ClientKey: s(r.ClientKey), Source: SOURCES.includes(src) ? src : "upload",
-    SourceId: s(r.SourceId), SourceUrl: s(r.SourceUrl), Status: s(r.Status) === "filed" ? "filed" : "inbox",
+    SourceId: s(r.SourceId), SourceUrl: s(r.SourceLink) || s(r.SourceUrl), Status: s(r.Status) === "filed" ? "filed" : "inbox",
     SourceState: st === "changed" || st === "gone" ? st : "", Received: s(r.Received), SourceModified: s(r.SourceModified), Text: s(r.Text),
     TextFrom: (["typed", "file", "ai", "onenote"].includes(tf) ? tf : "") as MeetingNote["TextFrom"], files: readFiles(r.Files),
     Fingerprint: s(r.Fingerprint), Version: Number(r.Version) || 1, AddedBy: s(r.AddedBy), Updated: s(r.Updated),
   };
 }
 
+/** A single line of text in SharePoint holds at most 255 characters; a longer value makes the whole save fail ("Invalid request"). */
+export const SHORT_TEXT = 255;
+/** Where a note's link to its source (a OneNote page) is saved: always the long-text SourceLink, and SourceUrl too when it fits. */
+export const linkFields = (url: string) => ({ SourceLink: url, SourceUrl: url.length <= SHORT_TEXT ? url : "" });
+
 export function toNoteRow(n: MeetingNote): Row {
   return {
-    Key: n.Key, Title: n.Title.slice(0, 250), MeetingKey: n.MeetingKey, ClientKey: n.ClientKey, Source: n.Source, SourceId: n.SourceId, SourceUrl: n.SourceUrl,
+    Key: n.Key, Title: n.Title.slice(0, 250), MeetingKey: n.MeetingKey, ClientKey: n.ClientKey, Source: n.Source, SourceId: n.SourceId, ...linkFields(n.SourceUrl),
     Status: n.Status, SourceState: n.SourceState, Received: n.Received, SourceModified: n.SourceModified, Text: n.Text.slice(0, TEXT_LIMIT), TextFrom: n.TextFrom,
     Files: JSON.stringify(n.files), Fingerprint: n.Fingerprint, Version: n.Version, AddedBy: n.AddedBy, Updated: n.Updated,
   };

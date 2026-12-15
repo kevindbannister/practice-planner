@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   clientChoices, docxText, fileKind, fileProblem, fingerprint, fromNoteRow, inboxNotes, meetingChoices, meetingFolder, notesFor, notesText, safeName,
-  siteItem, titleFrom, toNoteRow, uniqueName, MeetingNote, MAX_FILE_BYTES,
+  siteItem, titleFrom, toNoteRow, uniqueName, MeetingNote, MAX_FILE_BYTES, linkFields,
 } from "../src/lib/meetingNotes";
 
 const note = (o: Partial<MeetingNote>): MeetingNote => ({
@@ -88,4 +88,14 @@ test("clients with recent meetings are offered first", () => {
   assert.deepEqual(recent.map((c) => c.Key), ["D", "B"]);
   assert.deepEqual(rest.map((c) => c.Key), ["A"]);
   assert.deepEqual(meetingChoices([{ ClientKey: "A", When: "2026-01-01", Key: 1 }, { ClientKey: "A", When: "2026-05-01", Key: 2 }, { ClientKey: "B", When: "2026-06-01", Key: 3 }], "A").map((m) => m.Key), [2, 1]);
+});
+
+test("a long OneNote link is kept in full without breaking SharePoint's 255-character text column", () => {
+  const long = "https://example.sharepoint.com/sites/x/_layouts/15/Doc.aspx?" + "a".repeat(400);
+  assert.deepEqual(linkFields("https://short"), { SourceLink: "https://short", SourceUrl: "https://short" });
+  assert.deepEqual(linkFields(long), { SourceLink: long, SourceUrl: "" });
+  const row = toNoteRow({ ...fromNoteRow({ Key: "k", Title: "t" }), SourceUrl: long });
+  assert.equal(row.SourceUrl, "");
+  assert.equal(fromNoteRow(row).SourceUrl, long);
+  assert.equal(fromNoteRow({ Key: "k", SourceUrl: "https://old" }).SourceUrl, "https://old"); // notes saved before SourceLink existed
 });

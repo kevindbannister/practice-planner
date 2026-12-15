@@ -1824,6 +1824,10 @@
     {
      "name": "PracticeId",
      "type": "text"
+    },
+    {
+     "name": "SourceLink",
+     "type": "note"
     }
    ]
   },
