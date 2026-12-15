@@ -69,6 +69,8 @@ export class FakeGraph implements Graph {
   private oneNote(method: string, path: string, q: URLSearchParams, body?: unknown): unknown {
     const m = path.match(/^\/sites\/[^/]+\/onenote\/(.+)$/);
     if (!m) return undefined;
+    const fail = this.oneNoteFails.shift();
+    if (fail) throw new GraphError(fail.status, fail.message, fail.code, `${method} ${path}`);
     const rest = m[1], on = this.on();
     const json = (o: unknown) => o;
     const newId = (k: string) => `${k}-${on.next++}`;
@@ -137,6 +139,9 @@ export class FakeGraph implements Graph {
     sec.pages.push(page); this.save();
     return page.id;
   }
+  /** Demo/tests: the next OneNote requests fail with these answers, one each. */
+  oneNoteFails: { status: number; code?: string; message: string }[] = [];
+  oneNoteFail(...answers: { status: number; code?: string; message: string }[]): void { this.oneNoteFails.push(...answers); }
   oneNoteDelete(pageId: string): void {
     for (const nb of this.on().notebooks) for (const sec of nb.sections) sec.pages = sec.pages.filter((p) => p.id !== pageId);
     this.save();

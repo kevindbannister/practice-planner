@@ -22,11 +22,26 @@ export const oneNoteAllowed = () => isDemo() || hasExtraScope(NOTES_SCOPE);
 /** Plain words for what went wrong talking to OneNote. */
 export function oneNoteError(e: unknown): string {
   if (e instanceof GraphError) {
-    if (e.status === 401 || e.status === 403) return "Microsoft didn't let XProFlow use OneNote. Sign in again with Connect OneNote, and allow it when asked.";
-    if (e.status === 404) return "The notebook or section couldn't be found. It may have been moved or deleted: set it up again.";
-    if (e.status === 429 || e.status === 503) return "OneNote is busy. It will try again shortly.";
+    // Microsoft's own reason (a status, a code and a short message: never note content) so a problem can be pinned down.
+    const said = ` (Microsoft said: ${e.status}${e.code ? ` ${e.code}` : ""}${e.message ? ` – ${e.message.slice(0, 160)}` : ""})`;
+    if (e.path && !e.path.includes("/onenote/")) return "Saving it in XProFlow or SharePoint didn't work." + said;
+    if (e.status === 401 || e.status === 403) return "Microsoft didn't let XProFlow use OneNote. Sign in again with Connect OneNote, and allow it when asked." + said;
+    if (e.status === 404) return "The notebook or section couldn't be found. It may have been moved or deleted, or OneNote hasn't caught up with a new one yet: try again in a minute, or set it up again." + said;
+    if (e.status === 429 || e.status >= 500) return "OneNote is busy or having a problem. Try again in a few minutes." + said;
+    if (e.code === "10008" || /5,?000/.test(e.message)) return "Microsoft won't list OneNote pages because the site's document library holds more than 5,000 OneNote items." + said;
+    return "OneNote turned the request down." + said;
   }
-  return "OneNote couldn't be reached. Check your connection and try again.";
+  if (e instanceof TypeError && /fetch|network/i.test(e.message)) return "OneNote couldn't be reached. Check your connection and try again.";
+  return `Something went wrong: ${e instanceof Error ? e.message.slice(0, 160) : String(e).slice(0, 160)}`;
+}
+
+/** Microsoft's OneNote service often answers a first request with a passing server error; try once more after a pause. */
+async function again<T>(f: () => Promise<T>): Promise<T> {
+  try { return await f(); } catch (e) {
+    if (!(e instanceof GraphError) || !(e.status >= 500 || e.status === 404)) throw e;
+    await new Promise((r) => setTimeout(r, 2500));
+    return f();
+  }
 }
 
 type Ctx = { store: SharePointStore; data: { meetingNotes: Row[]; meetings: Row[]; clients: Row[] }; create: (l: "MeetingNotes", r: Row) => Promise<Row>; update: (l: "MeetingNotes" | "Meetings", row: Row, patch: Row) => Promise<void>; user: string };
@@ -114,19 +129,21 @@ async function readPage(store: SharePointStore, page: PageInfo): Promise<{ text:
 }
 
 let running: Promise<SyncResult> | null = null;
-export type SyncResult = { added: number; updated: number; gone: number; kept: number; error?: string };
+export type SyncResult = { added: number; updated: number; gone: number; kept: number; failed?: number; error?: string };
 
 /** Copy new and changed pages into XProFlow. Safe to call twice at once (the second waits for the first). */
 export function syncOneNote(ctx: Ctx, cfg: OneNoteConfig, take = ""): Promise<SyncResult> {
   if (running) return take ? running.then(() => syncOneNote(ctx, cfg, take)) : running;
   running = (async () => {
-    const out: SyncResult = { added: 0, updated: 0, gone: 0, kept: 0 };
+    const out: Required<Omit<SyncResult, "error">> & { error?: string } = { added: 0, updated: 0, gone: 0, kept: 0, failed: 0 };
+    let step = "list the pages in the Meetings section";
     try {
       const base = oneNoteBase(ctx.store.siteId);
-      const pages = [
-        ...readPages(await ctx.store.graph.getAll(`${base}/sections/${cfg.meetingsSectionId}/pages?${PAGE_SELECT}`), "meetings"),
-        ...readPages(await ctx.store.graph.getAll(`${base}/sections/${cfg.inboxSectionId}/pages?${PAGE_SELECT}`), "inbox"),
-      ];
+      const meetingPages = readPages(await again(() => ctx.store.graph.getAll(`${base}/sections/${cfg.meetingsSectionId}/pages?${PAGE_SELECT}`)), "meetings");
+      step = "list the pages in the Inbox section";
+      const inboxPages = readPages(await again(() => ctx.store.graph.getAll(`${base}/sections/${cfg.inboxSectionId}/pages?${PAGE_SELECT}`)), "inbox");
+      const pages = [...meetingPages, ...inboxPages];
+      step = "copy the pages";
       const notes = ctx.data.meetingNotes.map(fromNoteRow);
       const plan = planSync(pages, notes);
       if (take && !plan.refresh.some((x) => x.note.Key === take)) {
@@ -145,7 +162,7 @@ export function syncOneNote(ctx: Ctx, cfg: OneNoteConfig, take = ""): Promise<Sy
         return folder;
       };
       const copy = async (n: MeetingNote, page: PageInfo) => {
-        const read = await readPage(ctx.store, page);
+        const read = await again(() => readPage(ctx.store, page));
         const boiler = templateLines(meetingOf(n));
         const written = read.text.split("\n").some((l) => l.trim() && !boiler.has(l.trim()));
         const text = written ? read.text : "";
@@ -162,8 +179,12 @@ export function syncOneNote(ctx: Ctx, cfg: OneNoteConfig, take = ""): Promise<Sy
         if (row) await ctx.update("MeetingNotes", row, patch);
         if (keepText) out.kept++;
       };
-      for (const { note, page } of [...plan.refresh, ...plan.back]) { await copy(note, page); out.updated++; }
-      for (const page of plan.add) {
+      // One page that can't be read doesn't stop the others; the first problem is reported, and the page is tried again next time.
+      const each = async (title: string, f: () => Promise<void>) => {
+        try { await f(); } catch (e) { out.failed++; if (!out.error) out.error = `"${title.slice(0, 60)}" couldn't be copied. ${oneNoteError(e)}`; }
+      };
+      for (const { note, page } of [...plan.refresh, ...plan.back]) await each(page.title, async () => { await copy(note, page); out.updated++; });
+      for (const page of plan.add) await each(page.title, async () => {
         const now = new Date().toISOString();
         const n: MeetingNote = {
           Key: newKey("MN"), Title: page.title || "OneNote page", MeetingKey: "", ClientKey: "", Source: "onenote", SourceId: page.id, SourceUrl: page.webUrl, Status: "inbox",
@@ -173,11 +194,11 @@ export function syncOneNote(ctx: Ctx, cfg: OneNoteConfig, take = ""): Promise<Sy
         ctx.data.meetingNotes = [...ctx.data.meetingNotes, row]; // so copy() can find it straight away
         await copy(n, page);
         out.added++;
-      }
+      });
       for (const n of plan.gone) { const row = rowOf(n); if (row) { await ctx.update("MeetingNotes", row, { SourceState: "gone", Updated: new Date().toISOString() }); out.gone++; } }
       try { localStorage.setItem(LAST_SYNC, new Date().toISOString()); } catch { /* fine */ }
     } catch (e) {
-      out.error = oneNoteError(e);
+      out.error = `XProFlow couldn't ${step}. ${oneNoteError(e)}`;
     }
     return out;
   })().finally(() => { running = null; });
@@ -230,9 +251,9 @@ export function OneNoteCard() {
   const act = async (label: string, f: () => Promise<void>) => { setBusy(label); setError(""); setMsg(""); try { await f(); } catch (e) { setError(oneNoteError(e)); } finally { setBusy(""); setWhen(lastSync()); } };
   const syncNow = () => act("Syncing…", async () => {
     const r = await one.sync();
-    if (r.error) { setError(r.error); return; }
+    if (r.error) setError(r.error);
     const bits = [r.added && `${r.added} new page${r.added === 1 ? "" : "s"}`, r.updated && `${r.updated} updated`, r.gone && `${r.gone} no longer in OneNote`, r.kept && `${r.kept} kept as corrected here`].filter(Boolean);
-    setMsg(bits.length ? `Synced: ${bits.join(", ")}.` : "Synced: nothing new.");
+    if (bits.length || !r.error) setMsg(bits.length ? `Synced: ${bits.join(", ")}.` : "Synced: nothing new.");
   });
   return (
     <section className="card pad stack" aria-labelledby="on-h">

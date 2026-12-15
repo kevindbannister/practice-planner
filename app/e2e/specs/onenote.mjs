@@ -31,6 +31,15 @@ check('the "Client Meetings" notebook with Meetings and Inbox is made, and remem
 await box.getByRole('button', { name: 'Set up the notebook' }).count().then((n) => check('then it offers Sync now instead', n === 0));
 check('Sync now is offered', await box.getByRole('button', { name: 'Sync now' }).count() === 1);
 
+// OneNote's passing server errors are tried again; anything else says what Microsoft said and where
+await page.evaluate(() => window.__fakeGraph.oneNoteFail({ status: 502, message: 'Bad gateway' }));
+await box.getByRole('button', { name: 'Sync now' }).click(); await page.waitForTimeout(4500);
+check('a passing server error is tried again', /Synced: nothing new/.test(await box.locator('[role=status]').innerText().catch(() => '')) && await box.locator('[role=alert]').count() === 0);
+await page.evaluate(() => window.__fakeGraph.oneNoteFail({ status: 400, code: '20117', message: 'An invalid request' }));
+await box.getByRole('button', { name: 'Sync now' }).click(); await page.waitForTimeout(2000);
+const failText = await box.locator('[role=alert]').innerText().catch(() => '');
+check('a refusal says which step and what Microsoft said', /couldn't list the pages in the Meetings section/.test(failText) && /Microsoft said: 400 20117 – An invalid request/.test(failText), failText);
+
 // start the meeting's page
 await page.goto(url('#/comms/meetings/e2e-on-m')); await page.waitForTimeout(2000);
 const card = page.locator('section[aria-labelledby="mn-h"]');
