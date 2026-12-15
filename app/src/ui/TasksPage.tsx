@@ -13,7 +13,7 @@ import { FILTERS, GroupBy, childProgress, filterCounts, filterTasks, groupTasks 
 import { START_KEY, readStartRules } from "../lib/jobBands";
 import { isJobItem, jobKeyOf, nestUnderJobs, readyJobItems } from "../lib/work/jobItems";
 import {
-  DEFAULT_TASK_PREFS, PRIORITIES, TASK_GROUPS, TASK_ROWS, taskLanes, TASK_VIEWS, TaskPrefs, TaskView, clearTaskFilters, readTaskPrefs, readyTaskViews,
+  DEFAULT_TASK_PREFS, PRIORITIES, SUBTASKS, TASK_CARD_SIZES, TASK_DESC, TASK_ORDER, orderTasks, withSubtasks, TASK_GROUPS, TASK_ROWS, taskLanes, TASK_VIEWS, TaskPrefs, TaskView, clearTaskFilters, readTaskPrefs, readyTaskViews,
   taskArrangeShort, taskArrangeText, taskChips, taskCsv, taskQuick, taskTotals, taskViewHref, taskViewOf,
 } from "../lib/work/taskPage";
 import { toCsv } from "../lib/timeReports";
@@ -29,18 +29,20 @@ import { BulkAdd, QuickAdd, TaskLine, UndoBar, useTaskChanges } from "./taskKit"
 import { BoardView, MindMapView, TableView, TimelineView } from "./ClientTaskViews";
 import { BoardLanes } from "./BoardLanes";
 import { Switch, useDismiss } from "./JobsPage";
+import { readFlags, saveAs, toggleDefault, togglePin, viewLink } from "../lib/viewSettings";
+import { CopyViewLink, PinnedViews, SavedViewFlags, useOpeningView } from "./ViewExtras";
 
 const PREFS_KEY = "pp.tasks.prefs";
 const load = (k: string): unknown => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : undefined; } catch { return undefined; } };
 const keep = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* this visit only */ } };
 
-type SavedView = { name: string; view: TaskView; prefs: TaskPrefs };
+type SavedView = { name: string; view: TaskView; prefs: TaskPrefs; pin?: boolean; def?: boolean };
 const savedKey = (user: string) => `taskviews:${user.trim().toLowerCase() || "me"}`;
 const readSaved = (v: unknown): SavedView[] => (Array.isArray(v) ? v : []).filter((s) => s && typeof s.name === "string" && s.name.trim())
-  .map((s) => { const v = taskViewOf(s.view); const prefs = readTaskPrefs(s.prefs); return { name: String(s.name).slice(0, 60), view: v.view, prefs: v.compact ? { ...prefs, compact: true } : prefs }; }).slice(0, 30);
+  .map((s) => { const v = taskViewOf(s.view); const prefs = readTaskPrefs(s.prefs); return { name: String(s.name).slice(0, 60), ...readFlags(s), view: v.view, prefs: v.compact ? { ...prefs, compact: true } : prefs }; }).slice(0, 30);
 
 export function TasksPage() {
-  const { parts } = useRoute();
+  const { parts, query } = useRoute();
   const { view } = taskViewOf(parts[2]);
   const { data, user, saveSetting, reload } = useData();
   const k = useTaskChanges();
@@ -74,12 +76,14 @@ export function TasksPage() {
       ? applyExtra(allJobs, q.ex, today, clientTitle).filter((j) => q.show !== "overdue" || (!!j.dueDate && j.dueDate < today)) : [];
     return { tasks, jobs };
   };
-  const { tasks: shown, jobs: jobItems } = useMemo(() => pick(p), [allTasks, allJobs, p, blocked, data.clients, today]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { tasks: picked, jobs: jobItems } = useMemo(() => pick(p), [allTasks, allJobs, p, blocked, data.clients, today]); // eslint-disable-line react-hooks/exhaustive-deps
+  const shown = useMemo(() => withSubtasks(picked, p.subtasks), [picked, p.subtasks]);
   const countWith = (q: TaskPrefs) => { const r = pick(q); return r.tasks.length + r.jobs.length; };
   const itemsRaw = useMemo(() => [...jobItems, ...nestUnderJobs(shown, jobItems)], [jobItems, shown]);
   // every item says whose it is, except in the list grouped by client (its headings say so)
   const byClient = (view === "list" && !p.compact && p.group === "client") || (view === "map" && p.mapGroup === "client");
   const items = useMemo(() => itemsRaw.map((t) => (t.clientKey && !byClient ? { ...t, title: `${clientTitle(t.clientKey)} · ${t.title}` } : t)), [itemsRaw, byClient, data.clients]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sortIt = <T extends WorkTask>(ts: T[]) => orderTasks(ts, p.order, p.order2, p.desc);
   const t = taskTotals(itemsRaw, today);
   const counts = filterCounts(applyExtra(allTasks, p.ex, today, clientTitle), today, blocked);
 
@@ -89,6 +93,8 @@ export function TasksPage() {
   const ready = readyTaskViews(me, p);
   const applySaved = (s: SavedView) => { setPrefs(s.prefs); if (s.view !== view) window.location.hash = taskViewHref(s.view); };
   const sameAs = (s: SavedView) => s.view === view && JSON.stringify(s.prefs) === JSON.stringify(p);
+  const linkOf = () => viewLink(window.location.origin + window.location.pathname, taskViewHref(view), { view, prefs: p });
+  useOpeningView("tasks", query, saved, (o) => setPrefs(readTaskPrefs(o.prefs)), applySaved, taskViewHref(view));
 
   const menuSlot = useMenuExtraSlot();
   const folded = useSideFolded();
@@ -100,15 +106,18 @@ export function TasksPage() {
     <TasksControls view={view} p={p} setPrefs={setPrefs} patch={patch} setEx={setEx} me={me} countWith={countWith} filtersOn={chips.length} counts={counts}
       clients={data.clients} people={peopleOf(allTasks)} ready={ready} saved={saved} isSaved={sameAs} onApply={applySaved}
       onDelete={(s) => saveViews(saved.filter((x) => x !== s))} naming={naming} setNaming={setNaming}
-      onSave={(name) => { saveViews([...saved.filter((s) => s.name !== name), { name, view, prefs: p }]); setNaming(false); }} />
+      onPin={(s) => saveViews(togglePin(saved, s.name))} onDefault={(s) => saveViews(toggleDefault(saved, s.name))} linkOf={linkOf}
+      onSave={(name) => { saveViews(saveAs(saved, { name, view, prefs: p })); setNaming(false); }} />
   );
 
   const exportCsv = () => downloadFile(new TextEncoder().encode("﻿" + toCsv(taskCsv(itemsRaw, clientTitle, jobTitle))), `Tasks ${today}.csv`, "text/csv;charset=utf-8");
   const change = (key: string, spec: Parameters<typeof k.one>[1], label: string) => void k.one(key, spec, label);
+  const board = { sortBy: sortIt, hideEmpty: p.hideEmpty, small: p.cardSize === "compact" };
   const common = { tasks: items, change, toggle: (x: WorkTask) => void k.toggle(x), jobTitle };
   const jobLine = (x: WorkTask) => [x.jobKey ? `Job: ${jobTitle(x.jobKey)}` : "", x.followUpDate ? `Follow up ${x.followUpDate}` : "", x.blockedReason ? `Blocked: ${x.blockedReason}` : ""].filter(Boolean).join(" · ");
-  const groups = groupTasks(p.group === "none" ? items.filter((x) => !x.parentKey || !items.some((q) => q.key === x.parentKey)) : items, p.group, { today, jobTitle, clientTitle });
-  const kids = (key: string) => items.filter((x) => x.parentKey === key);
+  const nest = p.group === "none" && p.subtasks === "nested";
+  const groups = groupTasks(nest ? items.filter((x) => !x.parentKey || !items.some((q) => q.key === x.parentKey)) : items, p.group, { today, jobTitle, clientTitle }).map((g) => ({ ...g, tasks: sortIt(g.tasks) }));
+  const kids = (key: string) => sortIt(items.filter((x) => x.parentKey === key));
   const mapGroups = useMemo(() => { const g = groupTasks(items, p.mapGroup, { today, jobTitle, clientTitle }); return p.mapGroup === "job" && jobItems.length ? g.map((x) => ({ ...x, label: "" })) : g; }, [items, p.mapGroup, jobItems]); // eslint-disable-line react-hooks/exhaustive-deps
   const line = (x: WorkTask, nested = false) => isJobItem(x) ? (
     <li key={x.key} className="tk-jobrow" onClick={() => open({ kind: "job", key: jobKeyOf(x) })}>
@@ -117,7 +126,7 @@ export function TasksPage() {
       {x.owner && <span className="muted">{x.owner}</span>}
       {x.dueDate && <span className={`chip${x.dueDate < today ? " red" : ""}`}>{x.dueDate < today ? "Was due" : "Due"} {fmtDate(x.dueDate, { year: false })}</span>}
     </li>
-  ) : <TaskLine key={x.key} t={nested ? x : { ...x, parentKey: p.group === "none" ? "" : x.parentKey }} onToggle={() => void k.toggle(x)} onPriority={(pr) => void k.one(x.key, { priority: pr }, "Priority set")} onDue={(d) => void k.one(x.key, { due: d || null }, "Due date set")} subline={jobLine(x)} childCount={childProgress(k.rows, x.key)} />;
+  ) : <TaskLine key={x.key} t={nested ? x : { ...x, parentKey: nest ? "" : x.parentKey }} onToggle={() => void k.toggle(x)} onPriority={(pr) => void k.one(x.key, { priority: pr }, "Priority set")} onDue={(d) => void k.one(x.key, { due: d || null }, "Due date set")} subline={jobLine(x)} childCount={childProgress(k.rows, x.key)} />;
 
   return (
     <div className="page jb-page tk-page">
@@ -164,8 +173,8 @@ export function TasksPage() {
           {chips.length > 0 && <button type="button" className="btn" onClick={() => setPrefs(clearTaskFilters(p))}>Clear the filters</button>}
         </div>
       ) : view === "board" ? (p.lane !== "none"
-        ? <BoardLanes lanes={taskLanes(items, p, { today, jobTitle, clientTitle })} noun={["item", "items"]} render={(ts) => <BoardView {...common} tasks={ts} />} />
-        : <BoardView {...common} />)
+        ? <BoardLanes lanes={taskLanes(items, p, { today, jobTitle, clientTitle })} noun={["item", "items"]} render={(ts) => <BoardView {...common} {...board} tasks={ts} />} />
+        : <BoardView {...common} {...board} />)
         : view === "timeline" ? <TimelineView {...common} />
             : view === "map" ? <MindMapView client="All clients" groups={mapGroups} />
               : p.compact ? <TableView {...common} />
@@ -174,7 +183,7 @@ export function TasksPage() {
                     {groups.map((g) => (
                       <section key={g.key} className="cu-group tk-group" data-status={p.group === "status" ? g.key : undefined} aria-label={g.label || "Tasks"}>
                         {g.label && <h3 className="cu-gh"><span className="cu-pill">{p.group === "status" ? statusLabel(g.label) : g.label}</span> <span className="cu-count">{g.tasks.length}</span></h3>}
-                        <ul className="plain" style={{ margin: 0 }}>{g.tasks.map((x) => <span key={x.key} style={{ display: "contents" }}>{line(x)}{p.group === "none" && kids(x.key).map((c) => line(c, true))}</span>)}</ul>
+                        <ul className="plain" style={{ margin: 0 }}>{g.tasks.map((x) => <span key={x.key} style={{ display: "contents" }}>{line(x)}{nest && kids(x.key).map((c) => line(c, true))}</span>)}</ul>
                       </section>
                     ))}
                   </div>
@@ -193,8 +202,10 @@ function TasksControls(props: {
   countWith: (q: TaskPrefs) => number; filtersOn: number; counts: Record<string, number>; clients: Row[]; people: string[];
   ready: SavedView[]; saved: SavedView[]; isSaved: (s: SavedView) => boolean; onApply: (s: SavedView) => void; onDelete: (s: SavedView) => void;
   naming: boolean; setNaming: (b: boolean) => void; onSave: (name: string) => void;
+  onPin: (s: SavedView) => void; onDefault: (s: SavedView) => void; linkOf: () => string;
 }) {
   const { view, p, setPrefs, patch, setEx, me } = props;
+  const sorts = view === "list" ? !p.compact : view === "board";
   const [name, setName] = useState("");
   const [folds, setFoldsState] = useState<Record<string, boolean>>(() => { const v = load(FOLDS_KEY); return v && typeof v === "object" ? v as Record<string, boolean> : {}; });
   const isOpenFold = (k: string, d: boolean) => (typeof folds[k] === "boolean" ? folds[k] : d);
@@ -202,7 +213,7 @@ function TasksControls(props: {
   const [arranging, setArranging] = useState(false);
   const topRef = useRef<HTMLDivElement>(null);
   useDismiss(topRef, arranging, () => setArranging(false));
-  const arrangeChanged = (view === "list" && (p.compact || p.group !== DEFAULT_TASK_PREFS.group)) || (view === "map" && p.mapGroup !== DEFAULT_TASK_PREFS.mapGroup) || (view === "board" && p.lane !== "none") || p.withJobs;
+  const arrangeChanged = (view === "list" && (p.compact || p.group !== DEFAULT_TASK_PREFS.group)) || (view === "map" && p.mapGroup !== DEFAULT_TASK_PREFS.mapGroup) || (view === "board" && (p.lane !== "none" || p.hideEmpty || p.cardSize !== "comfortable")) || (sorts && (p.order !== "due" || p.desc || p.order2 !== "")) || p.subtasks !== "nested" || p.withJobs;
   const quick = taskQuick(p, me);
   const clients = useMemo(() => [...props.clients].filter((c) => c.Status !== "Archived" && c.Archived !== true).sort((a, b) => String(a.Title).localeCompare(String(b.Title))), [props.clients]);
   const fold = (k: string, d: boolean, title: string, summary: string, extra: ReactNode, body: ReactNode) => {
@@ -222,6 +233,7 @@ function TasksControls(props: {
   const savedItem = (s: SavedView, own: boolean) => (
     <li key={s.name}>
       <button type="button" className={props.isSaved(s) ? "on" : ""} aria-pressed={props.isSaved(s)} onClick={() => props.onApply(s)}><Icon name={own ? "star" : "spark"} size={14} /><span>{s.name}</span><small>{TASK_VIEWS.find(([k]) => k === s.view)![1]}</small></button>
+      {own && <SavedViewFlags s={s} onPin={() => props.onPin(s)} onDefault={() => props.onDefault(s)} />}
       {own && <button type="button" className="jb-x" aria-label={`Delete the saved view ${s.name}`} onClick={() => props.onDelete(s)}><Icon name="close" size={11} /></button>}
     </li>
   );
@@ -259,9 +271,36 @@ function TasksControls(props: {
                 <select className="input" aria-label="Branches" value={p.mapGroup} onChange={(e) => patch({ mapGroup: e.target.value as GroupBy })}>{TASK_GROUPS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
               </label>
             )}
+            {view === "board" && <Switch label="Hide empty columns" on={p.hideEmpty} set={(v) => patch({ hideEmpty: v })} />}
+            {sorts && (
+              <div className="jb-field"><span>Order by</span>
+                <div className="vx-order">
+                  <select className="input" aria-label="Order by" value={p.order} onChange={(e) => { const order = e.target.value as TaskPrefs["order"]; patch({ order, ...(p.order2 === order ? { order2: "" as const } : {}) }); }}>{TASK_ORDER.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+                  <button type="button" className="btn small vx-dir" aria-label={`Direction: ${TASK_DESC[p.order][p.desc ? 1 : 0]}. Reverse it`} title="Reverse the order" onClick={() => patch({ desc: !p.desc })}>{TASK_DESC[p.order][p.desc ? 1 : 0]}</button>
+                </div>
+              </div>
+            )}
+            {sorts && (
+              <label className="jb-field"><span>Then order by</span>
+                <select className="input" aria-label="Then order by" value={p.order2} onChange={(e) => patch({ order2: e.target.value as TaskPrefs["order2"] })}>
+                  <option value="">Nothing else</option>{TASK_ORDER.filter(([k]) => k !== p.order).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                </select>
+              </label>
+            )}
+            {view === "board" && (
+              <div className="jb-field"><span id="tk-size-l">Card size</span>
+                <div className="jb-seg jb-seg2" role="group" aria-labelledby="tk-size-l">
+                  {TASK_CARD_SIZES.map(([k, l]) => <button key={k} type="button" aria-pressed={p.cardSize === k} onClick={() => patch({ cardSize: k })}>{l}</button>)}
+                </div>
+              </div>
+            )}
+            <label className="jb-field"><span>Subtasks</span>
+              <select className="input" aria-label="Subtasks" value={p.subtasks} onChange={(e) => patch({ subtasks: e.target.value as TaskPrefs["subtasks"] })}>{SUBTASKS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+            </label>
             {view === "list" && <Switch label="Compact rows, every column" on={p.compact} set={(v) => patch({ compact: v })} />}
             <Switch label="Include jobs ready to start" on={p.withJobs} set={(v) => patch({ withJobs: v })} />
             <small className="muted jb-help">Jobs that can be worked on now and aren't finished. Change them on the job.</small>
+            <div className="vx-foot"><CopyViewLink link={props.linkOf} /></div>
           </div>
         )}
         <div className="jb-quick" role="group" aria-label="Quick filters">
@@ -271,6 +310,7 @@ function TasksControls(props: {
           })}
         </div>
       </div>
+      <PinnedViews saved={props.saved} isOn={props.isSaved} onApply={props.onApply} />
 
       {fold("saved", true, "Saved views", props.saved.length ? String(props.saved.length) : "",
         <button type="button" className="jb-add" aria-label="Save this view" title="Save this view" aria-expanded={props.naming} onClick={() => { props.setNaming(!props.naming); if (!isOpenFold("saved", true)) toggleFold("saved", true); }}><Icon name="plus" size={14} /></button>,

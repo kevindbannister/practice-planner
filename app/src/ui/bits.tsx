@@ -57,7 +57,7 @@ export function DeadlineChip({ job, today = todayIso() }: { job: Job; today?: st
 
 export type IconName =
   | "check" | "close" | "search" | "left" | "right" | "alert" | "plan" | "clients" | "groups" | "settings" | "sun" | "moon"
-  | "plus" | "grip" | "mail" | "print" | "download" | "spark" | "home" | "clock" | "chart" | "building" | "list" | "flag" | "up" | "down" | "letter" | "refresh" | "copy" | "cog" | "layout" | "user" | "box" | "bank" | "coins" | "calc" | "book" | "scale" | "form" | "edit" | "briefcase" | "menu" | "star" | "sliders" | "folder" | "file" | "tree" | "cal31" | "reply" | "replyAll" | "forward" | "trash" | "junk" | "popout" | "more";
+  | "plus" | "grip" | "mail" | "print" | "download" | "spark" | "home" | "clock" | "chart" | "building" | "list" | "flag" | "up" | "down" | "letter" | "refresh" | "copy" | "cog" | "layout" | "user" | "box" | "bank" | "coins" | "calc" | "book" | "scale" | "form" | "edit" | "briefcase" | "menu" | "star" | "sliders" | "folder" | "file" | "tree" | "cal31" | "reply" | "replyAll" | "forward" | "trash" | "junk" | "popout" | "more" | "pin" | "link";
 
 export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
   const common = { width: size, height: size, viewBox: "0 0 16 16", fill: "none", "aria-hidden": true } as const;
@@ -102,6 +102,10 @@ export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
       return <svg {...common}><path d="M8 1.6l3.4 4.1H9.8l3.4 3.9h-1.9l2.7 3.4H2l2.7-3.4H2.8l3.4-3.9H4.6L8 1.6zM8 13v1.8" {...stroke} /></svg>;
     case "cal31":
       return <svg {...common}><rect x="2.5" y="3" width="11" height="10.5" rx="1.8" {...stroke} /><path d="M2.5 6h11M5.5 1.8v2.4M10.5 1.8v2.4" {...stroke} /><text x="8" y="12.1" textAnchor="middle" fontSize="5.2" fontWeight="700" fill="currentColor" stroke="none">31</text></svg>;
+    case "pin":
+      return <svg {...common}><path d="M9.6 1.9l4.5 4.5-1.6.5-2.3 2.3.3 3-1.3 1.3-2.4-2.4L3.4 14.5M5.4 9.7L3 7.3l1.3-1.3 3 .3 2.3-2.3.5-1.6" {...stroke} /></svg>;
+    case "link":
+      return <svg {...common}><path d="M6.8 9.2a2.6 2.6 0 0 0 3.7 0l2.3-2.3a2.6 2.6 0 0 0-3.7-3.7l-.9.9M9.2 6.8a2.6 2.6 0 0 0-3.7 0L3.2 9.1a2.6 2.6 0 0 0 3.7 3.7l.9-.9" {...stroke} /></svg>;
     case "star":
       return <svg {...common}><path d="M8 2.2l1.75 3.6 3.95.55-2.86 2.78.68 3.94L8 11.2l-3.52 1.87.68-3.94L2.3 6.35l3.95-.55L8 2.2z" {...stroke} /></svg>;
     case "sliders":

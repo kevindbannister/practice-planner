@@ -42,7 +42,7 @@ check('Arrange is an icon beside search, closed to start', await arrBtn.count() 
   await page.locator('.rail-extra .jb-clear').click(); await page.waitForTimeout(300);
   check('Clear sets job types back to all', (await tp.innerText()).trim() === 'All job types' && Number(await page.locator('.jb-stat b').first().innerText()) === total);
 }
-check('Columns sit beside Export, not in the menu', await page.locator('.jb-actions .jb-colw').count() === 1 && await page.locator('.rail-extra', { hasText: 'Show on every view' }).count() === 0);
+check('no separate Columns button beside Export', await page.locator('.jb-actions .jb-colw').count() === 0 && await page.locator('.jb-actions button', { hasText: 'Columns' }).count() === 0);
 check('no separate Due dropdown or internal-deadline switch', await page.locator('.rail-extra').getByLabel('Due', { exact: true }).count() === 0 && await page.locator('.rail-extra', { hasText: 'Ignore internal deadlines' }).count() === 0);
 await arrange();
 check('the Arrange panel opens under the search row', await arrBtn.getAttribute('aria-expanded') === 'true' && await page.locator('.rail-extra .jb-arrp').getByLabel('Group by').count() === 1);
@@ -91,6 +91,11 @@ check('the Arrange icon shows a dot once changed', await arrBtn.evaluate((b) => 
   check('board split into a row per client', lanes > 1 && /rows by client/.test(await page.locator('.jb-arr').innerText()), String(lanes));
   check('every card is still on the board once', await page.locator('.jb-card .jb-cn').count() === rows);
   check('each row shows the same columns', await page.evaluate(() => { const n = [...document.querySelectorAll('.bl-lane .jb-board')].map((b) => [...b.querySelectorAll('.jb-col h3')].map((h) => h.textContent).join('|')); return n.length > 1 && n.every((x) => x === n[0]); }));
+  // hide empty columns: each row keeps only the columns it has jobs in
+  const emptyBefore = await page.locator('.bl-lane .jb-col').evaluateAll((cs) => cs.filter((c) => !c.querySelector('.jb-card')).length);
+  await arrange(); await ex.getByRole('switch', { name: 'Hide empty columns in each row' }).click(); await page.waitForTimeout(400);
+  check('Hide empty columns drops the empty ones', emptyBefore > 0 && await page.locator('.bl-lane .jb-col').evaluateAll((cs) => cs.filter((c) => !c.querySelector('.jb-card')).length) === 0 && await page.locator('.jb-card .jb-cn').count() === rows, String(emptyBefore));
+  await ex.getByRole('switch', { name: 'Hide empty columns in each row' }).click(); await page.waitForTimeout(300);
   await ex.getByLabel('Then by').selectOption('type'); await page.waitForTimeout(500);
   check('sub-rows by job type inside each client', await page.locator('.bl-sub').count() >= lanes && /then job type/.test(await page.locator('.jb-arr').innerText()));
   await page.screenshot({ path: `${base}/jobs/board-rows.png` });
@@ -98,6 +103,26 @@ check('the Arrange icon shows a dot once changed', await arrBtn.evaluate((b) => 
   check('a row folds away', await page.locator('.bl-lanes > .bl-lane').first().evaluate((d) => !d.open));
   await arrange(); await ex.getByLabel('Rows').selectOption('none'); await page.waitForTimeout(400);
   check('No rows goes back to one board', await page.locator('.bl-lane').count() === 0 && await page.locator('.jb-board').count() === 1);
+  check('Hide empty columns only offered with rows', await ex.getByRole('switch', { name: 'Hide empty columns in each row' }).count() === 0);
+  // card size
+  const tall = await page.locator('.jb-card').first().evaluate((c) => c.getBoundingClientRect().height);
+  await ex.getByRole('button', { name: 'Compact', exact: true }).click(); await page.waitForTimeout(300);
+  const short = await page.locator('.jb-card').first().evaluate((c) => c.getBoundingClientRect().height);
+  check('compact cards are smaller and leave out the stage bar', short < tall && await page.locator('.jb-card.small').count() === rows && await page.locator('.jb-card .jb-stage').count() === 0, `${tall} -> ${short}`);
+  await ex.getByRole('button', { name: 'Comfortable', exact: true }).click(); await page.waitForTimeout(300);
+  check('comfortable brings the stage bar back', await page.locator('.jb-card.small').count() === 0 && await page.locator('.jb-card .jb-stage').count() > 0);
+  // order: direction and a second order
+  await ex.getByLabel('Columns').selectOption('none'); await page.waitForTimeout(300);
+  await ex.getByLabel('Order by', { exact: true }).selectOption('client'); await page.waitForTimeout(300);
+  const names = async () => (await page.locator('.jb-card .jb-cn').allInnerTexts()).map((t) => t.trim());
+  const az = await names();
+  await ex.getByRole('button', { name: /Direction: A to Z/ }).click(); await page.waitForTimeout(300);
+  const za = await names();
+  check('reversing the order runs Z to A', az.length > 2 && az[0].localeCompare(az[az.length - 1]) <= 0 && za[0].localeCompare(za[za.length - 1]) >= 0 && /client, z to a/.test(await page.locator('.jb-arr').innerText()), `${az[0]} … / ${za[0]} …`);
+  check('Then order by leaves out the first order', !(await ex.getByLabel('Then order by').locator('option').allInnerTexts()).includes('Client'));
+  await ex.getByLabel('Then order by').selectOption('deadline'); await page.waitForTimeout(300);
+  check('a second order is described', /then deadline/.test(await page.locator('.jb-arr').innerText()), await page.locator('.jb-arr').innerText());
+  await ex.getByRole('button', { name: /Direction: Z to A/ }).click(); await ex.getByLabel('Then order by').selectOption(''); await ex.getByLabel('Order by', { exact: true }).selectOption('deadline'); await ex.getByLabel('Columns').selectOption('status'); await page.waitForTimeout(300);
 }
 await page.keyboard.press('Escape');
 await page.locator('.rail-extra').getByLabel('Search').fill(first.slice(0, 6)); await page.waitForTimeout(500);
@@ -137,11 +162,15 @@ check('quick picks fit without clipping', await page.evaluate(() => { const m = 
   check('Filters heading counts it and offers Clear', /1 on/.test(await fold('Filters').innerText()) && await page.locator('.rail-extra .jb-clear').count() === 1);
   await page.locator('.rail-extra .jb-clear').click(); await page.waitForTimeout(400);
   check('Clear in the heading resets the filters', await page.locator('.jb-card').count() === rows && await od.getAttribute('aria-pressed') === 'false');
-  await page.locator('.jb-actions .jb-colw > button').click(); await page.waitForTimeout(200);
-  await page.locator('.jb-colm label', { hasText: 'Fee' }).click(); await page.waitForTimeout(200);
-  check('Columns menu changes what cards show', await page.locator('.jb-colm').count() === 1 && await page.locator('.jb-colm input').nth(4).isChecked());
+  await arrange();
+  const shows = page.locator('.rail-extra .jb-arrp .vx-show');
+  check('what shows is in the Arrange panel', await shows.locator('input').count() === 5 && /Show/.test(await shows.locator('legend').innerText()));
+  const recs = await page.locator('.jb-card .jb-rec').count();
+  await shows.locator('label', { hasText: 'Records' }).click(); await page.waitForTimeout(300);
+  check('unticking Records hides them on the cards', recs > 0 && await page.locator('.jb-card .jb-rec').count() === 0 && !(await shows.locator('input').nth(1).isChecked()), String(recs));
+  await shows.locator('label', { hasText: 'Records' }).click(); await page.waitForTimeout(300);
+  check('and ticking it brings them back', await page.locator('.jb-card .jb-rec').count() === recs);
   await page.keyboard.press('Escape'); await page.waitForTimeout(200);
-  check('Columns menu closes with Escape', await page.locator('.jb-colm').count() === 0);
 }
 
 // a click anywhere on a card opens the job; the card's own buttons don't
@@ -228,6 +257,34 @@ await page.locator('.rail-extra .jb-qf', { hasText: 'This week' }).click(); awai
 await page.goto(url('#/jobs')); await page.waitForTimeout(1200);
 await page.locator('.jb-saved button', { hasText: 'Urgent board' }).click(); await page.waitForTimeout(1200);
 check('saved view returns to the board with its filter', /#\/jobs\/board/.test(page.url()) && await page.locator('.rail-extra .jb-qf', { hasText: 'This week' }).getAttribute('aria-pressed') === 'true');
+// pin it to the menu, make the page open with it, and copy a link to it
+{
+  const ex = page.locator('.rail-extra');
+  check('no pinned views to start', await ex.locator('.vx-pins').count() === 0);
+  await ex.getByRole('button', { name: 'Pin Urgent board to the menu' }).click(); await page.waitForTimeout(800);
+  check('pinning puts it at the top of the menu', await ex.locator('.vx-pin', { hasText: 'Urgent board' }).count() === 1);
+  await ex.getByRole('button', { name: 'Open the page with Urgent board' }).click(); await page.waitForTimeout(800);
+  check('it is marked as the opening view', await ex.getByRole('button', { name: 'Stop opening with Urgent board' }).getAttribute('aria-pressed') === 'true');
+  await page.locator('.rail-extra .jb-qf', { hasText: 'This week' }).click(); await page.waitForTimeout(300);
+  await page.goto(url('#/jobs')); await page.waitForTimeout(1200);
+  check('moving around in the same visit is not undone', /#\/jobs$/.test(page.url()));
+  await page.evaluate(() => sessionStorage.removeItem('pp.jobs.opened')); await page.goto(url('#/jobs/workload')); await page.reload(); await page.waitForTimeout(2500);
+  check('a new visit opens with the default view', /#\/jobs\/board/.test(page.url()) && await page.locator('.rail-extra .jb-qf', { hasText: 'This week' }).getAttribute('aria-pressed') === 'true', page.url());
+  await ex.locator('.vx-pin', { hasText: 'Urgent board' }).click(); await page.waitForTimeout(300);
+  await arrange(); await ex.getByLabel('Order by', { exact: true }).selectOption('client'); await page.waitForTimeout(300);
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
+  await ex.getByRole('button', { name: 'Copy link to this view' }).click(); await page.waitForTimeout(300);
+  const link = await page.evaluate(() => navigator.clipboard.readText()).catch(() => '');
+  check('the link carries the view', await ex.locator('.vx-link', { hasText: 'Link copied' }).count() === 1 && /#\/jobs\/board\?view=[A-Za-z0-9_-]+$/.test(link), link.slice(0, 80));
+  await ex.getByLabel('Order by', { exact: true }).selectOption('deadline'); await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  if (link) {
+    await page.goto(link); await page.waitForTimeout(1500);
+    check('opening the link shows that arrangement and tidies the address', /#\/jobs\/board$/.test(page.url()) && /ordered by client/.test(await page.locator('.jb-arr').innerText()), page.url());
+  }
+  await ex.getByRole('button', { name: 'Stop opening with Urgent board' }).click(); await page.waitForTimeout(600);
+  await ex.getByRole('button', { name: 'Unpin Urgent board from the menu' }).click(); await page.waitForTimeout(600);
+  check('unpinning takes it off the top', await ex.locator('.vx-pins').count() === 0);
+}
 
 // export
 if (await page.locator('.rail-extra .jb-clear').count()) { await page.locator('.rail-extra .jb-clear').click(); await page.waitForTimeout(400); }

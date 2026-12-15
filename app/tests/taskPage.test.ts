@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readTask } from "../src/lib/work/model";
 import {
-  DEFAULT_TASK_PREFS, TASK_ROWS, TaskPrefs, clearTaskFilters, taskLanes, readTaskPrefs, readyTaskViews, taskArrangeShort, taskArrangeText, taskChips, taskCsv, taskQuick, taskTotals, taskViewOf,
+  DEFAULT_TASK_PREFS, TASK_ROWS, TaskPrefs, clearTaskFilters, taskLanes, readTaskPrefs, readyTaskViews, taskArrangeShort, taskArrangeText, taskChips, taskCsv, taskQuick, taskTotals, taskViewOf, orderTasks, taskOrderText, withSubtasks,
 } from "../src/lib/work/taskPage";
 
 const today = "2026-12-14";
@@ -98,4 +98,44 @@ test("board rows: by client, then priority; status stays the columns", () => {
   assert.equal(readTaskPrefs({ sublane: "client" }).sublane, "none");
   assert.equal(readTaskPrefs({ lane: "client", sublane: "client" }).sublane, "none");
   assert.deepEqual([readTaskPrefs({ lane: "client", sublane: "job" }).lane, readTaskPrefs({ lane: "client", sublane: "job" }).sublane], ["client", "job"]);
+});
+
+test("tasks in the chosen order, either way, with a second order", () => {
+  const ts = [
+    task({ Key: "a", Title: "Bank letter", DueDate: "2026-12-20", Priority: "low", Created: "2026-01-03" }),
+    task({ Key: "b", Title: "accounts query", DueDate: "2026-12-16", Priority: "high", Created: "2026-01-01" }),
+    task({ Key: "c", Title: "Chase payroll", Priority: "high", Created: "2025-12-31" }),
+    task({ Key: "d", Title: "Draft letter", DueDate: "2026-12-16", Priority: "medium", Created: "2026-01-04" }),
+  ];
+  const keys = (l: { key: string }[]) => l.map((t) => t.key);
+  assert.deepEqual(keys(orderTasks(ts, "due")), ["b", "d", "a", "c"], "the usual order: due date, then priority");
+  assert.deepEqual(keys(orderTasks(ts, "due", "", true)), ["a", "b", "d", "c"], "latest first, undated still last");
+  assert.deepEqual(keys(orderTasks(ts, "title")), ["b", "a", "c", "d"], "names ignore case");
+  assert.deepEqual(keys(orderTasks(ts, "title", "", true)), ["d", "c", "a", "b"]);
+  assert.deepEqual(keys(orderTasks(ts, "priority")), ["b", "c", "d", "a"], "ties go to the due date");
+  assert.deepEqual(keys(orderTasks(ts, "priority", "created")), ["c", "b", "d", "a"]);
+  assert.deepEqual(keys(orderTasks(ts, "created", "", true)), ["d", "a", "b", "c"]);
+});
+
+test("the order is only mentioned when it isn't the usual one", () => {
+  assert.equal(taskOrderText(DEFAULT_TASK_PREFS), "");
+  assert.equal(taskOrderText(p({ order: "title", desc: true, order2: "priority" })), "ordered by name, z to a, then priority");
+  assert.match(taskArrangeText("board", p({ order: "priority" })), /ordered by priority/);
+  assert.doesNotMatch(taskArrangeText("timeline", p({ order: "priority" })), /ordered/);
+  assert.match(taskArrangeText("list", p({ subtasks: "hidden" })), /subtasks hidden/);
+});
+
+test("hiding subtasks leaves the main tasks", () => {
+  const ts = [task({ Key: "p" }), task({ Key: "k", ParentTaskKey: "p" }), task({ Key: "o" })];
+  assert.deepEqual(withSubtasks(ts, "hidden").map((t) => t.key), ["p", "o"]);
+  assert.equal(withSubtasks(ts, "flat").length, 3);
+  assert.equal(withSubtasks(ts, "nested").length, 3);
+});
+
+test("new task view settings are read safely", () => {
+  const bad = readTaskPrefs({ cardSize: "tiny", hideEmpty: 1, order: "x", order2: "due", desc: "y", subtasks: "maybe" });
+  assert.deepEqual([bad.cardSize, bad.hideEmpty, bad.order, bad.order2, bad.desc, bad.subtasks], ["comfortable", false, "due", "", false, "nested"]);
+  const ok = readTaskPrefs({ cardSize: "compact", hideEmpty: true, order: "title", order2: "priority", desc: true, subtasks: "flat" });
+  assert.deepEqual([ok.cardSize, ok.hideEmpty, ok.order, ok.order2, ok.desc, ok.subtasks], ["compact", true, "title", "priority", true, "flat"]);
+  assert.equal(readTaskPrefs({ order: "title", order2: "title" }).order2, "", "the second order can't repeat the first");
 });

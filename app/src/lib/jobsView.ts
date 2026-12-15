@@ -40,12 +40,20 @@ export type Prefs = {
   show: { stage: boolean; records: boolean; status: boolean; team: boolean; fee: boolean };
   /** The board split into rows (by client, say) and each row into sub-rows; "none" for a plain board. Only the board uses these. */
   lane: GroupBy; sublane: GroupBy;
+  /** Cards with the essentials only (client, job and date), or everything chosen to show. */
+  cardSize: CardSize;
+  /** On a board with rows, leave out the columns a row has no jobs in. */
+  hideEmpty: boolean;
+  /** A second order for jobs that tie on the first ("" for none), and whether the first runs newest or largest first. */
+  order2: OrderBy | ""; desc: boolean;
 };
+export type CardSize = "comfortable" | "compact";
+export const CARD_SIZES: [CardSize, string][] = [["comfortable", "Comfortable"], ["compact", "Compact"]];
 export const DEFAULT_PREFS: Prefs = {
   group: "type", order: "deadline", dateUse: "next", ignoreHolds: false, showDone: false, compact: false,
   search: "", days: 365, until: "", types: [], due: "all", status: "", person: "",
   show: { stage: true, records: true, status: true, team: true, fee: false },
-  lane: "none", sublane: "none",
+  lane: "none", sublane: "none", cardSize: "comfortable", hideEmpty: false, order2: "", desc: false,
 };
 /** The view's own grouping when nothing has been chosen for it (a board by job type, a list by week). */
 export const VIEW_GROUP: Record<ViewKey, GroupBy> = { list: "week", board: "type", workload: "person" };
@@ -71,6 +79,9 @@ export function readPrefs(v: unknown): Prefs {
     show: { stage: s.stage !== false, records: s.records !== false, status: s.status !== false, team: s.team !== false, fee: s.fee === true },
     lane: oneOf(o.lane, GROUP_BY, "none"),
     sublane: oneOf(o.lane, GROUP_BY, "none") === "none" ? "none" : oneOf(o.sublane, GROUP_BY, "none"),
+    cardSize: oneOf(o.cardSize, CARD_SIZES, "comfortable"), hideEmpty: o.hideEmpty === true,
+    order2: o.order2 === "" ? "" : oneOf(o.order2, ORDER_BY, "" as OrderBy | "") === oneOf(o.order, ORDER_BY, "deadline") ? "" : oneOf(o.order2, ORDER_BY, "" as OrderBy | ""),
+    desc: o.desc === true,
   };
 }
 
@@ -223,15 +234,20 @@ export function filterLines(lines: JobLine[], p: Prefs, today: string): JobLine[
 }
 
 const STATE_RANK: Record<DueState, number> = { overdue: 0, soon: 1, hold: 2, later: 3, none: 4, done: 5 };
-export function sortLines(lines: JobLine[], order: OrderBy): JobLine[] {
-  const byDate = (a: JobLine, b: JobLine) => (a.date || "9999").localeCompare(b.date || "9999") || a.client.localeCompare(b.client);
-  const cmp: Record<OrderBy, (a: JobLine, b: JobLine) => number> = {
-    deadline: byDate,
-    priority: (a, b) => Number(b.urgent) - Number(a.urgent) || STATE_RANK[a.state] - STATE_RANK[b.state] || byDate(a, b),
-    period: (a, b) => (a.periodEnd || "9999").localeCompare(b.periodEnd || "9999") || byDate(a, b),
-    client: (a, b) => a.client.localeCompare(b.client) || byDate(a, b),
+/**
+ * Jobs in order: by `order` (reversed when `desc`), then by `then` for ties, then by date and client so the order is always the same.
+ * Jobs with no date stay at the end whichever way the dates run.
+ */
+export function sortLines(lines: JobLine[], order: OrderBy, then: OrderBy | "" = "", desc = false): JobLine[] {
+  const dated = (x: string, y: string, dir: number) => (!x && !y ? 0 : !x ? 1 : !y ? -1 : dir * x.localeCompare(y));
+  const key: Record<OrderBy, (a: JobLine, b: JobLine, dir: number) => number> = {
+    deadline: (a, b, dir) => dated(a.date, b.date, dir),
+    priority: (a, b, dir) => dir * (Number(b.urgent) - Number(a.urgent) || STATE_RANK[a.state] - STATE_RANK[b.state]),
+    period: (a, b, dir) => dated(a.periodEnd, b.periodEnd, dir),
+    client: (a, b, dir) => dir * a.client.localeCompare(b.client),
   };
-  return [...lines].sort(cmp[order]);
+  const dir = desc ? -1 : 1;
+  return [...lines].sort((a, b) => key[order](a, b, dir) || (then && then !== order ? key[then](a, b, 1) : 0) || dated(a.date, b.date, 1) || a.client.localeCompare(b.client));
 }
 
 export type Group = { key: string; label: string; lines: JobLine[]; fee: number; tone?: "overdue" };
@@ -330,10 +346,21 @@ export function readyViews(me: string, base: Prefs): ReadyView[] {
   return out;
 }
 
+/** Which way each order runs when reversed. */
+export const DESC_WORDS: Record<OrderBy, [string, string]> = { deadline: ["Earliest first", "Latest first"], priority: ["Most urgent first", "Least urgent first"], period: ["Earliest first", "Latest first"], client: ["A to Z", "Z to A"] };
+/** "deadline, latest first, then client" (or "Deadline" in short). The direction is only mentioned when it's been reversed. */
+export function orderWords(p: Pick<Prefs, "order" | "order2" | "desc">, long: boolean): string {
+  const name = (k: OrderBy) => ORDER_BY.find(([x]) => x === k)![1];
+  const first = long ? name(p.order).toLowerCase() : name(p.order);
+  const dir = p.desc ? `, ${DESC_WORDS[p.order][1].toLowerCase()}` : "";
+  const then = p.order2 && p.order2 !== p.order ? `, then ${name(p.order2).toLowerCase()}` : "";
+  return `${first}${dir}${then}`;
+}
+
 /** "Week due · Deadline" for the folded Arrange heading. */
 export function arrangeShort(view: ViewKey, p: Prefs): string {
   const bits: string[] = [];
-  if (view === "list" || view === "board") bits.push(GROUP_BY.find(([k]) => k === p.group)![1], ORDER_BY.find(([k]) => k === p.order)![1]);
+  if (view === "list" || view === "board") bits.push(GROUP_BY.find(([k]) => k === p.group)![1], orderWords(p, false));
   if (view === "board" && laneText(p.lane, p.sublane, p.group)) bits.push(laneText(p.lane, p.sublane, p.group).replace(/^rows/, "Rows"));
   if (p.dateUse !== "next") bits.push(p.dateUse === "statutory" ? "Statutory" : "Planned");
   if (view === "list" && p.compact) bits.push("Compact");
@@ -344,7 +371,7 @@ export function arrangeShort(view: ViewKey, p: Prefs): string {
 
 /** "Grouped by job type · ordered by deadline" for the line above the jobs. */
 export function arrangeText(view: ViewKey, p: Prefs): string {
-  const order = `ordered by ${ORDER_BY.find(([k]) => k === p.order)![1].toLowerCase()}`;
+  const order = `ordered by ${orderWords(p, true)}`;
   const date = p.dateUse === "next" ? "next deadline" : p.dateUse === "statutory" ? "statutory deadline" : "planned day";
   if (view === "workload") return `By person · jobs sit in the week of their ${date} · hours from each job's estimate`;
   const g = p.group === "none" ? (view === "board" ? "One column" : "No grouping") : `${view === "board" ? "Columns" : "Grouped"} by ${GROUP_BY.find(([k]) => k === p.group)![1].toLowerCase()}`;

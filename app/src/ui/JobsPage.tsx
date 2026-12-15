@@ -10,7 +10,7 @@ import { assigneeOf, ownerOf } from "../lib/jobBands";
 import { isStatutory } from "../lib/workGroups";
 import { inFinalise, waitingForClient } from "../lib/waiting";
 import {
-  DATE_USE, DEFAULT_PREFS, GROUP_BY, ORDER_BY, STATUSES, STATUS_LABEL, VIEWS, VIEW_GROUP,
+  CARD_SIZES, DATE_USE, DEFAULT_PREFS, DESC_WORDS, GROUP_BY, ORDER_BY, STATUSES, STATUS_LABEL, VIEWS, VIEW_GROUP,
   Ctx, GroupBy, JobLine, Prefs, ViewKey, activeFilters, arrangeText, chipKind, csvTable, filterLines, groupLines,
   lineOf, viewOf, jobLanes, ROW_BY, sumFee, picksFor, CLEAR_FILTERS, arrangeShort, quickFilters, readyViews, rangeText, untilDate, poundsWhole, readPrefs, recordsText, sortLines, totals, whenText, workload,
 } from "../lib/jobsView";
@@ -26,6 +26,8 @@ import { useMedia } from "./PageMenu";
 import { useStaff } from "./staffKit";
 import { currentStage, orderedStages, stageMove } from "../lib/stageMove";
 import { downloadFile } from "./commsKit";
+import { readFlags, saveAs, toggleDefault, togglePin, viewLink } from "../lib/viewSettings";
+import { CopyViewLink, PinnedViews, SavedViewFlags, useOpeningView } from "./ViewExtras";
 
 const PREFS_KEY = "pp.jobs.prefs";
 const GROUPS_KEY = "pp.jobs.groups";
@@ -33,10 +35,10 @@ const FOLDS_KEY = "pp.jobs.folds";
 const load = (k: string): unknown => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch { return null; } };
 const keep = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* this visit only */ } };
 
-type SavedView = { name: string; view: ViewKey; group: GroupBy; prefs: Prefs };
+type SavedView = { name: string; view: ViewKey; group: GroupBy; prefs: Prefs; pin?: boolean; def?: boolean };
 const savedKey = (user: string) => `jobviews:${user.trim().toLowerCase() || "me"}`;
 const readSaved = (v: unknown): SavedView[] => (Array.isArray(v) ? v : []).filter((s) => s && typeof s.name === "string" && s.name.trim())
-  .map((s) => { const v = viewOf(s.view); const prefs = readPrefs(s.prefs); return { name: String(s.name).slice(0, 60), view: v.view, group: (GROUP_BY.find(([k]) => k === s.group)?.[0] || "type") as GroupBy, prefs: v.compact ? { ...prefs, compact: true } : prefs }; }).slice(0, 30);
+  .map((s) => { const v = viewOf(s.view); const prefs = readPrefs(s.prefs); return { name: String(s.name).slice(0, 60), ...readFlags(s), view: v.view, group: (GROUP_BY.find(([k]) => k === s.group)?.[0] || "type") as GroupBy, prefs: v.compact ? { ...prefs, compact: true } : prefs }; }).slice(0, 30);
 
 /** How a job reads on a card or a row (client, type, deadline, stage, who): the same on the Jobs page and a client's Work page. */
 export function useJobCtx(): Ctx {
@@ -58,7 +60,7 @@ export function useJobCtx(): Ctx {
 }
 
 export function JobsPage() {
-  const { parts } = useRoute();
+  const { parts, query } = useRoute();
   const { view } = viewOf(parts[1]);
   const { data, user, saveSetting, reload } = useData();
   const idx = useIndex();
@@ -85,7 +87,7 @@ export function JobsPage() {
 
   const all = useMemo(() => (prefs.showDone ? (data.jobs as Row[]) : (idx.openJobs as Row[])).map((j) => lineOf(j, ctx, prefs)),
     [data.jobs, idx.openJobs, ctx, prefs.showDone, prefs.dateUse]); // eslint-disable-line react-hooks/exhaustive-deps
-  const lines = useMemo(() => sortLines(filterLines(all, p, today), p.order), [all, p.search, p.days, p.until, p.types, p.due, p.status, p.person, p.showDone, p.ignoreHolds, p.order, today]); // eslint-disable-line react-hooks/exhaustive-deps
+  const lines = useMemo(() => sortLines(filterLines(all, p, today), p.order, p.order2, p.desc), [all, p.search, p.days, p.until, p.types, p.due, p.status, p.person, p.showDone, p.ignoreHolds, p.order, p.order2, p.desc, today]); // eslint-disable-line react-hooks/exhaustive-deps
   const laned = useMemo(() => (view === "board" ? jobLanes(lines, p, today) : []), [view, lines, p.group, p.lane, p.sublane, today]); // eslint-disable-line react-hooks/exhaustive-deps
   const t = totals(lines);
   const typeOptions = useMemo(() => {
@@ -108,6 +110,12 @@ export function JobsPage() {
     if (s.view !== view) window.location.hash = viewHref(s.view);
   };
   const sameAs = (s: SavedView) => s.view === view && s.group === group && JSON.stringify(s.prefs) === JSON.stringify(prefs);
+  // a link to a view carries the page's view, its columns and every setting; the page opens with the default saved view once a visit
+  const linkOf = () => viewLink(window.location.origin + window.location.pathname, viewHref(view), { view, group, prefs });
+  useOpeningView("jobs", query, saved, (o) => {
+    const g = (GROUP_BY.find(([k]) => k === o.group)?.[0] || VIEW_GROUP[view]) as GroupBy;
+    applySaved({ name: "", view, group: g, prefs: readPrefs(o.prefs) });
+  }, applySaved, viewHref(view));
 
   // where the controls go: the secondary menu when it's showing, else a fold-out panel above the jobs
   const menuSlot = useMenuExtraSlot();
@@ -121,7 +129,8 @@ export function JobsPage() {
   const controls = (
     <JobsControls view={view} today={today} p={p} countWith={countWith} filtersOn={chips.length} ready={ready} setPrefs={setPrefs} setGroup={setGroup} typeOptions={typeOptions} people={people} me={user || ""}
       saved={saved} isSaved={sameAs} onApply={applySaved} onDelete={(s) => saveViews(saved.filter((x) => x !== s))}
-      naming={naming} setNaming={setNaming} onSave={(name) => { saveViews([...saved.filter((s) => s.name !== name), { name, view, group, prefs }]); setNaming(false); }} />
+      onPin={(s) => saveViews(togglePin(saved, s.name))} onDefault={(s) => saveViews(toggleDefault(saved, s.name))} linkOf={linkOf}
+      naming={naming} setNaming={setNaming} onSave={(name) => { saveViews(saveAs(saved, { name, view, group, prefs })); setNaming(false); }} />
   );
 
   const exportCsv = () => downloadFile(new TextEncoder().encode("﻿" + toCsv(csvTable(lines))), `Jobs ${today}.csv`, "text/csv;charset=utf-8");
@@ -150,7 +159,6 @@ export function JobsPage() {
         </div>
         <div className="jb-actions">
           <button type="button" className="btn icon-btn" aria-label="Refresh" title="Refresh" onClick={() => void reload()}><Icon name="refresh" size={16} /></button>
-          <Columns show={p.show} set={(show) => setPrefs({ show })} />
           <button type="button" className="btn" onClick={exportCsv} disabled={!lines.length}><Icon name="download" size={16} /> Export</button>
           <NewJob />
         </div>
@@ -187,6 +195,7 @@ function JobsControls(props: {
   view: ViewKey; today: string; p: Prefs; setPrefs: (x: Partial<Prefs>) => void; setGroup: (g: GroupBy) => void; typeOptions: [string, string][]; people: string[]; me: string;
   countWith: (patch: Partial<Prefs>) => number; filtersOn: number; ready: SavedView[];
   saved: SavedView[]; isSaved: (s: SavedView) => boolean; onApply: (s: SavedView) => void; onDelete: (s: SavedView) => void;
+  onPin: (s: SavedView) => void; onDefault: (s: SavedView) => void; linkOf: () => string;
   naming: boolean; setNaming: (b: boolean) => void; onSave: (name: string) => void;
 }) {
   const { view, today, p, setPrefs, setGroup, typeOptions, people, me } = props;
@@ -201,7 +210,7 @@ function JobsControls(props: {
   const [arranging, setArranging] = useState(false);
   const topRef = useRef<HTMLDivElement>(null);
   useDismiss(topRef, arranging, () => setArranging(false));
-  const arrangeChanged = (view === "board" && p.lane !== "none" && p.lane !== p.group) || (groupable && p.group !== VIEW_GROUP[view]) || (groupable && p.order !== DEFAULT_PREFS.order) || p.dateUse !== "next" || p.ignoreHolds || (view === "list" && p.compact) || (view !== "workload" && p.showDone);
+  const arrangeChanged = (view === "board" && p.lane !== "none" && p.lane !== p.group) || (groupable && p.group !== VIEW_GROUP[view]) || (groupable && (p.order !== DEFAULT_PREFS.order || p.desc || p.order2 !== "")) || (view === "board" && (p.cardSize !== "comfortable" || p.hideEmpty)) || SHOW_OPTIONS.some(([k]) => !p.show[k]) || p.dateUse !== "next" || p.ignoreHolds || (view === "list" && p.compact) || (view !== "workload" && p.showDone);
   const fold = (k: string, d: boolean, title: string, summary: string, extra: ReactNode, body: ReactNode) => {
     const isOpen = isOpenFold(k, d);
     return (
@@ -247,10 +256,30 @@ function JobsControls(props: {
                 </select>
               </label>
             )}
+            {view === "board" && p.lane !== "none" && p.lane !== p.group && (
+              <Switch label="Hide empty columns in each row" on={p.hideEmpty} set={(v) => setPrefs({ hideEmpty: v })} />
+            )}
             {groupable && (
-              <label className="jb-field"><span>Order by</span>
-                <select className="input" aria-label="Order by" value={p.order} onChange={(e) => setPrefs({ order: e.target.value as Prefs["order"] })}>{ORDER_BY.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+              <div className="jb-field"><span>Order by</span>
+                <div className="vx-order">
+                  <select className="input" aria-label="Order by" value={p.order} onChange={(e) => { const order = e.target.value as Prefs["order"]; setPrefs({ order, ...(p.order2 === order ? { order2: "" as const } : {}) }); }}>{ORDER_BY.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+                  <button type="button" className="btn small vx-dir" aria-label={`Direction: ${DESC_WORDS[p.order][p.desc ? 1 : 0]}. Reverse it`} title="Reverse the order" onClick={() => setPrefs({ desc: !p.desc })}>{DESC_WORDS[p.order][p.desc ? 1 : 0]}</button>
+                </div>
+              </div>
+            )}
+            {groupable && (
+              <label className="jb-field"><span>Then order by</span>
+                <select className="input" aria-label="Then order by" value={p.order2} onChange={(e) => setPrefs({ order2: e.target.value as Prefs["order2"] })}>
+                  <option value="">Nothing else</option>{ORDER_BY.filter(([k]) => k !== p.order).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                </select>
               </label>
+            )}
+            {view === "board" && (
+              <div className="jb-field"><span id="jb-size-l">Card size</span>
+                <div className="jb-seg jb-seg2" role="group" aria-labelledby="jb-size-l">
+                  {CARD_SIZES.map(([k, l]) => <button key={k} type="button" aria-pressed={p.cardSize === k} onClick={() => setPrefs({ cardSize: k })}>{l}</button>)}
+                </div>
+              </div>
             )}
             <div className="jb-field"><span id="jb-date-l">Date to use</span>
               <div className="jb-seg" role="group" aria-labelledby="jb-date-l">
@@ -261,6 +290,13 @@ function JobsControls(props: {
             <Switch label="Ignore on-hold jobs" on={p.ignoreHolds} set={(v) => setPrefs(v && p.status === "hold" ? { ignoreHolds: v, status: "" } : { ignoreHolds: v })} />
             {view === "list" && <Switch label="Compact rows, every column" on={p.compact} set={(v) => setPrefs({ compact: v })} />}
             {view !== "workload" && <Switch label="Show completed jobs" on={p.showDone} set={(v) => setPrefs({ showDone: v })} />}
+            {view !== "workload" && (
+              <fieldset className="vx-show">
+                <legend>{view === "board" ? "Show on cards" : "Show in rows"}</legend>
+                {SHOW_OPTIONS.map(([k, l]) => <label key={k}><input type="checkbox" checked={p.show[k]} onChange={(e) => setPrefs({ show: { ...p.show, [k]: e.target.checked } })} />{l}</label>)}
+              </fieldset>
+            )}
+            <div className="vx-foot"><CopyViewLink link={props.linkOf} /></div>
           </div>
         )}
         <div className="jb-quick" role="group" aria-label="Quick filters">
@@ -270,6 +306,7 @@ function JobsControls(props: {
           })}
         </div>
       </div>
+      <PinnedViews saved={props.saved} isOn={props.isSaved} onApply={props.onApply} />
 
       {fold("saved", true, "Saved views", props.saved.length ? String(props.saved.length) : "",
         <button type="button" className="jb-add" aria-label="Save this view" title="Save this view" aria-expanded={props.naming} onClick={() => { props.setNaming(!props.naming); if (!isOpenFold("saved", true)) toggleFold("saved", true); }}><Icon name="plus" size={14} /></button>,
@@ -286,6 +323,7 @@ function JobsControls(props: {
             {props.saved.map((s) => (
               <li key={s.name}>
                 <button type="button" className={props.isSaved(s) ? "on" : ""} aria-pressed={props.isSaved(s)} onClick={() => props.onApply(s)}><Icon name="star" size={14} /><span>{s.name}</span><small>{VIEWS.find(([k]) => k === s.view)![1]}</small></button>
+                <SavedViewFlags s={s} onPin={() => props.onPin(s)} onDefault={() => props.onDefault(s)} />
                 <button type="button" className="jb-x" aria-label={`Delete the saved view ${s.name}`} onClick={() => props.onDelete(s)}><Icon name="close" size={11} /></button>
               </li>
             ))}
@@ -379,30 +417,8 @@ function TypePicker({ options, chosen, toggle, clear }: { options: [string, stri
   );
 }
 
+/** What each job shows: in Arrange, on every view. */
 const SHOW_OPTIONS: [keyof Prefs["show"], string][] = [["stage", "Stage and progress"], ["records", "Records"], ["status", "Status"], ["team", "Who's doing it"], ["fee", "Fee"]];
-
-/** What each job shows, on every view: a small menu beside Export. */
-function Columns({ show, set }: { show: Prefs["show"]; set: (s: Prefs["show"]) => void }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useDismiss(ref, open, () => setOpen(false));
-  const hidden = SHOW_OPTIONS.filter(([k]) => !show[k]).length;
-  return (
-    <div className="jb-colw" ref={ref}>
-      <button type="button" className="btn" aria-expanded={open} aria-haspopup="true" onClick={() => setOpen(!open)}><Icon name="sliders" size={16} /> Columns{hidden ? <span className="jb-fold-n">{SHOW_OPTIONS.length - hidden}/{SHOW_OPTIONS.length}</span> : null}</button>
-      {open && (
-        <div className="jb-colm" role="group" aria-label="Show on every view">
-          <p className="jb-colh">Show on every view</p>
-          <div className="jb-checks">
-            {SHOW_OPTIONS.map(([k, l]) => (
-              <label key={k}><input type="checkbox" checked={show[k]} onChange={(e) => set({ ...show, [k]: e.target.checked })} />{l}</label>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
 
 export function Switch({ label, on, set }: { label: string; on: boolean; set: (v: boolean) => void }) {
   return <label className="jb-sw"><span>{label}</span><input type="checkbox" role="switch" checked={on} onChange={(e) => set(e.target.checked)} /></label>;
@@ -535,7 +551,7 @@ export function JobCard({ l, p, onOpen, inClient }: { l: JobLine; p: Prefs; onOp
   const h = head(l, inClient);
   return (
     // a click anywhere on the card opens the job; its own buttons and menus keep doing their own thing
-    <article className={`jb-card${l.urgent ? " urgent" : ""}`} onClick={(e) => {
+    <article className={`jb-card${l.urgent ? " urgent" : ""}${p.cardSize === "compact" ? " small" : ""}`} onClick={(e) => {
       if ((e.target as HTMLElement).closest("button, a, input, select, textarea, label, [role=menu], [role=menuitem]")) return;
       if (window.getSelection()?.toString()) return; // selecting text to copy isn't a click
       onOpen(l);
@@ -549,8 +565,8 @@ export function JobCard({ l, p, onOpen, inClient }: { l: JobLine; p: Prefs; onOp
         <More l={l} />
       </div>
       <div className="jb-c2"><DueChip l={l} />{l.urgent && <span className="jb-urgent"><Icon name="flag" size={11} />Urgent</span>}</div>
-      {p.show.stage && <Stage l={l} />}
-      {(p.show.records || p.show.status || p.show.fee) && (
+      {p.show.stage && p.cardSize !== "compact" && <Stage l={l} />}
+      {p.cardSize !== "compact" && (p.show.records || p.show.status || p.show.fee) && (
         <div className="jb-c3">
           {p.show.records && <Records l={l} />}
           {p.show.fee && l.fee > 0 && <span className="jb-fee">{poundsWhole(l.fee)}</span>}
@@ -568,7 +584,8 @@ type ViewProps = { lines: JobLine[]; p: Prefs; today: string; onOpen: (l: JobLin
 /** `colsFrom`: every job on the page, so each row of a board split into rows shows the same columns in the same order. */
 export function BoardView({ lines, p, today, onOpen, inClient, colsFrom }: ViewProps & { colsFrom?: JobLine[] }) {
   const mine = colsFrom ? new Set(lines.map((l) => l.key)) : undefined;
-  const groups = mine ? groupLines(colsFrom!, p.group, today).map((g) => { const ls = g.lines.filter((l) => mine.has(l.key)); return { ...g, lines: ls, fee: sumFee(ls) }; }) : groupLines(lines, p.group, today);
+  const all = mine ? groupLines(colsFrom!, p.group, today).map((g) => { const ls = g.lines.filter((l) => mine.has(l.key)); return { ...g, lines: ls, fee: sumFee(ls) }; }) : groupLines(lines, p.group, today);
+  const groups = mine && p.hideEmpty ? all.filter((g) => g.lines.length) : all;
   return (
     <div className="jb-board" style={{ gridTemplateColumns: `repeat(${groups.length}, minmax(232px, 1fr))`, ["--cols" as string]: groups.length }}>
       {groups.map((g) => (

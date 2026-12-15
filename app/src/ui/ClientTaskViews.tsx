@@ -23,10 +23,11 @@ const short = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…
 
 /* ---------- board ---------- */
 
-export function BoardView({ tasks, change }: Common) {
+/** `sortBy` orders each column (the Tasks page's Order by); `hideEmpty` leaves out empty columns; `small` gives slimmer cards. */
+export function BoardView({ tasks, change, sortBy, hideEmpty, small }: Common & { sortBy?: (ts: WorkTask[]) => WorkTask[]; hideEmpty?: boolean; small?: boolean }) {
   const open = useOpenItem();
   const today = todayIso();
-  const cols = boardColumns(tasks);
+  const cols = boardColumns(tasks).map((c) => (sortBy ? { ...c, tasks: sortBy(c.tasks) } : c)).filter((c) => !hideEmpty || c.tasks.length);
   const [over, setOver] = useState("");
   const drop = (colKey: string, e: React.DragEvent) => {
     e.preventDefault(); setOver("");
@@ -36,7 +37,7 @@ export function BoardView({ tasks, change }: Common) {
     if (col && t && boardColumnOf(t.status)?.key !== col.key) change(key, { status: col.move }, `Moved to ${col.label}`);
   };
   return (
-    <div className="tv-board" role="list" aria-label="Task board">
+    <div className={`tv-board${small ? " small" : ""}`} role="list" aria-label="Task board" style={{ ["--cols" as string]: Math.max(cols.length, 1) }}>
       {cols.map(({ col, tasks: list }) => (
         <section key={col.key} role="listitem" className={`tv-col${over === col.key ? " over" : ""}`} aria-label={`${col.label}: ${list.length}`}
           onDragOver={(e) => { e.preventDefault(); setOver(col.key); }} onDragLeave={() => setOver("")} onDrop={(e) => drop(col.key, e)}>

@@ -52,6 +52,47 @@ await ex.locator('.jb-arrp').getByRole('switch', { name: 'Include jobs ready to 
 check('including jobs adds the jobs ready to start', await stat() > tasksOnly && await page.locator('.tk-jobrow').count() > 0, `${tasksOnly} -> ${await stat()}`);
 await ex.locator('.jb-arrp').getByRole('switch', { name: 'Include jobs ready to start' }).click(); await page.waitForTimeout(300);
 check('turning jobs off again leaves just the tasks', await stat() === tasksOnly && await page.locator('.tk-jobrow').count() === 0);
+// a few more tasks for the order and subtask checks: two main tasks for the same client, one with two subtasks
+{
+  const ck = firstClient;
+  await page.evaluate((ck) => {
+    const g = window.__fakeGraph; const l = g.state.lists.find((x) => x.displayName === 'PP Tasks');
+    const add = (Key, Title, extra = {}) => l.items.push({ id: String(l.nextItem++), fields: { Key, Title, ClientKey: ck, Status: 'Open', Area: 'client', OwnerType: 'user', Created: new Date().toISOString(), Modified: new Date().toISOString(), ...extra } });
+    add('e2e-p1', 'Book the year-end meeting', { DueDate: '2099-03-01' });
+    add('e2e-p2', 'Chase the payroll figures', { DueDate: '2099-02-01', Priority: 'high' });
+    add('e2e-c1', 'Zoom call agenda', { ParentTaskKey: 'e2e-p1' });
+    add('e2e-c2', 'Room booking', { ParentTaskKey: 'e2e-p1' });
+    localStorage.setItem('pp.demo', JSON.stringify(g.state));
+  }, ck);
+  await page.reload(); await page.waitForTimeout(2500);
+  await ex.locator('.jb-arrbtn').click(); await page.waitForTimeout(200);
+}
+// order inside each group: by name, either way, with a second order
+{
+  const titles = () => page.locator('.tk-group').first().evaluate((g) => [...g.querySelectorAll('select[aria-label^="Priority of "]')].map((x) => x.getAttribute('aria-label').slice(12)));
+  await ex.getByLabel('Order by', { exact: true }).selectOption('title'); await page.waitForTimeout(300);
+  const az = await titles();
+  const sorted = (l, dir) => l.every((t, i) => !i || dir * l[i - 1].localeCompare(t, undefined, { sensitivity: 'base', numeric: true }) <= 0);
+  await ex.getByRole('button', { name: /Direction: A to Z/ }).click(); await page.waitForTimeout(300);
+  const za = await titles();
+  check('ordering by name, then reversing it', az.length > 1 && sorted(az, 1) && sorted(za, -1) && /ordered by name, z to a/.test(await page.locator('.jb-arr').innerText()), `${az.slice(0, 3).join(', ')} / ${za.slice(0, 3).join(', ')}`);
+  check('Then order by leaves out the first order', !(await ex.getByLabel('Then order by').locator('option').allInnerTexts()).includes('Name'));
+  await ex.getByLabel('Then order by').selectOption('priority'); await page.waitForTimeout(300);
+  check('a second order is described', /then priority/.test(await page.locator('.jb-arr').innerText()));
+  await ex.getByRole('button', { name: /Direction: Z to A/ }).click(); await ex.getByLabel('Then order by').selectOption(''); await ex.getByLabel('Order by', { exact: true }).selectOption('due'); await page.waitForTimeout(300);
+  check('back to the usual order says nothing extra', !/ordered by/.test(await page.locator('.jb-arr').innerText()));
+}
+// subtasks: under their parent, as their own items, or hidden
+{
+  await ex.locator('.jb-arrp').getByLabel('Group by').selectOption('none'); await page.waitForTimeout(300);
+  const all = await stat();
+  await ex.getByLabel('Subtasks').selectOption('hidden'); await page.waitForTimeout(300);
+  const top = await stat();
+  check('hiding subtasks leaves just the main tasks', top < all && /subtasks hidden/.test(await page.locator('.jb-arr').innerText()), `${all} -> ${top}`);
+  await ex.getByLabel('Subtasks').selectOption('flat'); await page.waitForTimeout(300);
+  check('as their own items, every task is listed', await stat() === all && await page.locator('.tk-list li').count() >= all);
+  await ex.getByLabel('Subtasks').selectOption('nested'); await ex.locator('.jb-arrp').getByLabel('Group by').selectOption('status'); await page.waitForTimeout(300);
+}
 await ex.locator('.jb-arrp').getByRole('switch', { name: 'Compact rows, every column' }).click(); await page.waitForTimeout(300);
 check('compact rows show the sortable table', await page.locator('.tv-table').count() === 1);
 await ex.locator('.jb-arrp').getByRole('switch', { name: 'Compact rows, every column' }).click(); await page.keyboard.press('Escape'); await page.waitForTimeout(300);
@@ -68,8 +109,19 @@ check('every task card is still there once', await page.locator('.tv-card').coun
 await ex.getByLabel('Then by').selectOption('priority'); await page.waitForTimeout(500);
 check('sub-rows by priority', await page.locator('.bl-sub').count() >= 1 && /then priority/.test(await page.locator('.jb-arr').innerText()));
 await page.screenshot({ path: `${process.env.E2E_OUT || '.'}/tasks-board-rows.png` });
-await ex.getByLabel('Rows').selectOption('none'); await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+await ex.getByLabel('Rows').selectOption('none'); await page.waitForTimeout(300);
 check('No rows goes back to one board', await page.locator('.bl-lane').count() === 0 && await page.locator('.tv-board').count() === 1);
+{
+  const empties = await page.locator('.tv-col .tv-empty').count();
+  await ex.getByRole('switch', { name: 'Hide empty columns' }).click(); await page.waitForTimeout(300);
+  check('Hide empty columns leaves out the empty ones', await page.locator('.tv-col .tv-empty').count() === 0 && await page.locator('.tv-col').count() === 5 - empties && await page.locator('.tv-card').count() === cards, `${empties} empty`);
+  await ex.getByRole('switch', { name: 'Hide empty columns' }).click();
+  const tall = await page.locator('.tv-card').first().evaluate((c) => c.getBoundingClientRect().height);
+  await ex.getByRole('button', { name: 'Compact', exact: true }).click(); await page.waitForTimeout(300);
+  const short = await page.locator('.tv-card').first().evaluate((c) => c.getBoundingClientRect().height);
+  check('compact task cards are smaller', await page.locator('.tv-board.small').count() === 1 && short < tall, `${tall} -> ${short}`);
+  await ex.getByRole('button', { name: 'Comfortable', exact: true }).click(); await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+}
 await page.goto(url('#/plan/tasks/calendar')); await page.waitForTimeout(1200);
 check('an old Tasks calendar link opens Plan › Month', /#\/plan\/month/.test(page.url()), page.url());
 await page.goto(url('#/plan/tasks/timeline')); await page.waitForTimeout(1200);
@@ -88,6 +140,24 @@ check('saved view listed and lit', await ex.locator('.jb-saved button.on', { has
 await ex.locator('.jb-clear').click(); await page.waitForTimeout(300);
 await ex.locator('.jb-saved button', { hasText: 'Late work' }).click(); await page.waitForTimeout(600);
 check('applying it brings its filter back', await ex.locator('.jb-qf', { hasText: 'Overdue' }).getAttribute('aria-pressed') === 'true');
+// pin, open the page with it, copy a link
+{
+  await ex.getByRole('button', { name: 'Pin Late work to the menu' }).click(); await page.waitForTimeout(800);
+  check('a pinned view sits at the top of the menu', await ex.locator('.vx-pin', { hasText: 'Late work' }).count() === 1);
+  await ex.getByRole('button', { name: 'Open the page with Late work' }).click(); await page.waitForTimeout(800);
+  await ex.locator('.jb-clear').click(); await page.waitForTimeout(300);
+  await page.evaluate(() => sessionStorage.removeItem('pp.tasks.opened')); await page.goto(url('#/plan/tasks/timeline')); await page.reload(); await page.waitForTimeout(2500);
+  check('a new visit opens with the default view', /#\/plan\/tasks$/.test(page.url()) && await ex.locator('.jb-qf', { hasText: 'Overdue' }).getAttribute('aria-pressed') === 'true', page.url());
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
+  await ex.locator('.jb-arrbtn').click(); await ex.getByLabel('Order by', { exact: true }).selectOption('priority'); await page.waitForTimeout(200);
+  await ex.getByRole('button', { name: 'Copy link to this view' }).click(); await page.waitForTimeout(300);
+  const link = await page.evaluate(() => navigator.clipboard.readText()).catch(() => '');
+  check('the link carries the view', /#\/plan\/tasks\?view=[A-Za-z0-9_-]+$/.test(link), link.slice(0, 60));
+  await ex.getByLabel('Order by', { exact: true }).selectOption('due'); await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+  if (link) { await page.goto(link); await page.waitForTimeout(1500); check('the link opens with that order', /ordered by priority/.test(await page.locator('.jb-arr').innerText()) && /#\/plan\/tasks$/.test(page.url()), page.url()); }
+  await ex.getByRole('button', { name: 'Stop opening with Late work' }).click(); await ex.getByRole('button', { name: 'Unpin Late work from the menu' }).click(); await page.waitForTimeout(800);
+  check('unpinned again', await ex.locator('.vx-pins').count() === 0);
+}
 await ex.locator('.jb-ready button', { hasText: 'Everything by status' }).click(); await page.waitForTimeout(1200);
 check('a ready-made view applies', /#\/plan\/tasks\/board/.test(page.url()) && await ex.locator('.jb-ready button.on', { hasText: 'Everything by status' }).count() === 1);
 

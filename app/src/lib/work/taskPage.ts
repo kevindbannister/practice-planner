@@ -33,10 +33,24 @@ export type TaskPrefs = {
   withJobs: boolean;
   /** The board split into rows (by client, say) and each row into sub-rows; "none" for a plain board. The board's columns are always the status. */
   lane: GroupBy; sublane: GroupBy;
+  /** Board cards: everything, or just the title, due date and the high-priority flag. */
+  cardSize: "comfortable" | "compact";
+  /** Leave out board columns with nothing in them. */
+  hideEmpty: boolean;
+  /** The order inside each group or column, which way it runs, and a second order for ties ("" for none). */
+  order: TaskOrder; order2: TaskOrder | ""; desc: boolean;
+  /** Subtasks: under their parent in the list, as items of their own, or left out (the parent shows how many are done). */
+  subtasks: SubtaskShow;
 };
+export type TaskOrder = "due" | "priority" | "title" | "created";
+export const TASK_ORDER: [TaskOrder, string][] = [["due", "Due date"], ["priority", "Priority"], ["title", "Name"], ["created", "Date added"]];
+export const TASK_DESC: Record<TaskOrder, [string, string]> = { due: ["Earliest first", "Latest first"], priority: ["Highest first", "Lowest first"], title: ["A to Z", "Z to A"], created: ["Oldest first", "Newest first"] };
+export type SubtaskShow = "nested" | "flat" | "hidden";
+export const SUBTASKS: [SubtaskShow, string][] = [["nested", "Under their parent"], ["flat", "As their own items"], ["hidden", "Hidden"]];
+export const TASK_CARD_SIZES: [TaskPrefs["cardSize"], string][] = [["comfortable", "Comfortable"], ["compact", "Compact"]];
 /** What the board can be split into rows by: the groupings, except status (that's the columns). */
 export const TASK_ROWS: [GroupBy, string][] = TASK_GROUPS.filter(([k]) => k !== "status").map(([k, l]) => [k, k === "none" ? "No rows" : l]);
-export const DEFAULT_TASK_PREFS: TaskPrefs = { show: "outstanding", ex: NO_EXTRA, group: "client", mapGroup: "job", compact: false, withJobs: false, lane: "none", sublane: "none" };
+export const DEFAULT_TASK_PREFS: TaskPrefs = { show: "outstanding", ex: NO_EXTRA, group: "client", mapGroup: "job", compact: false, withJobs: false, lane: "none", sublane: "none", cardSize: "comfortable", hideEmpty: false, order: "due", order2: "", desc: false, subtasks: "nested" };
 
 const oneOf = <T extends string>(v: unknown, list: [T, string][], d: T): T => (list.some(([k]) => k === v) ? (v as T) : d);
 const str = (v: unknown, n = 100) => (typeof v === "string" ? v.slice(0, n) : "");
@@ -50,9 +64,37 @@ export function readTaskPrefs(v: unknown): TaskPrefs {
     ex: { q: str(e.q), client: str(e.client), person: str(e.person), priority: oneOf(e.priority, PRIORITIES, ""), due: oneOf(e.due, DUE_OPTIONS, "" as DueFilter) },
     group: oneOf(o.group, TASK_GROUPS, "client"), mapGroup: oneOf(o.mapGroup, TASK_GROUPS, "job"),
     compact: o.compact === true, withJobs: o.withJobs === true,
+    cardSize: oneOf(o.cardSize, TASK_CARD_SIZES, "comfortable"), hideEmpty: o.hideEmpty === true,
+    order: oneOf(o.order, TASK_ORDER, "due"), order2: o.order2 === oneOf(o.order, TASK_ORDER, "due") ? "" : oneOf(o.order2, TASK_ORDER, "" as TaskOrder | ""), desc: o.desc === true,
+    subtasks: oneOf(o.subtasks, SUBTASKS, "nested"),
     lane: oneOf(o.lane, TASK_ROWS, "none"), sublane: oneOf(o.lane, TASK_ROWS, "none") === "none" ? "none" : subLaneOf(oneOf(o.lane, TASK_ROWS, "none"), oneOf(o.sublane, TASK_ROWS, "none"), "status", "none"),
   };
 }
+
+const PRI: Record<string, number> = { high: 0, medium: 1, low: 2, "": 3 };
+/** One order's comparison. Tasks without a due date stay at the end whichever way it runs. */
+function cmp(k: TaskOrder, desc: boolean): (a: WorkTask, b: WorkTask) => number {
+  const dir = desc ? -1 : 1;
+  if (k === "due") return (a, b) => (!a.dueDate || !b.dueDate ? (a.dueDate ? -1 : b.dueDate ? 1 : 0) : dir * a.dueDate.localeCompare(b.dueDate));
+  if (k === "priority") return (a, b) => dir * ((PRI[a.priority] ?? 3) - (PRI[b.priority] ?? 3));
+  if (k === "title") return (a, b) => dir * a.title.localeCompare(b.title, undefined, { sensitivity: "base", numeric: true });
+  return (a, b) => dir * a.created.localeCompare(b.created);
+}
+/** Tasks in the chosen order, then the second one, then the usual order (due date, priority, date added) for anything still tied.
+ *  With the defaults (due date, earliest first) this is the same order as before. */
+export function orderTasks<T extends WorkTask>(list: T[], order: TaskOrder, then: TaskOrder | "" = "", desc = false): T[] {
+  const first = cmp(order, desc), second = then && then !== order ? cmp(then, false) : () => 0;
+  const rest = [cmp("due", false), cmp("priority", false), cmp("created", false)];
+  return [...list].sort((a, b) => first(a, b) || second(a, b) || rest.reduce((n, f) => n || f(a, b), 0) || a.key.localeCompare(b.key));
+}
+/** "due date, latest first, then priority": said only when it isn't the usual order. */
+export function taskOrderText(p: Pick<TaskPrefs, "order" | "order2" | "desc">): string {
+  if (p.order === "due" && !p.desc && !p.order2) return "";
+  const name = (k: TaskOrder) => TASK_ORDER.find(([x]) => x === k)![1].toLowerCase();
+  return `ordered by ${name(p.order)}${p.desc ? `, ${TASK_DESC[p.order][1].toLowerCase()}` : ""}${p.order2 && p.order2 !== p.order ? `, then ${name(p.order2)}` : ""}`;
+}
+/** Subtasks left out when they're hidden. Use it on the tasks themselves, before they're put under jobs (that sets a parent too). */
+export const withSubtasks = <T extends WorkTask>(list: T[], how: SubtaskShow): T[] => (how !== "hidden" ? list : list.filter((t) => !t.parentKey));
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
@@ -101,7 +143,8 @@ export function taskTotals(list: WorkTask[], today: string): { count: number; ov
 /** "Grouped by client" for the line above the tasks. */
 export function taskArrangeText(view: TaskView, p: TaskPrefs): string {
   const g = (k: GroupBy) => (k === "none" ? "No grouping" : `Grouped by ${TASK_GROUPS.find(([x]) => x === k)![1].toLowerCase()}`);
-  const jobs = p.withJobs ? " · with jobs ready to start" : "";
+  const o = taskOrderText(p);
+  const jobs = `${o && view !== "timeline" && view !== "map" && !(view === "list" && p.compact) ? ` · ${o}` : ""}${p.subtasks === "hidden" ? " · subtasks hidden" : ""}${p.withJobs ? " · with jobs ready to start" : ""}`;
   if (view === "list") return `${p.compact ? "Compact rows, sortable" : g(p.group)}${jobs}`;
   if (view === "map") return `Branches by ${TASK_GROUPS.find(([x]) => x === p.mapGroup)![1].toLowerCase()}${jobs}`;
   if (view === "board") { const r = taskLaneText(p); return `Columns by status${r ? ` · ${r}` : ""} · drag a card to move it${jobs}`; }

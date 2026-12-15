@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   Ctx, DEFAULT_PREFS, Prefs, activeFilters, jobLanes, laneText, arrangeText, chipKind, csvTable, filterLines, groupLines, lineOf,
-  readPrefs, recordsText, viewOf, picksFor, quickFilters, readyViews, arrangeShort, CLEAR_FILTERS, rangeText, untilDate, sortLines, totals, whenText, workload,
+  readPrefs, recordsText, viewOf, picksFor, quickFilters, readyViews, arrangeShort, CLEAR_FILTERS, rangeText, untilDate, sortLines, orderWords, totals, whenText, workload,
 } from "../src/lib/jobsView";
 import { Row } from "../src/lib/schema";
 
@@ -82,11 +82,33 @@ test("filters: search, types, due, status, person, days ahead, completed", () =>
   assert.deepEqual(filterLines(ls, p({ status: "hold" }), today).map((l) => l.key), ["d"]);
 });
 
+test("the order is described with its direction and second order", () => {
+  assert.equal(orderWords({ order: "deadline", order2: "", desc: false }, true), "deadline");
+  assert.equal(orderWords({ order: "client", order2: "deadline", desc: true }, true), "client, z to a, then deadline");
+  assert.equal(orderWords({ order: "priority", order2: "", desc: false }, false), "Priority");
+  assert.match(arrangeText("list", p({ order: "client", desc: true })), /ordered by client, z to a/);
+});
+
+test("new view settings are read safely", () => {
+  const r = readPrefs({ cardSize: "huge", hideEmpty: "yes", order: "client", order2: "client", desc: 1 });
+  assert.deepEqual([r.cardSize, r.hideEmpty, r.order2, r.desc], ["comfortable", false, "", false]);
+  const ok = readPrefs({ cardSize: "compact", hideEmpty: true, order: "client", order2: "deadline", desc: true });
+  assert.deepEqual([ok.cardSize, ok.hideEmpty, ok.order2, ok.desc], ["compact", true, "deadline", true]);
+});
+
 test("ordering and grouping", () => {
   const ls = filterLines(sample(), p(), today);
   assert.deepEqual(sortLines(ls, "deadline").map((l) => l.key), ["b", "d", "a", "c"]);
   assert.deepEqual(sortLines(ls, "priority").map((l) => l.key), ["c", "b", "a", "d"]);
   assert.deepEqual(sortLines(ls, "client").map((l) => l.client), ["Calder Bakery", "Calder Bakery", "Harbour Joinery Ltd", "Moss Architects"]);
+  // the same with the defaults for direction and a second order
+  assert.deepEqual(sortLines(ls, "deadline", "", false).map((l) => l.key), ["b", "d", "a", "c"]);
+  assert.deepEqual(sortLines(ls, "deadline", "", true).map((l) => l.key), ["c", "a", "d", "b"]);
+  assert.deepEqual(sortLines(ls, "client", "", true).map((l) => l.client), ["Moss Architects", "Harbour Joinery Ltd", "Calder Bakery", "Calder Bakery"]);
+  // Calder Bakery's two jobs: by deadline normally, by priority when asked
+  const calder = (then: Parameters<typeof sortLines>[2]) => sortLines(ls, "client", then).filter((l) => l.client === "Calder Bakery").map((l) => l.key);
+  assert.deepEqual(calder("deadline"), ["d", "c"]);
+  assert.deepEqual(calder("priority"), ["c", "d"]);
   const byType = groupLines(sortLines(ls, "deadline"), "type", today);
   assert.deepEqual(byType.map((g) => [g.label, g.lines.length, g.fee]), [["Accounts", 2, 2550], ["VAT return", 2, 180]]);
   const byWeek = groupLines(sortLines(ls, "deadline"), "week", today);
