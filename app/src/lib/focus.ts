@@ -281,6 +281,15 @@ const IMP: Record<string, number> = { key: 0, normal: 1, low: 2 };
 /** Most pressing first: overdue, then flagged, then by date, then key clients. */
 export const byPressure = (a: Placed, b: Placed) =>
   Number(b.overdue) - Number(a.overdue) || Number(b.flagged) - Number(a.flagged) || (a.due || "9999").localeCompare(b.due || "9999") || (IMP[a.importance] ?? 1) - (IMP[b.importance] ?? 1) || a.title.localeCompare(b.title);
+/** Which box a task sits in, worked out exactly as the Focus page does it (its date or flag, and its energy: your choice for this
+ *  task or its type, else a guess from its type and name). Used by the Tasks page's Energy grouping, so the two always agree. */
+export function taskQuadrant(t: { key: string; title: string; dueDate: string; internalTarget: string; priority: string }, type: string, p: FocusPrefs, today: string, kind: "job" | "task" = "task"): Quadrant {
+  const it: FocusItem = {
+    key: t.key, kind, title: t.title, client: "", clientKey: "", typeKey: type ? `type:${type.toLowerCase()}` : "", typeName: `${type} ${t.title}`.trim(),
+    due: t.dueDate || t.internalTarget, flagged: t.priority === "high", blocked: false, mine: true, importance: "normal",
+  };
+  return quadrantOf(isSoon(it, today, p.soonDays), energyOf(it, p));
+}
 export function matrix(placed: Placed[]): Record<Quadrant, Placed[]> {
   const out: Record<Quadrant, Placed[]> = { urgent: [], deadline: [], admin: [], creative: [] };
   for (const it of placed) out[it.quadrant].push(it);

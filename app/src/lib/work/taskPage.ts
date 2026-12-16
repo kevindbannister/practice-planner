@@ -2,6 +2,7 @@
 // filters and saved views below, the arrangement behind an icon. These are the pure parts (what each filter, chip and total says),
 // so they can be tested alone. The task filters themselves are the same ones a client's Tasks tab uses (lib/work/tasks, taskFilters).
 import { WorkTask, isDone, isFinished } from "./model";
+import { Energy, QUADRANTS } from "../focus";
 import { FILTERS, Filter, GroupBy, groupTasks, isWaiting } from "./tasks";
 import { Lane, buildLanes, subLaneOf } from "../boardLanes";
 import { DUE_OPTIONS, DueFilter, Extra, NO_EXTRA } from "./taskFilters";
@@ -37,7 +38,7 @@ export function taskViewOf(seg?: string): { view: TaskView; compact?: boolean } 
 }
 export const taskViewHref = (v: TaskView) => (v === "list" ? "#/plan/tasks" : `#/plan/tasks/${v}`);
 
-export const TASK_GROUPS: [GroupBy, string][] = [["client", "Client"], ["none", "No grouping"], ["status", "Status"], ["responsible", "Responsible party"], ["job", "Job"], ["due", "Due date"], ["priority", "Priority"], ["matrix", "Urgent / important"]];
+export const TASK_GROUPS: [GroupBy, string][] = [["client", "Client"], ["none", "No grouping"], ["status", "Status"], ["responsible", "Responsible party"], ["job", "Job"], ["due", "Due date"], ["priority", "Priority"], ["energy", "Energy"]];
 export const PRIORITIES: [string, string][] = [["", "Any priority"], ["high", "High"], ["medium", "Medium"], ["low", "Low"], ["none", "No priority"]];
 
 export type TaskPrefs = {
@@ -247,7 +248,7 @@ export function readyTaskViews(me: string, base: TaskPrefs): ReadyTaskView[] {
   if (me.trim()) out.push({ name: "My next 7 days", view: "list", prefs: { ...start, group: "due", ex: { ...NO_EXTRA, person: me.trim(), due: "week" } } });
   out.push({ name: "Waiting on clients", view: "list", prefs: { ...start, show: "client", group: "client" } });
   out.push({ name: "Everything by status", view: "board", prefs: { ...start } });
-  out.push({ name: "Urgent and important", view: "board", prefs: { ...start, columns: "matrix" } });
+  out.push({ name: "Energy matrix", view: "board", prefs: { ...start, columns: "energy" } });
   return out;
 }
 
@@ -258,18 +259,19 @@ export function taskCsv(list: WorkTask[], clientTitle: (k: string) => string, jo
 }
 
 /** Board columns that a card can be dragged between, changing that thing on the task. */
-export const canDragTo = (by: TaskGroup): boolean => by === "status" || by === "priority";
+export const canDragTo = (by: TaskGroup): boolean => by === "status" || by === "priority" || by === "energy";
 
 /** What a task added at the bottom of a group starts with, so it lands in that group. Groups that can't be set this way
  *  (a due-date range other than today, someone else responsible, a field) add a plain task. */
-export type GroupPrefill = { clientKey?: string; jobKey?: string; status?: string; priority?: "high" | "medium" | "low" | ""; due?: string };
+export type GroupPrefill = { clientKey?: string; jobKey?: string; status?: string; priority?: "high" | "medium" | "low" | ""; due?: string;
+  /** a box of the energy matrix: the task is due today when the box is for work needed soon, and remembered as that energy */
+  focus?: { energy: Energy; soon: boolean } };
 export function groupPrefill(by: TaskGroup, key: string, i: { today: string; jobClient?: (jobKey: string) => string }): GroupPrefill {
   if (by === "client") return key && key !== "-" ? { clientKey: key } : {};
   if (by === "job") { if (!key || key === "-") return {}; const c = i.jobClient?.(key); return { jobKey: key, ...(c ? { clientKey: c } : {}) }; }
   if (by === "status") return key ? { status: key } : {};
   if (by === "priority") { const k = key.toLowerCase(); return k === "high" || k === "medium" || k === "low" ? { priority: k } : { priority: "" }; }
-  // the matrix: important means high priority; urgent means due today (Schedule and Later leave the date for you to set)
-  if (by === "matrix") return key === "now" ? { priority: "high", due: i.today } : key === "plan" ? { priority: "high" } : key === "quick" ? { due: i.today } : {};
+  if (by === "energy") { const b = QUADRANTS.find((q) => q.key === key); return b ? { focus: { energy: b.energy, soon: b.soon }, ...(b.soon ? { due: i.today } : {}) } : {}; }
   if (by === "due") return key === "Today" ? { due: i.today } : key === "This week" ? { due: addDays(i.today, 7) } : {};
   return {};
 }

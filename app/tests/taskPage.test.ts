@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readTask, WorkTask } from "../src/lib/work/model";
-import { matrixOf } from "../src/lib/work/tasks";
+import { defaultFocus, taskQuadrant } from "../src/lib/focus";
 import { readDefs } from "../src/lib/customFields";
 import {
   DEFAULT_TASK_PREFS, TASK_ROWS, groupPrefill, canDragTo, TaskPrefs, clearTaskFilters, taskLanes, readTaskPrefs, readyTaskViews, taskArrangeShort, taskArrangeText, taskChips, taskCsv, taskQuick, taskTotals, taskViewOf, orderTasks, taskOrderText, withSubtasks, groupTaskList, fixTaskPrefs, taskLanes, taskProgress,
@@ -78,7 +78,7 @@ test("arrangement wording, ready-made views and export", () => {
   assert.match(taskArrangeText("board", p()), /Columns by status/);
   assert.equal(taskArrangeShort("map", p({ mapGroup: "status" })), "Status · Tasks only");
   const r = readyTaskViews("Tom", p({ withJobs: true }));
-  assert.deepEqual(r.map((v) => `${v.name}/${v.view}`), ["My next 7 days/list", "Waiting on clients/list", "Everything by status/board", "Urgent and important/board"]);
+  assert.deepEqual(r.map((v) => `${v.name}/${v.view}`), ["My next 7 days/list", "Waiting on clients/list", "Everything by status/board", "Energy matrix/board"]);
   assert.equal(r[0].prefs.ex.person, "Tom");
   assert.equal(r[0].prefs.withJobs, true);
   assert.equal(readyTaskViews("", p()).length, 3);
@@ -189,23 +189,25 @@ test("a task added at the foot of a group starts in that group", () => {
   assert.equal(canDragTo("client"), false);
 });
 
-test("the urgent/important matrix: urgent is overdue or due within 2 days, important is high or medium priority", () => {
+test("the energy matrix groups tasks as the Focus page does: how soon by date, routine or thinking by type and name, or your choice", () => {
   const today = "2026-12-16";
   const t = (o: Partial<WorkTask>) => ({ ...readTask({ Key: "k", Title: "t" }), ...o }) as WorkTask;
-  assert.equal(matrixOf(t({ priority: "high", dueDate: "2026-12-10" }), today), "now");
-  assert.equal(matrixOf(t({ priority: "medium", dueDate: "2026-12-18" }), today), "now");
-  assert.equal(matrixOf(t({ priority: "high", dueDate: "2026-12-19" }), today), "plan");
-  assert.equal(matrixOf(t({ priority: "high" }), today), "plan");
-  assert.equal(matrixOf(t({ priority: "low", dueDate: "2026-12-16" }), today), "quick");
-  assert.equal(matrixOf(t({ dueDate: "2026-12-17" }), today), "quick");
-  assert.equal(matrixOf(t({ priority: "low" }), today), "later");
-  assert.equal(matrixOf(t({ priority: "high", dueDate: "2026-12-01", status: "Done" }), today), "plan"); // a finished task isn't urgent
-  const groups = groupTaskList([t({ key: "a", priority: "low" }), t({ key: "b", priority: "high", dueDate: today })], "matrix", { today });
-  assert.deepEqual(groups.map((g) => g.key), ["now", "later"]);
-  assert.equal(groups[0].label, "Do now · urgent and important");
-  assert.deepEqual(groupPrefill("matrix", "now", { today }), { priority: "high", due: today });
-  assert.deepEqual(groupPrefill("matrix", "plan", { today }), { priority: "high" });
-  assert.deepEqual(groupPrefill("matrix", "quick", { today }), { due: today });
-  assert.deepEqual(groupPrefill("matrix", "later", { today }), {});
-  assert.equal(readTaskPrefs({ group: "matrix", columns: "matrix" }).columns, "matrix");
+  const list = [
+    t({ key: "a", title: "Chase the bank letter" }), t({ key: "b", title: "Prepare year-end accounts" }),
+    t({ key: "c", title: "Chase records", dueDate: today }), t({ key: "d", title: "Review the tax return", dueDate: today }),
+  ];
+  const groups = groupTaskList(list, "energy", { today });
+  assert.deepEqual(groups.map((g) => `${g.key}:${g.tasks.map((x) => x.key).join("")}`), ["urgent:c", "deadline:d", "admin:a", "creative:b"]);
+  assert.equal(groups[0].label, "Urgent · quick and needed soon");
+  // your own choice wins over the guess, and a flagged (high priority) task counts as needed soon
+  const p = { ...defaultFocus(), energyByItem: { a: "high" as const } };
+  assert.equal(taskQuadrant(list[0], "", p, today), "creative");
+  assert.equal(taskQuadrant({ ...list[0], priority: "high" }, "", p, today), "deadline");
+  const mine = groupTaskList(list, "energy", { today, quadrant: (x) => taskQuadrant(x, "", p, today) });
+  assert.deepEqual(mine.find((g) => g.key === "creative")!.tasks.map((x) => x.key), ["a", "b"]);
+  assert.deepEqual(groupPrefill("energy", "urgent", { today }), { focus: { energy: "low", soon: true }, due: today });
+  assert.deepEqual(groupPrefill("energy", "creative", { today }), { focus: { energy: "high", soon: false } });
+  assert.equal(canDragTo("energy"), true);
+  assert.equal(readTaskPrefs({ group: "energy", columns: "energy" }).columns, "energy");
+  assert.equal(readTaskPrefs({ columns: "matrix" }).columns, "status");
 });

@@ -30,7 +30,7 @@ export function BoardView({ tasks, change, sortBy, hideEmpty, small, extra, grou
   sortBy?: (ts: WorkTask[]) => WorkTask[]; hideEmpty?: boolean; small?: boolean; extra?: (t: WorkTask) => React.ReactNode;
   groups?: { key: string; label: string; tasks: WorkTask[] }[]; onMove?: (t: WorkTask, colKey: string, colLabel: string) => void;
   foot?: (colKey: string, colLabel: string, move?: string) => React.ReactNode;
-  /** "grid": four columns laid out two by two (the urgent/important matrix). */
+  /** "grid": four columns laid out two by two (the energy matrix: Urgent, Deadline / Admin, Creative). */
   layout?: "grid";
 }) {
   const open = useOpenItem();

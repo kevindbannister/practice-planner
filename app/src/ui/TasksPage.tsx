@@ -7,9 +7,11 @@ import { createPortal } from "react-dom";
 import { fmtDate, todayIso } from "../lib/domain";
 import { Row } from "../lib/schema";
 import { WorkTask, readTask, statusLabel } from "../lib/work/model";
+import { boxesOf, taskQuadrant } from "../lib/focus";
+import { changeFocus, useFocus } from "./focusStore";
 import { DUE_OPTIONS, Extra, applyExtra, peopleOf } from "../lib/work/taskFilters";
 import { blockedTaskKeys } from "../lib/work/readiness";
-import { FILTERS, GroupBy, MATRIX, childProgress, filterCounts, filterTasks, groupTasks } from "../lib/work/tasks";
+import { FILTERS, GroupBy, boxLabel, childProgress, filterCounts, filterTasks, groupTasks } from "../lib/work/tasks";
 import { START_KEY, readStartRules } from "../lib/jobBands";
 import { isJobItem, jobKeyOf, nestUnderJobs, readyJobItems } from "../lib/work/jobItems";
 import {
@@ -77,6 +79,11 @@ export function TasksPage() {
   const rules = useMemo(() => readStartRules(readSetting(data.settings, START_KEY)), [data.settings]);
   const world = useWorld();
   const blocked = useMemo(() => blockedTaskKeys(world), [world]);
+  // the Energy grouping is the Focus page's energy matrix, with this person's own box names and energy choices
+  const { prefs: focus } = useFocus();
+  const boxes = useMemo(() => boxesOf(focus.boxes), [focus.boxes]);
+  const typeOf = useMemo(() => new Map(k.rows.map((r) => [String(r.Key), String(r.Type || "").trim()])), [k.rows]);
+  const gi = { today, jobTitle, clientTitle, boxes, quadrant: (t: WorkTask) => isJobItem(t) ? taskQuadrant({ ...t, key: jobKeyOf(t) || t.key }, "", focus, today, "job") : taskQuadrant(t, typeOf.get(t.key) || "", focus, today) };
   const allTasks = useMemo(() => k.rows.filter((r) => !!r.ClientKey).map(readTask), [k.rows]);
   const allJobs = useMemo(() => readyJobItems(data.jobs as Row[], undefined, rules, today), [data.jobs, rules, today]);
 
@@ -129,7 +136,7 @@ export function TasksPage() {
   const common = { tasks: items, change, toggle: (x: WorkTask) => void k.toggle(x), jobTitle };
   const jobLine = (x: WorkTask) => [x.jobKey ? `Job: ${jobTitle(x.jobKey)}` : "", fields.length ? fieldText(x) : "", x.followUpDate ? `Follow up ${x.followUpDate}` : "", x.blockedReason ? `Blocked: ${x.blockedReason}` : ""].filter(Boolean).join(" · ");
   const nest = p.group === "none" && p.subtasks === "nested";
-  const groups = groupTaskList(nest ? items.filter((x) => !x.parentKey || !items.some((q) => q.key === x.parentKey)) : items, p.group, { today, jobTitle, clientTitle }, f).map((g) => ({ ...g, tasks: sortIt(g.tasks) }));
+  const groups = groupTaskList(nest ? items.filter((x) => !x.parentKey || !items.some((q) => q.key === x.parentKey)) : items, p.group, gi, f).map((g) => ({ ...g, tasks: sortIt(g.tasks) }));
   const kids = (key: string) => sortIt(items.filter((x) => x.parentKey === key));
   // "Add task" at the foot of each group or column starts the task in it; the client filter fills in the client if nothing else does
   const jobClient = (key: string) => String(data.jobs.find((j) => j.Key === key)?.ClientKey || "");
@@ -138,21 +145,29 @@ export function TasksPage() {
     for (const [by, key] of at) Object.assign(out, groupPrefill(by, key, { today, jobClient }));
     return out;
   };
-  const colGroups = view === "board" && p.columns !== "status" ? (ts: WorkTask[]) => groupTaskList(ts, p.columns, { today, jobTitle, clientTitle }, f) : undefined;
-  // the matrix always shows its four boxes, empty or not, so there's somewhere to add to
-  const matrixCols = (ts: WorkTask[]) => { const g = groupTaskList(ts, "matrix", { today, jobTitle, clientTitle }, f); return MATRIX.map((m) => g.find((x) => x.key === m.key) || { key: m.key, label: `${m.label} · ${m.hint.toLowerCase()}`, tasks: [] }); };
+  const colGroups = view === "board" && p.columns !== "status" ? (ts: WorkTask[]) => groupTaskList(ts, p.columns, gi, f) : undefined;
+  // the energy matrix always shows its four boxes, empty or not, so there's somewhere to add to and drop on
+  const energyCols = (ts: WorkTask[]) => { const g = groupTaskList(ts, "energy", gi, f); return boxes.map((b) => g.find((x) => x.key === b.key) || { key: b.key, label: boxLabel(b), tasks: [] }); };
   const moveTo = (t: WorkTask, colKey: string, colLabel: string) => {
     if (p.columns === "priority") { const pr = groupPrefill("priority", colKey, { today }).priority ?? ""; change(t.key, { priority: pr }, `Priority: ${colLabel}`); }
+    if (p.columns === "energy") {
+      // the column (routine or thinking) is the energy, remembered for this task as on the Focus page; the row is how soon it's
+      // needed, from its date, so dropping on a top box with no date coming makes it due today. A date isn't moved later by a drop.
+      const b = boxes.find((x) => x.key === colKey); if (!b) return;
+      const key = isJobItem(t) ? jobKeyOf(t) || t.key : t.key;
+      changeFocus((q) => ({ ...q, updated: new Date().toISOString(), energyByItem: { ...q.energyByItem, [key]: b.energy } }));
+      if (b.soon && gi.quadrant(t) !== "urgent" && gi.quadrant(t) !== "deadline" && !isJobItem(t)) change(t.key, { due: today }, `${b.label}: due today`);
+    }
   };
   const boardFor = (ts: WorkTask[], at: [TaskGroup, string][]) => (
-    <BoardView {...common} {...board} tasks={ts} groups={p.columns === "matrix" ? matrixCols(ts) : colGroups?.(ts)} layout={p.columns === "matrix" ? "grid" : undefined} onMove={canDragTo(p.columns) && p.columns !== "status" ? moveTo : undefined}
+    <BoardView {...common} {...board} tasks={ts} groups={p.columns === "energy" ? energyCols(ts) : colGroups?.(ts)} layout={p.columns === "energy" ? "grid" : undefined} onMove={canDragTo(p.columns) && p.columns !== "status" ? moveTo : undefined}
       foot={(key, label, move) => <AddToGroup where={label} prefill={{ ...prefillFor(...at, ...(p.columns === "status" ? [] : [[p.columns, key] as [TaskGroup, string]])), ...(p.columns === "status" && move ? { status: move } : {}) }} />} />
   );
   const laneAt = (at: { lane: string; sub?: string }): [TaskGroup, string][] => {
     const sub = p.lane === "none" ? "none" : p.sublane;
     return [[p.lane, at.lane], ...(at.sub !== undefined && sub !== "none" ? [[sub, at.sub] as [TaskGroup, string]] : [])];
   };
-  const mapGroups = useMemo(() => { const g = groupTasks(items, p.mapGroup, { today, jobTitle, clientTitle }); return p.mapGroup === "job" && jobItems.length ? g.map((x) => ({ ...x, label: "" })) : g; }, [items, p.mapGroup, jobItems]); // eslint-disable-line react-hooks/exhaustive-deps
+  const mapGroups = useMemo(() => { const g = groupTasks(items, p.mapGroup, gi); return p.mapGroup === "job" && jobItems.length ? g.map((x) => ({ ...x, label: "" })) : g; }, [items, p.mapGroup, jobItems]); // eslint-disable-line react-hooks/exhaustive-deps
   const line = (x: WorkTask, nested = false) => isJobItem(x) ? (
     <li key={x.key} className="tk-jobrow" onClick={() => open({ kind: "job", key: jobKeyOf(x) })}>
       <span className="chip tv-jobtag">Job</span>
@@ -218,13 +233,13 @@ export function TasksPage() {
           <AddToGroup where="the list" prefill={prefillFor()} />
         </div>
       ) : view === "board" ? (p.lane !== "none"
-        ? <BoardLanes lanes={taskLanes(items, p, { today, jobTitle, clientTitle }, f)} noun={["item", "items"]} render={(ts, at) => boardFor(ts, laneAt(at))} />
+        ? <BoardLanes lanes={taskLanes(items, p, gi, f)} noun={["item", "items"]} render={(ts, at) => boardFor(ts, laneAt(at))} />
         : boardFor(items, []))
         : view === "timeline" ? <TimelineView {...common} />
             : view === "map" ? <MindMapView client="All clients" groups={mapGroups} />
               : p.compact ? (p.group === "none" ? <><TableView {...common} /><AddToGroup where="the list" prefill={prefillFor()} /></> : (
                 <div className="tk-list">
-                  {groupTaskList(items, p.group, { today, jobTitle, clientTitle }, f).map((g) => (
+                  {groupTaskList(items, p.group, gi, f).map((g) => (
                     <section key={g.key} className="cu-group tk-group" aria-label={g.label || "Tasks"}>
                       <h3 className="cu-gh"><span className="cu-pill">{p.group === "status" ? statusLabel(g.label) : g.label}</span> <span className="cu-count">{g.tasks.length}</span></h3>
                       <TableView {...common} tasks={g.tasks} />

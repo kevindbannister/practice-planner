@@ -10,6 +10,7 @@ import { spawnNext } from "../lib/work/recurrence";
 import { cleanTranscript } from "../lib/work/capture";
 import { useData } from "./data";
 import { Icon } from "./bits";
+import { changeFocus } from "./focusStore";
 import { ReadinessChip } from "./DependencyPanel";
 import { useEditor } from "./Editors";
 
@@ -137,7 +138,7 @@ export function AddToGroup({ prefill, where }: { prefill: GroupPrefill; where: s
     if (prefill.priority) row.Priority = prefill.priority;
     if ((data.tasks as Row[]).some((t) => t.CaptureKey === attempt.current)) { setTitle(""); attempt.current = newKey("Q"); return; }
     setBusy(true); setError(undefined);
-    try { await create("Tasks", row); setTitle(""); attempt.current = newKey("Q"); ref.current?.focus(); } catch (e) { setError(say(e)); } finally { setBusy(false); }
+    try { await create("Tasks", row); if (prefill.focus) { const e = prefill.focus.energy; changeFocus((p) => ({ ...p, updated: new Date().toISOString(), energyByItem: { ...p.energyByItem, [String(row.Key)]: e } })); } setTitle(""); attempt.current = newKey("Q"); ref.current?.focus(); } catch (e) { setError(say(e)); } finally { setBusy(false); }
   };
   const close = () => { setOpen(false); setTitle(""); setError(undefined); };
   return (

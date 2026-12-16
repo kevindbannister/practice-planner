@@ -86,23 +86,34 @@ check('cards can\'t be dragged between client columns', await page.locator('.tv-
 await page.screenshot({ path: `${process.env.E2E_OUT || '/tmp'}/tasks-board-by-client.png` });
 await cols.selectOption('status'); await page.waitForTimeout(300);
 
-// the urgent/important matrix: four boxes, two by two, on the board; groups in the list
-await cols.selectOption('matrix'); await page.waitForTimeout(800);
+// the energy matrix (the Focus page's four boxes): on the board two by two; groups in the list
+await cols.selectOption('energy'); await page.waitForTimeout(800);
 const boxes = (await page.locator('.tv-col h3').allTextContents()).map((t) => t.replace(/\s*\d+$/, '').trim());
-check('the matrix shows its four boxes, even empty ones', boxes.join('|') === 'Do now · urgent and important|Schedule · important, not urgent|Delegate or batch · urgent, not important|Later or drop · neither urgent nor important', boxes.join('|'));
+check('the energy matrix shows its four boxes, even empty ones', boxes.join('|') === 'Urgent · quick and needed soon|Deadline · thinking work with a date coming|Admin · routine, no rush|Creative · thinking work, no rush', boxes.join('|'));
 check('laid out two by two', await page.locator('.tv-board.tv-grid').count() === 1 && await page.evaluate(() => { const c = [...document.querySelectorAll('.tv-grid > .tv-col')].map((x) => x.getBoundingClientRect()); return Math.abs(c[0].top - c[1].top) < 2 && c[2].top > c[0].bottom - 2; }));
-const now = page.locator('.tv-col').first();
-await now.locator('.tk-addrow').click();
-await now.locator('.tk-addform select').selectOption(opt);
-await now.getByLabel(/^New task in Do now/).fill('Pay the PAYE bill'); await page.keyboard.press('Enter'); await page.waitForTimeout(1200);
+const box = (name) => page.locator('.tv-col', { has: page.locator('h3', { hasText: new RegExp(`^${name}`) }) });
+const today = new Date().toISOString().slice(0, 10);
+await box('Urgent').locator('.tk-addrow').click();
+await box('Urgent').locator('.tk-addform select').selectOption(opt);
+await box('Urgent').getByLabel(/^New task in Urgent/).fill('Pay the PAYE bill'); await page.keyboard.press('Enter'); await page.waitForTimeout(1200);
 const paye = await taskRow('Pay the PAYE bill');
-check('a task added to Do now is high priority and due today', paye?.Priority === 'high' && paye?.DueDate === new Date().toISOString().slice(0, 10) && await now.getByText('Pay the PAYE bill').count() === 1, JSON.stringify(paye && { p: paye.Priority, d: paye.DueDate }));
-await now.getByRole('button', { name: 'Done', exact: true }).click();
-await page.screenshot({ path: `${process.env.E2E_OUT || '/tmp'}/tasks-matrix.png` });
+check('a task added to Urgent is due today and stays in Urgent', paye?.DueDate === today && await box('Urgent').getByText('Pay the PAYE bill').count() === 1, JSON.stringify(paye && { d: paye.DueDate }));
+await box('Urgent').getByRole('button', { name: 'Done', exact: true }).click();
+// "tax plan" would be guessed as thinking work; added in Admin it's remembered as routine
+await box('Admin').locator('.tk-addrow').click();
+await box('Admin').locator('.tk-addform select').selectOption(opt);
+await box('Admin').getByLabel(/^New task in Admin/).fill('Draft the tax plan'); await page.keyboard.press('Enter'); await page.waitForTimeout(1200);
+check('a task added to Admin stays in Admin with no date', !(await taskRow('Draft the tax plan'))?.DueDate && await box('Admin').getByText('Draft the tax plan').count() === 1);
+await box('Admin').getByRole('button', { name: 'Done', exact: true }).click();
+await box('Admin').locator('.tv-card', { hasText: 'Draft the tax plan' }).dragTo(box('Creative')); await page.waitForTimeout(1000);
+check('dragging Admin to Creative moves it there', await box('Creative').getByText('Draft the tax plan').count() === 1 && await box('Admin').getByText('Draft the tax plan').count() === 0);
+await box('Creative').locator('.tv-card', { hasText: 'Draft the tax plan' }).dragTo(box('Deadline')); await page.waitForTimeout(1200);
+check('dragging to Deadline makes it due today', (await taskRow('Draft the tax plan'))?.DueDate === today && await box('Deadline').getByText('Draft the tax plan').count() === 1);
+await page.screenshot({ path: `${process.env.E2E_OUT || '/tmp'}/tasks-energy.png` });
 await cols.selectOption('status'); await page.waitForTimeout(300);
 await page.goto(url('#/plan/tasks')); await page.waitForTimeout(1500);
-await page.getByLabel('Group the list by').selectOption('matrix'); await page.waitForTimeout(800);
-check('the list can be grouped by the matrix too', await page.locator('.tk-group .cu-pill', { hasText: /Do now/i }).count() === 1);
+await page.getByLabel('Group the list by').selectOption('energy'); await page.waitForTimeout(800);
+check('the list can be grouped by energy too', await page.locator('.tk-group .cu-pill', { hasText: /Deadline/i }).count() === 1);
 
 check('no page errors', errs.length === 0, errs.join(' | '));
 console.log(results.join('\n'));

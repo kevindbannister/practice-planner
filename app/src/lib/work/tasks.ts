@@ -3,6 +3,7 @@
 import { parseRule, formatRule } from "./recurrence";
 import { Row } from "../schema";
 import { Area, Priority, WorkTask, canMove, isDone, isFinished, readTask } from "./model";
+import { BoxDef, QUADRANTS, Quadrant, defaultFocus, taskQuadrant } from "../focus";
 
 const s = (v: unknown) => (v == null ? "" : String(v).trim());
 const day = (iso: string) => iso.slice(0, 10);
@@ -42,26 +43,17 @@ const PRI = { high: 0, medium: 1, low: 2, "": 3 } as const;
 /** Overdue first, then by due date (undated last), then priority, then oldest. */
 export const sortTasks = (list: WorkTask[]): WorkTask[] => [...list].sort((a, b) => (a.dueDate || "9999").localeCompare(b.dueDate || "9999") || PRI[a.priority] - PRI[b.priority] || a.created.localeCompare(b.created) || a.key.localeCompare(b.key));
 
-export type GroupBy = "none" | "status" | "responsible" | "job" | "due" | "priority" | "client" | "matrix";
+export type GroupBy = "none" | "status" | "responsible" | "job" | "due" | "priority" | "client" | "energy";
+/** "energy" is the Focus page's energy matrix (Urgent, Deadline, Admin, Creative, or the person's own names for them). The page
+ *  passes `quadrant` and `boxes` from the person's Focus settings; without them it uses the standard boxes and guesses. */
+export type EnergyOpts = { quadrant?: (t: WorkTask) => Quadrant; boxes?: BoxDef[] };
+export const boxLabel = (b: BoxDef) => `${b.label} · ${b.blurb.toLowerCase()}`;
 
-/** The urgent/important matrix (the Eisenhower matrix, popular for ADHD planning). Urgent: overdue or due within URGENT_DAYS days.
- *  Important: high or medium priority. Worked out from the task's due date and priority, so there is nothing extra to fill in. */
-export const URGENT_DAYS = 2;
-export const MATRIX: { key: MatrixKey; label: string; hint: string }[] = [
-  { key: "now", label: "Do now", hint: "Urgent and important" },
-  { key: "plan", label: "Schedule", hint: "Important, not urgent" },
-  { key: "quick", label: "Delegate or batch", hint: "Urgent, not important" },
-  { key: "later", label: "Later or drop", hint: "Neither urgent nor important" },
-];
-export type MatrixKey = "now" | "plan" | "quick" | "later";
-export const isUrgent = (t: WorkTask, today: string) => !isFinished(t.status) && !!t.dueDate && t.dueDate <= addDays(today, URGENT_DAYS);
-export const isImportant = (t: WorkTask) => t.priority === "high" || t.priority === "medium";
-export const matrixOf = (t: WorkTask, today: string): MatrixKey => (isUrgent(t, today) ? (isImportant(t) ? "now" : "quick") : isImportant(t) ? "plan" : "later");
 export type Group = { key: string; label: string; tasks: WorkTask[] };
 const dueBucket = (t: WorkTask, today: string) => (!t.dueDate ? ["9", "No due date"] : t.dueDate < today ? ["0", "Overdue"] : t.dueDate === today ? ["1", "Today"] : t.dueDate <= addDays(today, 7) ? ["2", "This week"] : ["3", "Later"]);
 function addDays(iso: string, n: number) { const d = new Date(`${iso}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
 
-export function groupTasks(list: WorkTask[], by: GroupBy, i: { today: string; jobTitle?: (k: string) => string; clientTitle?: (k: string) => string; responsibleLabel?: (t: WorkTask) => string }): Group[] {
+export function groupTasks(list: WorkTask[], by: GroupBy, i: { today: string; jobTitle?: (k: string) => string; clientTitle?: (k: string) => string; responsibleLabel?: (t: WorkTask) => string } & EnergyOpts): Group[] {
   if (by === "none") return [{ key: "all", label: "", tasks: sortTasks(list) }];
   const m = new Map<string, Group>(); const order = new Map<string, string>();
   for (const t of list) {
@@ -71,7 +63,7 @@ export function groupTasks(list: WorkTask[], by: GroupBy, i: { today: string; jo
     else if (by === "job") { k = t.jobKey || "-"; label = t.jobKey ? (i.jobTitle?.(t.jobKey) || t.jobKey) : "No job"; ord = `${t.jobKey ? "0" : "9"}${label}`; }
     else if (by === "client") { k = t.clientKey || "-"; label = t.clientKey ? (i.clientTitle?.(t.clientKey) || t.clientKey) : "No client"; ord = `${t.clientKey ? "0" : "9"}${label.toLowerCase()}`; }
     else if (by === "due") { [ord, label] = dueBucket(t, i.today); k = label; }
-    else if (by === "matrix") { k = matrixOf(t, i.today); const q = MATRIX.findIndex((x) => x.key === k); label = `${MATRIX[q].label} · ${MATRIX[q].hint.toLowerCase()}`; ord = String(q); }
+    else if (by === "energy") { const boxes = i.boxes || QUADRANTS; k = i.quadrant ? i.quadrant(t) : taskQuadrant(t, "", defaultFocus(), i.today); const q = Math.max(0, boxes.findIndex((b) => b.key === k)); label = boxLabel(boxes[q]); ord = String(q); }
     else { k = label = t.priority ? t.priority[0].toUpperCase() + t.priority.slice(1) : "No priority"; ord = String(PRI[t.priority]); }
     if (!m.has(k)) { m.set(k, { key: k, label, tasks: [] }); order.set(k, ord); }
     m.get(k)!.tasks.push(t);
