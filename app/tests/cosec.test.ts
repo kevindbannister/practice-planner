@@ -373,3 +373,25 @@ test("shares can only be allotted in a share class the company has set up", () =
   const former = [{ Key: "SC3", ClientKey: ck, Name: "Ordinary £1.00", Status: "former" }];
   assert.ok(((allotShares(s.clients[0], a, { ...s, classes: former }, true, ctx())) as any).error);
 });
+
+import { leaversFromCh } from "../src/lib/cosec.ts";
+test("people who have left at Companies House are marked resigned or ceased on the register, dated as Companies House has it", () => {
+  const o = ctx();
+  const reg = officersFromCh(ltd, { items: [{ name: "SMITH, Sam John", officer_role: "director" }, { name: "JONES, Jo", officer_role: "director" }, { name: "BROWN, Bo", officer_role: "secretary" }] }, [], o);
+  const ch = { items: [
+    { name: "SMITH, Sam John", officer_role: "director" },
+    { name: "JONES, Jo", officer_role: "director", resigned_on: "2026-11-30" },
+  ] };
+  const r = leaversFromCh("officers", ltd, ch, reg, "2026-12-16T10:00:00Z");
+  assert.equal(r.changes.length, 1);
+  assert.equal(r.changes[0].row.Last, "Jones");
+  assert.deepEqual(r.changes[0].patch, { Status: "resigned", ResignedOn: "2026-11-30", Updated: "2026-12-16T10:00:00Z" });
+  assert.deepEqual(r.unknown, ["Bo Brown"], "someone Companies House doesn't list at all is reported, not changed");
+  // someone re-appointed (an old resignation and a current appointment) stays current
+  assert.equal(leaversFromCh("officers", ltd, { items: [{ name: "SMITH, Sam John", officer_role: "director", resigned_on: "2010-01-01" }, { name: "SMITH, Sam John", officer_role: "director" }] }, reg.slice(0, 1), "x").changes.length, 0);
+  // another company's register is left alone
+  assert.equal(leaversFromCh("officers", { ...ltd, Key: "other" }, ch, reg, "x").changes.length, 0);
+  const pscs = pscsFromCh(ltd, { items: [{ kind: "individual-person-with-significant-control", name: "Mr Sam Smith", name_elements: { forename: "Sam", surname: "Smith" } }] }, [], o);
+  const p = leaversFromCh("pscs", ltd, { items: [{ kind: "individual-person-with-significant-control", name: "Mr Sam Smith", name_elements: { forename: "Sam", surname: "Smith" }, ceased_on: "2026-10-01" }] }, pscs, "now");
+  assert.deepEqual(p.changes[0].patch, { Status: "ceased", CeasedOn: "2026-10-01", Updated: "now" });
+});

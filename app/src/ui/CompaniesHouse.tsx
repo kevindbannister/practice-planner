@@ -12,7 +12,8 @@ import { FakeCh } from "../lib/fakeCh";
 import { BUILT_IN_RULES, addDays, addMonths, newKey, planDateFor, rollForward, ruleFields, ruleFor } from "../lib/planning";
 import { Row } from "../lib/schema";
 import { ClientBadge, companiesHouseUrl, href } from "./bits";
-import { verifiedFrom, verifiedOf } from "../lib/cosec";
+import { leaversFromCh, officersFromCh, pscsFromCh, verifiedFrom, verifiedOf } from "../lib/cosec";
+import { useCoSec } from "./cosecKit";
 import { filingsFrom } from "../lib/cosecHistory";
 import { useData, useIndex } from "./data";
 import { useEditor } from "./Editors";
@@ -34,7 +35,7 @@ type ChCtx = {
   apply: (flag: Row) => Promise<void>;
   /** A read-only Companies House lookup through the planner's server (waits and retries once if asked to slow down). */
   get: (path: string) => Promise<any>;
-  setStatus: (flag: Row, status: "Ignored" | "Open") => Promise<void>;
+  setStatus: (flag: Row, status: "Ignored" | "Open" | "Applied") => Promise<void>;
 };
 
 const Ctx = createContext<ChCtx | null>(null);
@@ -260,7 +261,7 @@ export function CompaniesHouseProvider({ demo, children }: { demo: boolean; chil
     await update("CHFlags", flag, { Status: a.do === "none" ? "Seen" : "Applied", Resolved: today });
   }, []);
 
-  const setStatus = useCallback(async (flag: Row, status: "Ignored" | "Open") => {
+  const setStatus = useCallback(async (flag: Row, status: "Ignored" | "Open" | "Applied") => {
     await latest.current.update("CHFlags", flag, status === "Open" ? { Status: "Open", Resolved: "" } : { Status: status, Resolved: todayIso() });
   }, []);
 
@@ -431,6 +432,29 @@ function FlagRow({ flag: f, past }: { flag: Row; past?: boolean }) {
   const job = f.JobKey ? data.jobs.find((j) => j.Key === f.JobKey) : undefined;
   const action = flagAction(f);
   const info = action.do === "none";
+  // directors and PSCs: bring the company's registers into line with Companies House, as other checks change the planner
+  const cosec = useCoSec();
+  const { store, update: save } = useData();
+  const people = f.Type === "officers" || f.Type === "pscs";
+  const canRegister = people && !!client && cosec.can("edit") && store.hasList("CoSecOfficers") && store.hasList("CoSecPscs");
+  const updateRegister = () => act(async () => {
+    if (!client) return;
+    const officers = f.Type === "officers";
+    const num = chNumber(client);
+    const list = await ch.get(`company/${num}/${officers ? "officers" : "persons-with-significant-control"}?items_per_page=100`);
+    const c = cosec.ctx();
+    const existing = officers ? cosec.data.cosecOfficers : cosec.data.cosecPscs;
+    const added = officers ? officersFromCh(client, list, existing, c) : pscsFromCh(client, list, existing, c);
+    const left = leaversFromCh(officers ? "officers" : "pscs", client, list, existing, c.now);
+    const reg = officers ? "CoSecOfficers" as const : "CoSecPscs" as const;
+    await cosec.apply({ patches: left.changes.map((x) => ({ list: reg, row: x.row, patch: x.patch })), log: [], activities: [], creates: added.map((row) => ({ list: reg, row })) });
+    const who = officers ? ["officer", "officers"] : ["person with significant control", "people with significant control"];
+    const n = (k: number, w: string[]) => `${k} ${k === 1 ? w[0] : w[1]}`;
+    const bits = [added.length ? `added ${n(added.length, who)}` : "", left.changes.length ? `marked ${n(left.changes.length, who)} as ${officers ? "resigned" : "ceased"}` : ""].filter(Boolean);
+    const outcome = `${bits.length ? `Register updated: ${bits.join(" and ")}.` : "The register already matched Companies House."}${added.length ? " Residential addresses aren't public: add them by hand." : ""}${left.unknown.length ? ` Not listed at Companies House at all, so left as they are: ${left.unknown.join(", ")}.` : ""}`;
+    // kept on the check, so it shows under what's been dealt with
+    await save("CHFlags", f, { Status: "Applied", Resolved: todayIso(), Detail: `${String(f.Detail || "")} ${outcome}`.trim().slice(0, 4000) });
+  });
   const act = async (work: () => Promise<void>) => {
     setBusy(true);
     setError(undefined);
@@ -473,7 +497,10 @@ function FlagRow({ flag: f, past }: { flag: Row; past?: boolean }) {
             <button type="button" className="btn small" disabled={busy} onClick={() => act(() => ch.setStatus(f, "Open"))}>Review again</button>
           )
         ) : info ? (
-          <button type="button" className="btn small" disabled={busy} onClick={() => act(() => ch.apply(f))}>Mark as seen</button>
+          <>
+            <button type="button" className="btn small" disabled={busy} onClick={() => act(() => ch.apply(f))}>Mark as seen</button>
+            {canRegister && <button type="button" className="btn small primary" disabled={busy} onClick={updateRegister} title={`Add new ${f.Type === "officers" ? "officers" : "PSCs"} and mark those who have left, as Companies House shows them`}>{busy ? "Updating…" : "Update the register"}</button>}
+          </>
         ) : (
           <>
             <button type="button" className="btn small" disabled={busy} onClick={() => act(() => ch.setStatus(f, "Ignored"))}>Ignore</button>

@@ -795,6 +795,42 @@ export function officersFromCh(client: Row, list: { items?: any[] } | null | und
   }
   return out;
 }
+/** How an officer from Companies House is matched to the register: name and role, as officersFromCh does. */
+function chOfficerKey(it: any, llp: boolean): string {
+  const roleText = str(it.officer_role).toLowerCase();
+  const role = roleText.includes("secretary") ? "secretary" : roleText.includes("member") || llp ? "member" : "director";
+  const corporate = /corporate/.test(roleText) || (!str(it.name).includes(",") && !!it.identification);
+  return `${norm(corporate ? str(it.name) : officerName({ Kind: "individual", ...splitName(str(it.name)) }))}|${role}`;
+}
+function chPscKey(it: any): string {
+  const kind = str(it.kind).startsWith("individual") ? "individual" : "other";
+  const row: Row = kind === "individual" ? { Kind: kind, ...(it.name_elements ? { Title: str(it.name_elements.title), First: [it.name_elements.forename, it.name_elements.middle_name].filter(Boolean).join(" "), Last: str(it.name_elements.surname) } : splitName(str(it.name))) } : { Kind: "legal-entity", CorporateName: str(it.name) };
+  return norm(pscName(row));
+}
+
+/**
+ * People on the register (still "current") whom Companies House shows as having resigned or ceased: the change to bring the register
+ * into line, dated as Companies House has it. Anyone on the register that Companies House doesn't list at all is reported, not changed.
+ */
+export function leaversFromCh(kind: "officers" | "pscs", client: Row, list: { items?: any[] } | null | undefined, existing: Row[], now: string): { changes: { row: Row; patch: Row }[]; unknown: string[] } {
+  const llp = companyKind(client) === "llp";
+  const keyOf = (it: any) => (kind === "officers" ? chOfficerKey(it, llp) : chPscKey(it));
+  const ended = new Map<string, string>(), active = new Set<string>();
+  for (const it of list?.items || []) {
+    const k = keyOf(it), end = str(kind === "officers" ? it.resigned_on : it.ceased_on);
+    if (end || (kind === "pscs" && it.ceased)) { if (!ended.has(k)) ended.set(k, end); } else active.add(k);
+  }
+  const changes: { row: Row; patch: Row }[] = [], unknown: string[] = [];
+  for (const x of existing) {
+    if (str(x.ClientKey) !== str(client.Key) || str(x.Status) !== "current") continue;
+    const k = kind === "officers" ? `${norm(officerName(x))}|${str(x.Role)}` : norm(pscName(x));
+    if (active.has(k)) continue;
+    if (ended.has(k)) changes.push({ row: x, patch: kind === "officers" ? { Status: "resigned", ResignedOn: ended.get(k), Updated: now } : { Status: "ceased", CeasedOn: ended.get(k), Updated: now } });
+    else unknown.push(kind === "officers" ? officerName(x) : pscName(x));
+  }
+  return { changes, unknown };
+}
+
 export function pscsFromCh(client: Row, list: { items?: any[] } | null | undefined, existing: Row[], o: Ctx): Row[] {
   const out: Row[] = [];
   const have = new Set(existing.filter((x) => str(x.ClientKey) === str(client.Key)).map((x) => norm(pscName(x))));
