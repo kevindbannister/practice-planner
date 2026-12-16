@@ -43,6 +43,7 @@ import { CompaniesHouseSettings } from "./CompaniesHouse";
 import { BackupSettings } from "./Backups";
 import { CalendarSettings } from "./Calendar";
 import { CommsSettings } from "./Comms";
+import { TaskCategorySettings } from "./TaskCategories";
 import { ThemeChoice, useTheme } from "./theme";
 import { signOut } from "../lib/auth";
 
@@ -67,6 +68,7 @@ export function SettingsPage() {
       {tab === "week" && <RoutinesCard />}
       {tab === "week" && <AppearanceCard />}
       {tab === "work" && <TypesOfWork />}
+      {tab === "task-categories" && <TaskCategorySettings />}
       {tab === "companies-house" && <CompaniesHouseSettings />}
       {tab === "appearance" && <AppearanceSettings />}
       {tab === "backups" && <BackupSettings />}

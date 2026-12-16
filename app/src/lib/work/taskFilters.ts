@@ -13,14 +13,14 @@ export const isFiltered = (e: Extra) => !!(e.q.trim() || e.client || e.person ||
 export function applyExtra(list: WorkTask[], e: Extra, today: string, clientTitle: (key: string) => string): WorkTask[] {
   const words = e.q.toLowerCase().split(/\s+/).filter(Boolean);
   return list.filter((t) => {
-    if (e.client && t.clientKey !== e.client) return false;
+    if (e.client && (e.client.startsWith("cat:") ? t.clientKey || t.category !== e.client.slice(4) : t.clientKey !== e.client)) return false;
     if (e.person && whoOf(t) !== e.person) return false;
     if (e.priority && (e.priority === "none" ? !!t.priority : t.priority !== e.priority)) return false;
     if (e.due) {
       const d = t.dueDate;
       if (e.due === "none" ? !!d : e.due === "overdue" ? !(d && d < today && !isFinished(t.status)) : e.due === "week" ? !(d && d >= today && d <= addDays(today, 7)) : !(d && d >= today && d <= addDays(today, 30))) return false;
     }
-    if (words.length) { const hay = `${t.title} ${clientTitle(t.clientKey)} ${whoOf(t)} ${t.description}`.toLowerCase(); if (!words.every((w) => hay.includes(w))) return false; }
+    if (words.length) { const hay = `${t.title} ${clientTitle(t.clientKey)} ${t.category} ${whoOf(t)} ${t.description}`.toLowerCase(); if (!words.every((w) => hay.includes(w))) return false; }
     return true;
   });
 }

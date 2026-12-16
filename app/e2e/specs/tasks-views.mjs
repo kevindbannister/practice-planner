@@ -18,11 +18,11 @@ check('quick filter labels fit', await page.evaluate(() => [...document.querySel
 // add a task through New task: pick the client, type it, press Enter
 const before = await stat();
 await page.locator('.jb-actions').getByRole('button', { name: 'New task' }).click();
-const pickClient = page.locator('#tk-new-client');
-const firstClient = await pickClient.locator('option').nth(1).getAttribute('value');
-const clientName = (await pickClient.locator('option').nth(1).innerText()).trim();
-await pickClient.selectOption(firstClient); await page.waitForTimeout(300);
-await page.locator('.tk-new input[type=text], .tk-new input:not([type])').first().fill('Ask for the bank letter'); await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
+const pickClient = page.getByRole('combobox', { name: 'Client for the new task' });
+await pickClient.click(); await page.waitForTimeout(250);
+const clientName = (await page.locator('.who-opt').first().innerText()).trim();
+await page.locator('.who-opt').first().click(); await page.waitForTimeout(300);
+await page.locator('.tk-new input[aria-label="New task title"]').first().fill('Ask for the bank letter'); await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
 check('New task adds a task for the chosen client', await stat() === before + 1 && await page.locator('.tk-group', { hasText: clientName }).filter({ hasText: 'Ask for the bank letter' }).count() === 1, `${before} -> ${await stat()}`);
 await page.getByRole('button', { name: 'Done', exact: true }).click();
 
@@ -54,7 +54,7 @@ await ex.locator('.jb-arrp').getByRole('switch', { name: 'Include jobs ready to 
 check('turning jobs off again leaves just the tasks', await stat() === tasksOnly && await page.locator('.tk-jobrow').count() === 0);
 // a few more tasks for the order and subtask checks: two main tasks for the same client, one with two subtasks
 {
-  const ck = firstClient;
+  const ck = await page.evaluate((n) => window.__fakeGraph.state.lists.find((x) => x.displayName === 'PP Clients').items.find((i) => i.fields.Title === n)?.fields.Key, clientName);
   await page.evaluate((ck) => {
     const g = window.__fakeGraph; const l = g.state.lists.find((x) => x.displayName === 'PP Tasks');
     const add = (Key, Title, extra = {}) => l.items.push({ id: String(l.nextItem++), fields: { Key, Title, ClientKey: ck, Status: 'Open', Area: 'client', OwnerType: 'user', Created: new Date().toISOString(), Modified: new Date().toISOString(), ...extra } });

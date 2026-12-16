@@ -51,6 +51,8 @@ export type Privacy = "shared" | "private";
 export type WorkTask = {
   key: string; title: string; description: string; area: Area;
   parentKey: string; clientKey: string; jobKey: string; projectKey: string; meetingKey: string;
+  /** For a task that isn't for a client: the practice's category (Admin, Marketing...), or "". */
+  category: string;
   ownerType: OwnerType; /** the internal person accountable. For an external task this is the person who chases it. */ owner: string;
   /** who must actually do it, when not the owner: a client contact's key, or free text for an external party. */ responsible: string;
   createdBy: string; created: string; updated: string;
@@ -85,7 +87,7 @@ export function readTask(r: Row): WorkTask {
   const pr = s(r.Priority).toLowerCase();
   return {
     key: s(r.Key), title: s(r.Title) || s(r.Type) || "(untitled)", description: s(r.Description) || s(r.Notes), area,
-    parentKey: s(r.ParentTaskKey), clientKey: s(r.ClientKey), jobKey: s(r.JobKey), projectKey: s(r.ProjectKey), meetingKey: s(r.MeetingKey),
+    parentKey: s(r.ParentTaskKey), clientKey: s(r.ClientKey), jobKey: s(r.JobKey), projectKey: s(r.ProjectKey), meetingKey: s(r.MeetingKey), category: s(r.ClientKey) ? "" : s(r.Category),
     ownerType: OWNER_TYPES.includes(ot) ? ot : "user", owner: s(r.AssignedUser) || s(r.InternalOwner), responsible: s(r.AssignedContact) || s(r.ExternalParty),
     createdBy: s(r.CreatedBy), created: s(r.Created), updated: s(r.Updated),
     status: s(r.Status) || "Open", priority: pr === "high" || pr === "medium" || pr === "low" ? pr : "",
@@ -98,18 +100,21 @@ export function readTask(r: Row): WorkTask {
   };
 }
 
-export type Capture = { title: string; clientKey?: string; projectKey?: string; meetingKey?: string; jobKey?: string; parentKey?: string; area?: Area; due?: string; captureKey?: string };
+export type Capture = { title: string; clientKey?: string; projectKey?: string; meetingKey?: string; jobKey?: string; parentKey?: string; area?: Area; due?: string; captureKey?: string;
+  /** a practice category, for a task that isn't for a client (ignored when there is a client) */
+  category?: string };
 
 /** Creating a task needs a title and nothing else. With no context it goes to the Inbox. Personal tasks are private and have the creator as owner. */
 export function newTaskRow(i: Capture, ctx: { user: string; now: string; key: string }): { row?: Row; error?: string } {
   const title = i.title.replace(/\s+/g, " ").trim();
   if (!title) return { error: "A task needs a title." };
   if (title.length > 300) return { error: "That title is too long (300 characters at most)." };
-  const area: Area = i.area || (i.projectKey ? "project" : i.clientKey ? "client" : "inbox");
+  const category = i.clientKey ? "" : (i.category || "").replace(/\s+/g, " ").trim();
+  const area: Area = i.area || (i.projectKey ? "project" : i.clientKey ? "client" : category ? "practice" : "inbox");
   return { row: {
     Key: ctx.key, Title: title, Area: area, Status: "Open", OwnerType: "user", AssignedUser: ctx.user, CreatedBy: ctx.user, Created: ctx.now, Updated: ctx.now, Version: 1,
     ClientKey: i.clientKey || "", ProjectKey: i.projectKey || "", MeetingKey: i.meetingKey || "", JobKey: i.jobKey || "", ParentTaskKey: i.parentKey || "",
-    DueDate: i.due || "", PrivacyLevel: area === "personal" ? "private" : "shared", CaptureKey: i.captureKey || "",
+    DueDate: i.due || "", ...(category ? { Category: category } : {}), PrivacyLevel: area === "personal" ? "private" : "shared", CaptureKey: i.captureKey || "",
   } };
 }
 

@@ -263,11 +263,11 @@ export const canDragTo = (by: TaskGroup): boolean => by === "status" || by === "
 
 /** What a task added at the bottom of a group starts with, so it lands in that group. Groups that can't be set this way
  *  (a due-date range other than today, someone else responsible, a field) add a plain task. */
-export type GroupPrefill = { clientKey?: string; jobKey?: string; status?: string; priority?: "high" | "medium" | "low" | ""; due?: string;
+export type GroupPrefill = { clientKey?: string; category?: string; jobKey?: string; status?: string; priority?: "high" | "medium" | "low" | ""; due?: string;
   /** a box of the energy matrix: the task is due today when the box is for work needed soon, and remembered as that energy */
   focus?: { energy: Energy; soon: boolean } };
 export function groupPrefill(by: TaskGroup, key: string, i: { today: string; jobClient?: (jobKey: string) => string }): GroupPrefill {
-  if (by === "client") return key && key !== "-" ? { clientKey: key } : {};
+  if (by === "client") return key.startsWith("cat:") ? { category: key.slice(4) } : key && key !== "-" ? { clientKey: key } : {};
   if (by === "job") { if (!key || key === "-") return {}; const c = i.jobClient?.(key); return { jobKey: key, ...(c ? { clientKey: c } : {}) }; }
   if (by === "status") return key ? { status: key } : {};
   if (by === "priority") { const k = key.toLowerCase(); return k === "high" || k === "medium" || k === "low" ? { priority: k } : { priority: "" }; }

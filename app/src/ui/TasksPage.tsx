@@ -27,6 +27,8 @@ import { useMenuExtraSlot } from "./StripSlot";
 import { useSideFolded } from "./RailExtras";
 import { useMedia } from "./PageMenu";
 import { downloadFile } from "./commsKit";
+import { WhoSearch, useCategories } from "./WhoSearch";
+import { whoOfValue } from "../lib/work/categories";
 import { AddToGroup, BulkAdd, QuickAdd, TaskLine, UndoBar, useTaskChanges } from "./taskKit";
 import { BoardView, MindMapView, TableView, TimelineView } from "./ClientTaskViews";
 import { BoardLanes } from "./BoardLanes";
@@ -74,7 +76,7 @@ export function TasksPage() {
     else if (parts[2] === "mindmap") { window.history.replaceState(null, "", "#/plan/tasks/map"); window.dispatchEvent(new HashChangeEvent("hashchange")); }
   }, [parts[2]]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const clientTitle = (key: string) => String(data.clients.find((c) => c.Key === key)?.Title || "");
+  const clientTitle = (key: string) => key.startsWith("cat:") ? key.slice(4) : String(data.clients.find((c) => c.Key === key)?.Title || "");
   const jobTitle = (key: string) => { const j = data.jobs.find((x) => x.Key === key); return j ? String(j.Title || j.ServiceKey || key) : key; };
   const rules = useMemo(() => readStartRules(readSetting(data.settings, START_KEY)), [data.settings]);
   const world = useWorld();
@@ -84,7 +86,7 @@ export function TasksPage() {
   const boxes = useMemo(() => boxesOf(focus.boxes), [focus.boxes]);
   const typeOf = useMemo(() => new Map(k.rows.map((r) => [String(r.Key), String(r.Type || "").trim()])), [k.rows]);
   const gi = { today, jobTitle, clientTitle, boxes, quadrant: (t: WorkTask) => isJobItem(t) ? taskQuadrant({ ...t, key: jobKeyOf(t) || t.key }, "", focus, today, "job") : taskQuadrant(t, typeOf.get(t.key) || "", focus, today) };
-  const allTasks = useMemo(() => k.rows.filter((r) => !!r.ClientKey).map(readTask), [k.rows]);
+  const allTasks = useMemo(() => k.rows.filter((r) => !!r.ClientKey || !!r.Category).map(readTask), [k.rows]);
   const allJobs = useMemo(() => readyJobItems(data.jobs as Row[], undefined, rules, today), [data.jobs, rules, today]);
 
   /** The tasks (and jobs ready to do) that a set of preferences shows: the same rules as a client's Tasks tab. */
@@ -100,7 +102,7 @@ export function TasksPage() {
   const itemsRaw = useMemo(() => [...jobItems, ...nestUnderJobs(shown, jobItems)], [jobItems, shown]);
   // every item says whose it is, except where a heading already names the client (the list grouped by client, the board's columns or rows by client)
   const byClient = (view === "list" && p.group === "client") || (view === "map" && p.mapGroup === "client") || (view === "board" && (p.columns === "client" || p.lane === "client"));
-  const items = useMemo(() => itemsRaw.map((t) => (t.clientKey && !byClient ? { ...t, title: `${clientTitle(t.clientKey)} · ${t.title}` } : t)), [itemsRaw, byClient, data.clients]); // eslint-disable-line react-hooks/exhaustive-deps
+  const items = useMemo(() => itemsRaw.map((t) => ((t.clientKey || t.category) && !byClient ? { ...t, title: `${t.clientKey ? clientTitle(t.clientKey) : t.category} · ${t.title}` } : t)), [itemsRaw, byClient, data.clients]); // eslint-disable-line react-hooks/exhaustive-deps
   const sortIt = <T extends WorkTask>(ts: T[]) => orderTasks(ts, p.order, p.order2, p.desc, f);
   const fields = shownFields(defs, "task", p.fields);
   const fieldText = (x: WorkTask) => fieldBits(fields, f.values(x.key), p.showEmpty).map((b) => `${b.label}: ${b.text}`).join(" · ");
@@ -140,8 +142,9 @@ export function TasksPage() {
   const kids = (key: string) => sortIt(items.filter((x) => x.parentKey === key));
   // "Add task" at the foot of each group or column starts the task in it; the client filter fills in the client if nothing else does
   const jobClient = (key: string) => String(data.jobs.find((j) => j.Key === key)?.ClientKey || "");
+  const exWho = p.ex.client.startsWith("cat:") ? { category: p.ex.client.slice(4) } : { clientKey: p.ex.client };
   const prefillFor = (...at: [TaskGroup, string][]): GroupPrefill => {
-    const out: GroupPrefill = p.ex.client ? { clientKey: p.ex.client } : {};
+    const out: GroupPrefill = { ...whoOfValue(p.ex.client.startsWith("cat:") ? p.ex.client : p.ex.client ? `c:${p.ex.client}` : "") };
     for (const [by, key] of at) Object.assign(out, groupPrefill(by, key, { today, jobClient }));
     return out;
   };
@@ -207,7 +210,7 @@ export function TasksPage() {
         <div className="jb-actions">
           <button type="button" className="btn icon-btn" aria-label="Refresh" title="Refresh" onClick={() => void reload()}><Icon name="refresh" size={16} /></button>
           <button type="button" className="btn" onClick={exportCsv} disabled={!itemsRaw.length}><Icon name="download" size={16} /> Export</button>
-          <NewTask clients={data.clients} chosen={p.ex.client} />
+          <NewTask chosen={p.ex.client} />
         </div>
       </div>
       <div className="jb-active">
@@ -229,7 +232,7 @@ export function TasksPage() {
         )}
         <span className="jb-arr">{taskArrangeText(view, p, defs)}</span>
       </div>
-      {p.ex.client && <QuickAdd key={p.ex.client} context={{ clientKey: p.ex.client }} placeholder={`Add a task for ${clientTitle(p.ex.client)} and press Enter`} />}
+      {p.ex.client && <QuickAdd key={p.ex.client} context={exWho} placeholder={`Add a task for ${clientTitle(p.ex.client)} and press Enter`} />}
       <UndoBar undo={k.undo} error={k.error} onUndo={() => void k.undoNow()} onClose={k.dismissUndo} />
 
       {items.length === 0 ? (
@@ -265,7 +268,7 @@ export function TasksPage() {
                     ))}
                   </div>
                 )}
-      {p.ex.client && <BulkAdd context={{ clientKey: p.ex.client }} />}
+      {p.ex.client && <BulkAdd context={exWho} />}
     </div>
   );
 }
@@ -282,6 +285,7 @@ function TasksControls(props: {
   onPin: (s: SavedView) => void; onDefault: (s: SavedView) => void; linkOf: () => string;
 }) {
   const { view, p, setPrefs, patch, setEx, me } = props;
+  const cats = useCategories();
   const sorts = view === "list" ? !p.compact : view === "board";
   const defs = props.defs;
   const fieldGroupOpts = groupFields(defs, "task"), fieldSortOpts = sortFields(defs, "task");
@@ -430,6 +434,7 @@ function TasksControls(props: {
           <label className="jb-field"><span>Client</span>
             <select className="input" aria-label="Client" value={p.ex.client} onChange={(e) => setEx({ client: e.target.value })}>
               <option value="">All clients</option>{clients.map((c) => <option key={String(c.Key)} value={String(c.Key)}>{String(c.Title)}</option>)}
+              {cats.length > 0 && <optgroup label="Not for a client">{cats.map((n) => <option key={n} value={`cat:${n}`}>{n}</option>)}</optgroup>}
             </select>
           </label>
           <label className="jb-field"><span>Someone else's tasks</span>
@@ -452,21 +457,19 @@ function TasksControls(props: {
   );
 }
 
-/** "New task": choose the client, then type the task. */
-function NewTask({ clients, chosen }: { clients: Row[]; chosen: string }) {
+/** "New task": type to find the client (or one of the practice's categories), then type the task. */
+function NewTask({ chosen }: { chosen: string }) {
+  const start = chosen.startsWith("cat:") ? chosen : chosen ? `c:${chosen}` : "";
   const [asking, setAsking] = useState(false);
-  const [client, setClient] = useState(chosen);
-  const list = useMemo(() => clients.filter((c) => c.Status !== "Archived" && c.Archived !== true).sort((a, b) => String(a.Title).localeCompare(String(b.Title))), [clients]);
-  if (!asking) return <button type="button" className="btn primary" onClick={() => { setClient(chosen); setAsking(true); }}><Icon name="plus" size={16} /> New task</button>;
-  const name = String(list.find((c) => c.Key === client)?.Title || "");
+  const [who, setWho] = useState(start);
+  const { data } = useData();
+  if (!asking) return <button type="button" className="btn primary" onClick={() => { setWho(start); setAsking(true); }}><Icon name="plus" size={16} /> New task</button>;
+  const w = whoOfValue(who);
+  const name = w.category || String((data.clients as Row[]).find((c) => c.Key === w.clientKey)?.Title || "");
   return (
     <div className="jb-new tk-new">
-      <label className="sr-only" htmlFor="tk-new-client">Client for the new task</label>
-      <select id="tk-new-client" className="input" value={client} onChange={(e) => setClient(e.target.value)} autoFocus={!client}>
-        <option value="">Choose a client…</option>
-        {list.map((c) => <option key={String(c.Key)} value={String(c.Key)}>{String(c.Title)}</option>)}
-      </select>
-      {client && <QuickAdd key={client} context={{ clientKey: client }} placeholder={`A task for ${name}, then Enter`} />}
+      <WhoSearch label="Client for the new task" value={who} onChange={setWho} autoFocus={!who} />
+      {who && <QuickAdd key={who} context={w} placeholder={`A task for ${name}, then Enter`} />}
       <button type="button" className="btn" onClick={() => setAsking(false)}>Done</button>
     </div>
   );

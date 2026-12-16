@@ -82,9 +82,9 @@ check('a removed field drops out of the board', await page.locator('.jb-card').c
 // tasks: a field on a task, then on the board
 await page.goto(url('#/plan/tasks')); await page.waitForTimeout(1500);
 await page.locator('.jb-actions').getByRole('button', { name: 'New task' }).click();
-const pickClient = page.locator('#tk-new-client');
-await pickClient.selectOption(await pickClient.locator('option').nth(1).getAttribute('value')); await page.waitForTimeout(300);
-for (const t of ['Send the engagement letter', 'Check the bank feed']) { await page.locator('.tk-new input:not([type]), .tk-new input[type=text]').first().fill(t); await page.keyboard.press('Enter'); await page.waitForTimeout(1200); }
+const pickClient = page.getByRole('combobox', { name: 'Client for the new task' });
+await pickClient.click(); await page.waitForTimeout(250); await page.locator('.who-opt').first().click(); await page.waitForTimeout(300);
+for (const t of ['Send the engagement letter', 'Check the bank feed']) { await page.locator('.tk-new input[aria-label="New task title"]').first().fill(t); await page.keyboard.press('Enter'); await page.waitForTimeout(1200); }
 await page.getByRole('button', { name: 'Done', exact: true }).click();
 await page.locator('.tk-list button', { hasText: 'Send the engagement letter' }).first().click(); await page.waitForTimeout(1200);
 const effort = page.getByLabel('Effort');

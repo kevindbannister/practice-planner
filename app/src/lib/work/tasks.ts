@@ -61,7 +61,8 @@ export function groupTasks(list: WorkTask[], by: GroupBy, i: { today: string; jo
     if (by === "status") { k = label = t.status; ord = `${isFinished(t.status) ? "9" : "0"}${label}`; }
     else if (by === "responsible") { label = i.responsibleLabel ? i.responsibleLabel(t) : t.ownerType === "user" ? "Us" : t.responsible || "Client"; k = label; ord = `${t.ownerType === "user" ? "0" : "1"}${label}`; }
     else if (by === "job") { k = t.jobKey || "-"; label = t.jobKey ? (i.jobTitle?.(t.jobKey) || t.jobKey) : "No job"; ord = `${t.jobKey ? "0" : "9"}${label}`; }
-    else if (by === "client") { k = t.clientKey || "-"; label = t.clientKey ? (i.clientTitle?.(t.clientKey) || t.clientKey) : "No client"; ord = `${t.clientKey ? "0" : "9"}${label.toLowerCase()}`; }
+    // a task that isn't for a client sits under its category (after the clients), so Add task there adds to that category
+    else if (by === "client") { k = t.clientKey || (t.category ? `cat:${t.category}` : "-"); label = t.clientKey ? (i.clientTitle?.(t.clientKey) || t.clientKey) : t.category || "No client"; ord = `${t.clientKey ? "0" : t.category ? "1" : "9"}${label.toLowerCase()}`; }
     else if (by === "due") { [ord, label] = dueBucket(t, i.today); k = label; }
     else if (by === "energy") { const boxes = i.boxes || QUADRANTS; k = i.quadrant ? i.quadrant(t) : taskQuadrant(t, "", defaultFocus(), i.today); const q = Math.max(0, boxes.findIndex((b) => b.key === k)); label = boxLabel(boxes[q]); ord = String(q); }
     else { k = label = t.priority ? t.priority[0].toUpperCase() + t.priority.slice(1) : "No priority"; ord = String(PRI[t.priority]); }

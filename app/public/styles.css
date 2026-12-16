@@ -5260,7 +5260,7 @@ html[data-sheet][data-theme="dark"], html[data-sheet][data-theme="dark"] body { 
 .hw-holds:hover { background: color-mix(in srgb, var(--navy) 8%, var(--surface)); }
 .hw-holds.on { background: var(--navy); border-color: var(--navy); color: #fff; }
 :root[data-theme="dark"] .hw-holds.on { background: #fff; color: var(--navy); }
-.work-start { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2, transparent); }
+.work-start { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
 .work-start-label { font-weight: 600; }
 .work-start select { width: auto; }
 .work-start input[type=number] { width: 70px; }
@@ -8406,7 +8406,7 @@ html[data-text] .dtype-pick, html[data-text] .dtype-pick select { max-width: 100
 
 /* "Add task" at the foot of a task group or board column, and the Group by control above the tasks */
 .tk-addrow { display: inline-flex; align-items: center; gap: 6px; margin: 4px 0 2px; padding: 6px 10px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; min-height: 32px; }
-.tk-addrow:hover, .tk-addrow:focus-visible { background: color-mix(in srgb, var(--accent, #2F6FD6) 8%, var(--surface)); color: var(--text); }
+.tk-addrow:hover, .tk-addrow:focus-visible { background: color-mix(in srgb, var(--blue) 8%, var(--surface)); color: var(--text); }
 .tv-col .tk-addrow { width: 100%; justify-content: flex-start; margin-top: 6px; }
 .tk-addform { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; padding: 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
 .tk-addform .input { flex: 1 1 200px; min-width: 0; min-height: 36px; }
@@ -8425,3 +8425,23 @@ html[data-text] .dtype-pick, html[data-text] .dtype-pick select { max-width: 100
 .tv-board.tv-grid > .tv-col:nth-child(3) { background: color-mix(in srgb, #F2A33A 7%, var(--surface)); border-color: color-mix(in srgb, #F2A33A 22%, transparent); }
 .tv-board.tv-grid > .tv-col:nth-child(4) { background: color-mix(in srgb, #8A94A6 6%, var(--surface)); border-color: color-mix(in srgb, #8A94A6 18%, transparent); }
 @media (max-width: 720px) { .tv-board.tv-grid { grid-template-columns: 1fr; } }
+
+/* "Who is this task for?" search (WhoSearch) */
+.who-search { position: relative; min-width: 220px; flex: 1 1 220px; }
+.who-search > .input { width: 100%; }
+.who-list { position: absolute; z-index: 40; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px; list-style: none; max-height: 320px; overflow: auto;
+  background: var(--surface); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: 0 8px 24px rgba(16, 24, 40, 0.14); }
+.who-opt { padding: 7px 10px; border-radius: 6px; cursor: pointer; }
+.who-opt.on { background: color-mix(in srgb, var(--blue) 12%, transparent); }
+.who-opt.chosen { font-weight: 600; }
+.who-head { padding: 8px 10px 4px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; border-top: 1px solid var(--line); margin-top: 4px; }
+.who-head:first-child { border-top: 0; margin-top: 0; }
+.who-none { padding: 8px 10px; color: var(--muted); }
+.tk-addform .who-search { flex-basis: 100%; }
+
+/* Settings > Task categories */
+.tc-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.tc-row { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 8px; background: var(--surface-2); flex-wrap: wrap; }
+.tc-row .tc-acts { margin-left: auto; display: flex; gap: 10px; }
+.tc-edit, .tc-add { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.tc-edit .input, .tc-add .input { flex: 1 1 220px; }

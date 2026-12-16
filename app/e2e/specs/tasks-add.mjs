@@ -3,6 +3,7 @@
 import { boot, url } from '../harness.mjs';
 const results = []; const check = (n, ok, x = '') => results.push(`${ok ? 'PASS' : 'FAIL'} ${n}${x ? ` — ${x}` : ''}`);
 const { b, page, errs } = await boot({ width: 1440, height: 900 });
+const searchPick = async (scope, text) => { const box = scope.locator('input[role=combobox]').first(); await box.click(); await box.fill(text); await page.waitForTimeout(250); await scope.locator('.who-opt').first().click(); await page.waitForTimeout(150); };
 const taskRow = (title) => page.evaluate((t) => window.__fakeGraph.state.lists.find((x) => x.displayName === 'PP Tasks').items.map((i) => i.fields).find((f) => f.Title === t), title);
 
 await page.goto(url('#/plan/tasks')); await page.waitForTimeout(2500);
@@ -13,8 +14,7 @@ check('the list can be grouped from the page, without opening Arrange', await gr
 const empty = page.locator('.jb-empty');
 if (await empty.count()) {
   await empty.locator('.tk-addrow').click();
-  const pick = empty.locator('.tk-addform select');
-  await pick.selectOption(await pick.locator('option').nth(2).getAttribute('value'));
+  await searchPick(empty, 'Brown');
   await empty.getByLabel('New task in the list', { exact: true }).fill('Send the engagement letter'); await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
 }
 check('a first task can be added from the empty list', await page.locator('.tk-group').filter({ hasText: 'Send the engagement letter' }).count() === 1);
@@ -24,7 +24,7 @@ const group = page.locator('.tk-group').first();
 const clientName = (await group.locator('.cu-pill').textContent()).trim();
 check('every group has an Add task button', await page.locator('.tk-group').count() === await page.locator('.tk-group .tk-addrow').count() && await page.locator('.tk-group').count() >= 1);
 await group.locator('.tk-addrow').click();
-check('the client is known, so only the task name is asked', await group.locator('.tk-addform select').count() === 0 && await group.getByLabel(`New task in ${clientName}`, { exact: true }).count() === 1);
+check('the client is known, so only the task name is asked', await group.locator('.tk-addform [role=combobox]').count() === 0 && await group.getByLabel(`New task in ${clientName}`, { exact: true }).count() === 1);
 await group.getByLabel(`New task in ${clientName}`, { exact: true }).fill('Chase the VAT figures'); await page.keyboard.press('Enter'); await page.waitForTimeout(1200);
 check('it is added to that client\'s group', await page.locator('.tk-group', { hasText: clientName }).filter({ hasText: 'Chase the VAT figures' }).count() === 1);
 check('and the box stays open for the next one', await group.getByLabel(`New task in ${clientName}`, { exact: true }).count() === 1 && await group.getByLabel(`New task in ${clientName}`, { exact: true }).inputValue() === '');
@@ -40,14 +40,13 @@ await groupBy.selectOption('priority'); await page.waitForTimeout(800);
 const high = page.locator('.tk-group', { has: page.locator('.cu-pill', { hasText: /^High$/ }) });
 check('grouping by priority works from the page', await high.count() === 1);
 await high.locator('.tk-addrow').click();
-check('without a client group, the client is asked for', await high.locator('.tk-addform select').count() === 1);
+check('without a client group, the client is asked for', await high.locator('.tk-addform [role=combobox]').count() === 1);
 await high.getByLabel('New task in High', { exact: true }).fill('Urgent: file the confirmation statement'); await page.keyboard.press('Enter'); await page.waitForTimeout(600);
-check('it won\'t add without a client', /Choose the client first/.test(await high.locator('[role=alert]').innerText().catch(() => '')));
-const opt = await high.locator('.tk-addform select option').nth(1).getAttribute('value');
-await high.locator('.tk-addform select').selectOption(opt);
+check('it won\'t add without a client', /Choose the client or category first/.test(await high.locator('[role=alert]').innerText().catch(() => '')));
+await searchPick(high, 'acme');
 await high.getByLabel('New task in High', { exact: true }).fill('Urgent: file the confirmation statement'); await page.keyboard.press('Enter'); await page.waitForTimeout(1200);
 const urgent = await taskRow('Urgent: file the confirmation statement');
-check('with a client chosen it is added as high priority, for that client', urgent?.Priority === 'high' && urgent?.ClientKey === opt, JSON.stringify(urgent && { p: urgent.Priority, c: urgent.ClientKey }));
+check('with a client chosen it is added as high priority, for that client', urgent?.Priority === 'high' && !!urgent?.ClientKey && await high.getByText('Acme Ltd · Urgent: file the confirmation statement').count() === 1, JSON.stringify(urgent && { p: urgent.Priority, c: urgent.ClientKey }));
 await high.getByRole('button', { name: 'Done', exact: true }).click();
 
 // compact rows can be grouped, and keep Add task
@@ -65,7 +64,7 @@ const cols = page.getByLabel('Board columns');
 check('the board\'s columns can be changed from the page', await cols.count() === 1 && await cols.inputValue() === 'status');
 const doing = page.locator('.tv-col', { has: page.locator('h3', { hasText: 'In progress' }) });
 await doing.locator('.tk-addrow').click();
-await doing.locator('.tk-addform select').selectOption(opt);
+await searchPick(doing, 'Acme');
 await doing.getByLabel('New task in In progress', { exact: true }).fill('Draft the accounts'); await page.keyboard.press('Enter'); await page.waitForTimeout(1200);
 check('a task added in a status column starts in that status', (await taskRow('Draft the accounts'))?.Status === 'In progress' && await doing.getByText('Draft the accounts').count() === 1);
 await doing.getByRole('button', { name: 'Done', exact: true }).click();
@@ -94,14 +93,14 @@ check('laid out two by two', await page.locator('.tv-board.tv-grid').count() ===
 const box = (name) => page.locator('.tv-col', { has: page.locator('h3', { hasText: new RegExp(`^${name}`) }) });
 const today = new Date().toISOString().slice(0, 10);
 await box('Urgent').locator('.tk-addrow').click();
-await box('Urgent').locator('.tk-addform select').selectOption(opt);
+await searchPick(box('Urgent'), 'Acme');
 await box('Urgent').getByLabel(/^New task in Urgent/).fill('Pay the PAYE bill'); await page.keyboard.press('Enter'); await page.waitForTimeout(1200);
 const paye = await taskRow('Pay the PAYE bill');
 check('a task added to Urgent is due today and stays in Urgent', paye?.DueDate === today && await box('Urgent').getByText('Pay the PAYE bill').count() === 1, JSON.stringify(paye && { d: paye.DueDate }));
 await box('Urgent').getByRole('button', { name: 'Done', exact: true }).click();
 // "tax plan" would be guessed as thinking work; added in Admin it's remembered as routine
 await box('Admin').locator('.tk-addrow').click();
-await box('Admin').locator('.tk-addform select').selectOption(opt);
+await searchPick(box('Admin'), 'Acme');
 await box('Admin').getByLabel(/^New task in Admin/).fill('Draft the tax plan'); await page.keyboard.press('Enter'); await page.waitForTimeout(1200);
 check('a task added to Admin stays in Admin with no date', !(await taskRow('Draft the tax plan'))?.DueDate && await box('Admin').getByText('Draft the tax plan').count() === 1);
 await box('Admin').getByRole('button', { name: 'Done', exact: true }).click();
@@ -120,6 +119,39 @@ await cols.selectOption('status'); await page.waitForTimeout(300);
 await page.goto(url('#/plan/tasks')); await page.waitForTimeout(1500);
 await page.getByLabel('Group the list by').selectOption('energy'); await page.waitForTimeout(800);
 check('the list can be grouped by energy too', await page.locator('.tk-group .cu-pill', { hasText: /Admin/i }).count() === 1);
+
+// the client box is a search; the practice's own categories are listed under "Not for a client"
+await page.goto(url('#/settings/task-categories')); await page.waitForTimeout(1500);
+const catNames = async () => (await page.locator('.tc-row strong').allTextContents()).join('|');
+check('Settings has task categories, starting with Admin, Marketing and Sales', await catNames() === 'Admin|Marketing|Sales', await catNames());
+await page.getByLabel('New category').fill('Training'); await page.getByRole('button', { name: 'Add category' }).click(); await page.waitForTimeout(800);
+await page.getByLabel('New category').fill('training'); await page.getByRole('button', { name: 'Add category' }).click(); await page.waitForTimeout(400);
+check('a category can be added, but not twice', await catNames() === 'Admin|Marketing|Sales|Training' && /already a category/.test(await page.locator('[role=alert]').innerText()));
+await page.goto(url('#/plan/tasks')); await page.waitForTimeout(1500);
+await page.locator('.jb-actions').getByRole('button', { name: 'New task' }).click();
+const who = page.getByRole('combobox', { name: 'Client for the new task' });
+await who.click(); await who.fill('br'); await page.waitForTimeout(250);
+const hits = await page.locator('.who-opt').allTextContents();
+check('typing shows matching clients first', hits[0] === 'Brown & Co', hits.join('|'));
+await who.fill('train'); await page.waitForTimeout(250);
+check('and categories under Not for a client', await page.locator('.who-head').innerText().then((t) => /not for a client/i.test(t)) && (await page.locator('.who-opt').allTextContents()).join('|') === 'Training');
+await page.keyboard.press('Enter'); await page.waitForTimeout(300);
+await page.getByLabel('New task title').fill('Book the CPD course'); await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
+const cpd = await taskRow('Book the CPD course');
+check('a task can be added for a category, with no client', cpd?.Category === 'Training' && !cpd?.ClientKey && cpd?.Area === 'practice', JSON.stringify(cpd && { c: cpd.Category, k: cpd.ClientKey, a: cpd.Area }));
+await page.getByRole('button', { name: 'Done', exact: true }).click();
+await groupBy.selectOption('client'); await page.waitForTimeout(800);
+const training = page.locator('.tk-group', { has: page.locator('.cu-pill', { hasText: /^Training$/ }) });
+check('it shows in its own group on the Tasks page', await training.getByText('Book the CPD course').count() === 1);
+await training.locator('.tk-addrow').click();
+check('Add task in a category group needs only the name', await training.locator('.tk-addform [role=combobox]').count() === 0);
+await training.getByLabel('New task in Training', { exact: true }).fill('Renew the AAT membership'); await page.keyboard.press('Enter'); await page.waitForTimeout(1200);
+check('and adds to that category', (await taskRow('Renew the AAT membership'))?.Category === 'Training');
+await page.screenshot({ path: `${process.env.E2E_OUT || '/tmp'}/tasks-categories.png` });
+await page.goto(url('#/settings/task-categories')); await page.waitForTimeout(1500);
+await page.getByRole('button', { name: 'Rename Training' }).click();
+await page.getByLabel('New name for Training').fill('Learning'); await page.getByRole('button', { name: 'Save', exact: true }).click(); await page.waitForTimeout(1500);
+check('renaming a category moves its tasks with it', (await taskRow('Book the CPD course'))?.Category === 'Learning' && (await taskRow('Renew the AAT membership'))?.Category === 'Learning' && /2 tasks moved/.test(await page.locator('[role=status]').innerText()));
 
 check('no page errors', errs.length === 0, errs.join(' | '));
 console.log(results.join('\n'));

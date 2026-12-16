@@ -1198,6 +1198,10 @@
     {
      "name": "SeriesKey",
      "type": "text"
+    },
+    {
+     "name": "Category",
+     "type": "text"
     }
    ]
   },
