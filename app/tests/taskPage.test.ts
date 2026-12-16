@@ -203,6 +203,10 @@ test("the energy matrix groups tasks as the Focus page does: how soon by date, r
   const p = { ...defaultFocus(), energyByItem: { a: "high" as const } };
   assert.equal(taskQuadrant(list[0], "", p, today), "creative");
   assert.equal(taskQuadrant({ ...list[0], priority: "high" }, "", p, today), "deadline");
+  // put in a "no rush" box by hand: not soon while its date is the same, sorted by date again once the date changes
+  const later = { ...defaultFocus(), notSoon: { c: today } };
+  assert.equal(taskQuadrant(list[2], "", later, today), "admin");
+  assert.equal(taskQuadrant({ ...list[2], dueDate: "2026-12-17" }, "", later, today), "urgent");
   const mine = groupTaskList(list, "energy", { today, quadrant: (x) => taskQuadrant(x, "", p, today) });
   assert.deepEqual(mine.find((g) => g.key === "creative")!.tasks.map((x) => x.key), ["a", "b"]);
   assert.deepEqual(groupPrefill("energy", "urgent", { today }), { focus: { energy: "low", soon: true }, due: today });

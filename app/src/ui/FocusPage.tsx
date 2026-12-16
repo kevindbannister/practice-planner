@@ -774,7 +774,7 @@ function FocusSettings({ prefs }: { prefs: FocusPrefs }) {
       </div>
       <p className="muted">Points: {POINTS.start} for starting, {POINTS.done} for finishing a task or a stint on a job, {POINTS.session} for a completed focus session, +{POINTS.urgentBonus} for clearing something urgent, +{POINTS.snoozedBonus} for finishing something you'd snoozed twice, {POINTS.session} for finishing your top 3. Tasks you tick off anywhere in the app count too.</p>
       <div className="row-wrap" style={{ gap: 8 }}>
-        {choices > 0 && <button type="button" className="btn small" onClick={() => set({ energyByItem: {}, energyByType: {} })}>Forget my {choices} energy choice{choices === 1 ? "" : "s"}</button>}
+        {choices > 0 && <button type="button" className="btn small" onClick={() => set({ energyByItem: {}, energyByType: {}, notSoon: {} })}>Forget my {choices} energy choice{choices === 1 ? "" : "s"}</button>}
         <button type="button" className="btn small" onClick={() => set({ on: false })}>Turn off Focus mode</button>
       </div>
     </details>

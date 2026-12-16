@@ -68,6 +68,9 @@ export type FocusPrefs = {
   mineOnly: boolean;
   /** Energy chosen for one job or task (by its Key). */
   energyByItem: Record<string, Energy>;
+  /** Put in a "no rush" box by hand although its date or flag says soon (by Key), with the date it had then ("" if none).
+   *  It counts as not soon only while that date is unchanged, so a new date sorts it again. */
+  notSoon: Record<string, string>;
   /** Energy chosen for a type of work: a service ("svc:<ServiceKey>") or a task type ("type:<Type>"). */
   energyByType: Record<string, Energy>;
   /** Snoozed until this date (yyyy-mm-dd), by Key. */
@@ -134,7 +137,7 @@ export type FocusTimer = { key: string; kind: "job" | "task"; title: string; sta
 
 export const defaultFocus = (): FocusPrefs => ({
   on: false, updated: "", soonDays: 10, target: 50, celebrate: true, sound: false, mineOnly: true,
-  energyByItem: {}, energyByType: {}, snoozed: {}, snoozes: {}, days: {}, awarded: [],
+  energyByItem: {}, notSoon: {}, energyByType: {}, snoozed: {}, snoozes: {}, days: {}, awarded: [],
   boxes: defaultBoxes(), review: false, stats: emptyStats(), bosses: {}, leaderboard: false,
   calm: { counts: false, motion: false, overdue: false, text: "normal", font: "standard" },
   sessionMinutes: 25, breakMinutes: 5, nudgeMinutes: 90, summary: false, summaryAt: "16:30", summaryDate: "", filters: defaultFilters(),
@@ -147,6 +150,7 @@ const strMap = <T extends string>(v: unknown, ok: (x: unknown) => x is T): Recor
 };
 const isEnergy = (x: unknown): x is Energy => x === "low" || x === "high";
 const isDate = (x: unknown): x is string => typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x);
+const isDateOrNone = (x: unknown): x is string => x === "" || isDate(x);
 const clampInt = (v: unknown, lo: number, hi: number, d: number) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 const KEEP_AWARDS = 800;
 const KEEP_DAYS = 400;
@@ -161,7 +165,7 @@ export function readFocus(raw: unknown): FocusPrefs | undefined {
     on: raw.on === true, updated: typeof raw.updated === "string" ? raw.updated : "",
     soonDays: clampInt(raw.soonDays, 1, 40, d.soonDays), target: clampInt(raw.target, 5, 1000, d.target),
     celebrate: raw.celebrate !== false, sound: raw.sound === true, mineOnly: raw.mineOnly !== false,
-    energyByItem: strMap(raw.energyByItem, isEnergy), energyByType: strMap(raw.energyByType, isEnergy),
+    energyByItem: strMap(raw.energyByItem, isEnergy), notSoon: strMap(raw.notSoon, isDateOrNone), energyByType: strMap(raw.energyByType, isEnergy),
     snoozed: strMap(raw.snoozed, isDate), snoozes: counts, days: nums,
     awarded: Array.isArray(raw.awarded) ? raw.awarded.filter((x): x is string => typeof x === "string").slice(-KEEP_AWARDS) : [],
     boxes: readBoxes(raw.boxes), review: raw.review === true, stats: readStats(raw.stats), bosses: numMap(raw.bosses), leaderboard: raw.leaderboard === true,
@@ -268,12 +272,14 @@ export function guessEnergy(name: string, kind: "job" | "task", boxes?: Boxes): 
 export const energyOf = (it: FocusItem, p: FocusPrefs): Energy =>
   p.energyByItem[it.key] || (it.typeKey && p.energyByType[it.typeKey]) || guessEnergy(it.typeName || it.title, it.kind, p.boxes);
 export const isSoon = (it: FocusItem, today: string, soonDays: number) => it.flagged || (!!it.due && workingDaysUntil(today, it.due) <= soonDays);
+/** Soon, unless you put it in a "no rush" box yourself and its date hasn't changed since. */
+export const soonFor = (it: FocusItem, p: FocusPrefs, today: string) => (p.notSoon?.[it.key] === it.due ? false : isSoon(it, today, p.soonDays));
 export const isSnoozed = (it: FocusItem, p: FocusPrefs, today: string) => !!p.snoozed[it.key] && p.snoozed[it.key] > today;
 
 export type Placed = FocusItem & { energy: Energy; soon: boolean; quadrant: Quadrant; overdue: boolean; days: number | null };
 export function place(items: FocusItem[], p: FocusPrefs, today: string): Placed[] {
   return items.map((it) => {
-    const energy = energyOf(it, p), soon = isSoon(it, today, p.soonDays), days = it.due ? workingDaysUntil(today, it.due) : null;
+    const energy = energyOf(it, p), soon = soonFor(it, p, today), days = it.due ? workingDaysUntil(today, it.due) : null;
     return { ...it, energy, soon, quadrant: quadrantOf(soon, energy), overdue: !!it.due && it.due < today, days };
   });
 }
@@ -288,7 +294,7 @@ export function taskQuadrant(t: { key: string; title: string; dueDate: string; i
     key: t.key, kind, title: t.title, client: "", clientKey: "", typeKey: type ? `type:${type.toLowerCase()}` : "", typeName: `${type} ${t.title}`.trim(),
     due: t.dueDate || t.internalTarget, flagged: t.priority === "high", blocked: false, mine: true, importance: "normal",
   };
-  return quadrantOf(isSoon(it, today, p.soonDays), energyOf(it, p));
+  return quadrantOf(soonFor(it, p, today), energyOf(it, p));
 }
 export function matrix(placed: Placed[]): Record<Quadrant, Placed[]> {
   const out: Record<Quadrant, Placed[]> = { urgent: [], deadline: [], admin: [], creative: [] };

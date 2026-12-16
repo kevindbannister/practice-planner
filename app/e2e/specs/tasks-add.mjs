@@ -109,11 +109,17 @@ await box('Admin').locator('.tv-card', { hasText: 'Draft the tax plan' }).dragTo
 check('dragging Admin to Creative moves it there', await box('Creative').getByText('Draft the tax plan').count() === 1 && await box('Admin').getByText('Draft the tax plan').count() === 0);
 await box('Creative').locator('.tv-card', { hasText: 'Draft the tax plan' }).dragTo(box('Deadline')); await page.waitForTimeout(1200);
 check('dragging to Deadline makes it due today', (await taskRow('Draft the tax plan'))?.DueDate === today && await box('Deadline').getByText('Draft the tax plan').count() === 1);
+await box('Urgent').locator('.tv-card', { hasText: 'Pay the PAYE bill' }).dragTo(box('Admin')); await page.waitForTimeout(1000);
+check('a task due soon can be dragged down into Admin, keeping its date', await box('Admin').getByText('Pay the PAYE bill').count() === 1 && await box('Urgent').getByText('Pay the PAYE bill').count() === 0 && (await taskRow('Pay the PAYE bill'))?.DueDate === today);
+await box('Deadline').locator('.tv-card', { hasText: 'Draft the tax plan' }).dragTo(box('Admin')); await page.waitForTimeout(1000);
+check('and from Deadline into Admin', await box('Admin').getByText('Draft the tax plan').count() === 1);
+await box('Admin').locator('.tv-card', { hasText: 'Pay the PAYE bill' }).dragTo(box('Urgent')); await page.waitForTimeout(1000);
+check('and back up to Urgent', await box('Urgent').getByText('Pay the PAYE bill').count() === 1);
 await page.screenshot({ path: `${process.env.E2E_OUT || '/tmp'}/tasks-energy.png` });
 await cols.selectOption('status'); await page.waitForTimeout(300);
 await page.goto(url('#/plan/tasks')); await page.waitForTimeout(1500);
 await page.getByLabel('Group the list by').selectOption('energy'); await page.waitForTimeout(800);
-check('the list can be grouped by energy too', await page.locator('.tk-group .cu-pill', { hasText: /Deadline/i }).count() === 1);
+check('the list can be grouped by energy too', await page.locator('.tk-group .cu-pill', { hasText: /Admin/i }).count() === 1);
 
 check('no page errors', errs.length === 0, errs.join(' | '));
 console.log(results.join('\n'));

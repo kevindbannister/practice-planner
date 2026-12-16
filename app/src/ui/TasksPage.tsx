@@ -151,12 +151,18 @@ export function TasksPage() {
   const moveTo = (t: WorkTask, colKey: string, colLabel: string) => {
     if (p.columns === "priority") { const pr = groupPrefill("priority", colKey, { today }).priority ?? ""; change(t.key, { priority: pr }, `Priority: ${colLabel}`); }
     if (p.columns === "energy") {
-      // the column (routine or thinking) is the energy, remembered for this task as on the Focus page; the row is how soon it's
-      // needed, from its date, so dropping on a top box with no date coming makes it due today. A date isn't moved later by a drop.
+      // the column (routine or thinking) is the energy, remembered for this task as on the Focus page. The row is how soon it's
+      // needed: dropping on a top box with no date coming makes it due today; dropping on a bottom box when its date says soon
+      // remembers that you've put it there (the date isn't changed; a new date sorts it again).
       const b = boxes.find((x) => x.key === colKey); if (!b) return;
-      const key = isJobItem(t) ? jobKeyOf(t) || t.key : t.key;
-      changeFocus((q) => ({ ...q, updated: new Date().toISOString(), energyByItem: { ...q.energyByItem, [key]: b.energy } }));
-      if (b.soon && gi.quadrant(t) !== "urgent" && gi.quadrant(t) !== "deadline" && !isJobItem(t)) change(t.key, { due: today }, `${b.label}: due today`);
+      const job = isJobItem(t), key = job ? jobKeyOf(t) || t.key : t.key, due = t.dueDate || t.internalTarget;
+      const top = (q: string) => q === "urgent" || q === "deadline";
+      const byDate = top(taskQuadrant({ ...t, key }, job ? "" : typeOf.get(t.key) || "", { ...focus, notSoon: {} }, today, job ? "job" : "task"));
+      changeFocus((q) => {
+        const notSoon = { ...q.notSoon }; if (!b.soon && byDate) notSoon[key] = due; else delete notSoon[key];
+        return { ...q, updated: new Date().toISOString(), energyByItem: { ...q.energyByItem, [key]: b.energy }, notSoon };
+      });
+      if (b.soon && !byDate && !job) change(t.key, { due: today }, `${b.label}: due today`);
     }
   };
   const boardFor = (ts: WorkTask[], at: [TaskGroup, string][]) => (
