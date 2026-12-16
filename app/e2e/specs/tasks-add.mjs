@@ -1,0 +1,91 @@
+// Tasks: "Add task" at the foot of every list group and board column starts the task in that group; the list's grouping and the
+// board's columns can be changed from the page itself; compact rows can be grouped too.
+import { boot, url } from '../harness.mjs';
+const results = []; const check = (n, ok, x = '') => results.push(`${ok ? 'PASS' : 'FAIL'} ${n}${x ? ` — ${x}` : ''}`);
+const { b, page, errs } = await boot({ width: 1440, height: 900 });
+const taskRow = (title) => page.evaluate((t) => window.__fakeGraph.state.lists.find((x) => x.displayName === 'PP Tasks').items.map((i) => i.fields).find((f) => f.Title === t), title);
+
+await page.goto(url('#/plan/tasks')); await page.waitForTimeout(2500);
+const groupBy = page.getByLabel('Group the list by');
+check('the list can be grouped from the page, without opening Arrange', await groupBy.count() === 1 && await groupBy.inputValue() === 'client');
+
+// with nothing to show, Add task is still there
+const empty = page.locator('.jb-empty');
+if (await empty.count()) {
+  await empty.locator('.tk-addrow').click();
+  const pick = empty.locator('.tk-addform select');
+  await pick.selectOption(await pick.locator('option').nth(2).getAttribute('value'));
+  await empty.getByLabel('New task in the list', { exact: true }).fill('Send the engagement letter'); await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
+}
+check('a first task can be added from the empty list', await page.locator('.tk-group').filter({ hasText: 'Send the engagement letter' }).count() === 1);
+
+// grouped by client: Add task in a client's group needs only the name
+const group = page.locator('.tk-group').first();
+const clientName = (await group.locator('.cu-pill').textContent()).trim();
+check('every group has an Add task button', await page.locator('.tk-group').count() === await page.locator('.tk-group .tk-addrow').count() && await page.locator('.tk-group').count() >= 1);
+await group.locator('.tk-addrow').click();
+check('the client is known, so only the task name is asked', await group.locator('.tk-addform select').count() === 0 && await group.getByLabel(`New task in ${clientName}`, { exact: true }).count() === 1);
+await group.getByLabel(`New task in ${clientName}`, { exact: true }).fill('Chase the VAT figures'); await page.keyboard.press('Enter'); await page.waitForTimeout(1200);
+check('it is added to that client\'s group', await page.locator('.tk-group', { hasText: clientName }).filter({ hasText: 'Chase the VAT figures' }).count() === 1);
+check('and the box stays open for the next one', await group.getByLabel(`New task in ${clientName}`, { exact: true }).count() === 1 && await group.getByLabel(`New task in ${clientName}`, { exact: true }).inputValue() === '');
+await group.getByLabel(`New task in ${clientName}`, { exact: true }).fill('Book the year-end call'); await page.keyboard.press('Enter'); await page.waitForTimeout(1200);
+check('a second one goes in too', await page.locator('.tk-group', { hasText: clientName }).filter({ hasText: 'Book the year-end call' }).count() === 1);
+await group.getByRole('button', { name: 'Done', exact: true }).click();
+check('Done closes the box', await group.locator('.tk-addform').count() === 0);
+
+// grouped by priority: the task gets that priority, and the client is asked for
+await page.evaluate(() => { const g = window.__fakeGraph; const t = g.state.lists.find((x) => x.displayName === 'PP Tasks').items.find((i) => i.fields.Title === 'Book the year-end call'); t.fields.Priority = 'high'; localStorage.setItem('pp.demo', JSON.stringify(g.state)); });
+await page.reload(); await page.waitForTimeout(2500);
+await groupBy.selectOption('priority'); await page.waitForTimeout(800);
+const high = page.locator('.tk-group', { has: page.locator('.cu-pill', { hasText: /^High$/ }) });
+check('grouping by priority works from the page', await high.count() === 1);
+await high.locator('.tk-addrow').click();
+check('without a client group, the client is asked for', await high.locator('.tk-addform select').count() === 1);
+await high.getByLabel('New task in High', { exact: true }).fill('Urgent: file the confirmation statement'); await page.keyboard.press('Enter'); await page.waitForTimeout(600);
+check('it won\'t add without a client', /Choose the client first/.test(await high.locator('[role=alert]').innerText().catch(() => '')));
+const opt = await high.locator('.tk-addform select option').nth(1).getAttribute('value');
+await high.locator('.tk-addform select').selectOption(opt);
+await high.getByLabel('New task in High', { exact: true }).fill('Urgent: file the confirmation statement'); await page.keyboard.press('Enter'); await page.waitForTimeout(1200);
+const urgent = await taskRow('Urgent: file the confirmation statement');
+check('with a client chosen it is added as high priority, for that client', urgent?.Priority === 'high' && urgent?.ClientKey === opt, JSON.stringify(urgent && { p: urgent.Priority, c: urgent.ClientKey }));
+await high.getByRole('button', { name: 'Done', exact: true }).click();
+
+// compact rows can be grouped, and keep Add task
+await page.getByRole('button', { name: 'Arrange' }).click();
+await page.getByText('Compact rows, every column').click(); await page.waitForTimeout(600);
+await page.getByRole('button', { name: 'Close arrange' }).click();
+check('compact rows are grouped too', await page.locator('.tk-group .tv-table, .tk-group table').count() > 0 && await page.locator('.tk-group .tk-addrow').count() > 0, String(await page.locator('.tk-group').count()));
+await page.getByRole('button', { name: 'Arrange' }).click();
+await page.getByText('Compact rows, every column').click(); await page.waitForTimeout(300);
+await page.getByRole('button', { name: 'Close arrange' }).click();
+
+// board: Add task in a status column; columns by priority, with dragging changing the priority
+await page.goto(url('#/plan/tasks/board')); await page.waitForTimeout(2000);
+const cols = page.getByLabel('Board columns');
+check('the board\'s columns can be changed from the page', await cols.count() === 1 && await cols.inputValue() === 'status');
+const doing = page.locator('.tv-col', { has: page.locator('h3', { hasText: 'In progress' }) });
+await doing.locator('.tk-addrow').click();
+await doing.locator('.tk-addform select').selectOption(opt);
+await doing.getByLabel('New task in In progress', { exact: true }).fill('Draft the accounts'); await page.keyboard.press('Enter'); await page.waitForTimeout(1200);
+check('a task added in a status column starts in that status', (await taskRow('Draft the accounts'))?.Status === 'In progress' && await doing.getByText('Draft the accounts').count() === 1);
+await doing.getByRole('button', { name: 'Done', exact: true }).click();
+
+await cols.selectOption('priority'); await page.waitForTimeout(800);
+const heads = (await page.locator('.tv-col h3').allTextContents()).map((t) => t.replace(/\s*\d+$/, '').trim());
+check('columns by priority', heads.includes('High') && heads.includes('No priority'), heads.join('|'));
+const lowCol = page.locator('.tv-col', { has: page.locator('h3', { hasText: /^Low|^No priority/ }) }).first();
+const card = page.locator('.tv-col', { has: page.locator('h3', { hasText: /^High/ }) }).locator('.tv-card', { hasText: 'Urgent: file the confirmation statement' });
+await card.dragTo(lowCol); await page.waitForTimeout(1200);
+const after = await taskRow('Urgent: file the confirmation statement');
+check('dragging a card to another priority column changes its priority', after?.Priority !== 'high', after?.Priority);
+check('the line above says what the columns are', /Columns by priority · drag a card to move it/.test(await page.locator('.jb-arr').innerText()));
+
+await cols.selectOption('client'); await page.waitForTimeout(800);
+check('columns by client, each with Add task', await page.locator('.tv-col .tk-addrow').count() === await page.locator('.tv-col').count() && await page.locator('.tv-col').count() > 1);
+check('cards can\'t be dragged between client columns', await page.locator('.tv-card[draggable=true]').count() === 0);
+await page.screenshot({ path: `${process.env.E2E_OUT || '/tmp'}/tasks-board-by-client.png` });
+await cols.selectOption('status'); await page.waitForTimeout(300);
+
+check('no page errors', errs.length === 0, errs.join(' | '));
+console.log(results.join('\n'));
+await b.close();

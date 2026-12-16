@@ -3,11 +3,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { fmtDate, todayIso } from "../lib/domain";
 import { newKey } from "../lib/planning";
 import { Row } from "../lib/schema";
-import { Capture, WorkTask, bulkCaptureKeys, newTaskRow, notYetCreated, splitBulk, statusLabel } from "../lib/work/model";
+import { Capture, WorkTask, bulkCaptureKeys, isFinished, newTaskRow, notYetCreated, splitBulk, statusLabel } from "../lib/work/model";
+import type { GroupPrefill } from "../lib/work/taskPage";
 import { Change, Spec, bulkChange, changeTask, complete, reopen, undoChange } from "../lib/work/tasks";
 import { spawnNext } from "../lib/work/recurrence";
 import { cleanTranscript } from "../lib/work/capture";
 import { useData } from "./data";
+import { Icon } from "./bits";
 import { ReadinessChip } from "./DependencyPanel";
 import { useEditor } from "./Editors";
 
@@ -113,6 +115,46 @@ export function QuickAdd({ context, placeholder = "Add a task and press Enter", 
       {listening && <span role="status" className="muted" style={{ fontSize: 13 }}>Listening… say your thought, then check it and press Enter.</span>}
       {error && <span role="alert" style={{ color: "var(--red-ink)", fontSize: 13 }}>{error}</span>}
     </div>
+  );
+}
+
+/** "+ Add task" at the foot of a list group or board column. The task starts in that group (its client, job, status, priority or due
+ *  date). If the group doesn't say which client, the client is asked for. The box stays open after Enter, to add several in a row. */
+export function AddToGroup({ prefill, where }: { prefill: GroupPrefill; where: string }) {
+  const { create, data, user } = useData();
+  const [open, setOpen] = useState(false), [title, setTitle] = useState(""), [client, setClient] = useState(prefill.clientKey || "");
+  const [busy, setBusy] = useState(false), [error, setError] = useState<string>();
+  const ref = useRef<HTMLInputElement>(null); const attempt = useRef(newKey("Q"));
+  const clients = useMemo(() => (data.clients as Row[]).filter((c) => c.Status !== "Archived" && c.Archived !== true).sort((a, b) => String(a.Title).localeCompare(String(b.Title))), [data.clients]);
+  const clientKey = prefill.clientKey || client;
+  if (!open) return <button type="button" className="tk-addrow" aria-label={`Add a task to ${where}`} onClick={() => { setOpen(true); setError(undefined); }}><Icon name="plus" size={14} /> Add task</button>;
+  const submit = async () => {
+    if (busy || !title.trim()) return;
+    if (!clientKey) { setError("Choose the client first."); return; }
+    const { row, error: err } = newTaskRow({ title, clientKey, jobKey: prefill.jobKey, due: prefill.due, captureKey: attempt.current }, { user: user || "", now: new Date().toISOString(), key: newKey("T") });
+    if (err || !row) return setError(err);
+    if (prefill.status && !isFinished(prefill.status)) row.Status = prefill.status;
+    if (prefill.priority) row.Priority = prefill.priority;
+    if ((data.tasks as Row[]).some((t) => t.CaptureKey === attempt.current)) { setTitle(""); attempt.current = newKey("Q"); return; }
+    setBusy(true); setError(undefined);
+    try { await create("Tasks", row); setTitle(""); attempt.current = newKey("Q"); ref.current?.focus(); } catch (e) { setError(say(e)); } finally { setBusy(false); }
+  };
+  const close = () => { setOpen(false); setTitle(""); setError(undefined); };
+  return (
+    <form className="tk-addform" onSubmit={(e) => { e.preventDefault(); void submit(); }} onKeyDown={(e) => { if (e.key === "Escape") close(); }}>
+      {!prefill.clientKey && (
+        <select className="input" aria-label={`Client for the new task in ${where}`} value={client} onChange={(e) => { setClient(e.target.value); ref.current?.focus(); }} autoFocus>
+          <option value="">Choose a client…</option>
+          {clients.map((c) => <option key={String(c.Key)} value={String(c.Key)}>{String(c.Title)}</option>)}
+        </select>
+      )}
+      <input ref={ref} className="input" aria-label={`New task in ${where}`} placeholder="Task name, then Enter" value={title} disabled={busy} autoFocus={!!prefill.clientKey} onChange={(e) => setTitle(e.target.value)} />
+      <div className="tk-addbtns">
+        <button type="submit" className="btn small primary" disabled={busy || !title.trim()}>Add</button>
+        <button type="button" className="btn small" onClick={close}>Done</button>
+      </div>
+      {error && <span role="alert" className="tk-adderr">{error}</span>}
+    </form>
   );
 }
 

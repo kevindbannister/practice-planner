@@ -13,7 +13,7 @@ import { FILTERS, GroupBy, childProgress, filterCounts, filterTasks, groupTasks 
 import { START_KEY, readStartRules } from "../lib/jobBands";
 import { isJobItem, jobKeyOf, nestUnderJobs, readyJobItems } from "../lib/work/jobItems";
 import {
-  DEFAULT_TASK_PREFS, PRIORITIES, SUBTASKS, TASK_CARD_SIZES, TASK_ORDER, TaskFields, fixTaskPrefs, groupTaskList, taskProgress, orderTasks, taskDirWords, withSubtasks, TASK_GROUPS, TASK_ROWS, taskLanes, TASK_VIEWS, TaskPrefs, TaskView, clearTaskFilters, readTaskPrefs, readyTaskViews,
+  DEFAULT_TASK_PREFS, GroupPrefill, TASK_COLUMNS, TaskGroup, canDragTo, groupPrefill, PRIORITIES, SUBTASKS, TASK_CARD_SIZES, TASK_ORDER, TaskFields, fixTaskPrefs, groupTaskList, taskProgress, orderTasks, taskDirWords, withSubtasks, TASK_GROUPS, TASK_ROWS, taskLanes, TASK_VIEWS, TaskPrefs, TaskView, clearTaskFilters, readTaskPrefs, readyTaskViews,
   taskArrangeShort, taskArrangeText, taskChips, taskCsv, taskQuick, taskTotals, taskViewHref, taskViewOf,
 } from "../lib/work/taskPage";
 import { toCsv } from "../lib/timeReports";
@@ -25,7 +25,7 @@ import { useMenuExtraSlot } from "./StripSlot";
 import { useSideFolded } from "./RailExtras";
 import { useMedia } from "./PageMenu";
 import { downloadFile } from "./commsKit";
-import { BulkAdd, QuickAdd, TaskLine, UndoBar, useTaskChanges } from "./taskKit";
+import { AddToGroup, BulkAdd, QuickAdd, TaskLine, UndoBar, useTaskChanges } from "./taskKit";
 import { BoardView, MindMapView, TableView, TimelineView } from "./ClientTaskViews";
 import { BoardLanes } from "./BoardLanes";
 import { Switch, useDismiss } from "./JobsPage";
@@ -91,8 +91,8 @@ export function TasksPage() {
   const shown = useMemo(() => withSubtasks(picked, p.subtasks), [picked, p.subtasks]);
   const countWith = (q: TaskPrefs) => { const r = pick(q); return r.tasks.length + r.jobs.length; };
   const itemsRaw = useMemo(() => [...jobItems, ...nestUnderJobs(shown, jobItems)], [jobItems, shown]);
-  // every item says whose it is, except in the list grouped by client (its headings say so)
-  const byClient = (view === "list" && !p.compact && p.group === "client") || (view === "map" && p.mapGroup === "client");
+  // every item says whose it is, except where a heading already names the client (the list grouped by client, the board's columns or rows by client)
+  const byClient = (view === "list" && p.group === "client") || (view === "map" && p.mapGroup === "client") || (view === "board" && (p.columns === "client" || p.lane === "client"));
   const items = useMemo(() => itemsRaw.map((t) => (t.clientKey && !byClient ? { ...t, title: `${clientTitle(t.clientKey)} · ${t.title}` } : t)), [itemsRaw, byClient, data.clients]); // eslint-disable-line react-hooks/exhaustive-deps
   const sortIt = <T extends WorkTask>(ts: T[]) => orderTasks(ts, p.order, p.order2, p.desc, f);
   const fields = shownFields(defs, "task", p.fields);
@@ -131,6 +131,25 @@ export function TasksPage() {
   const nest = p.group === "none" && p.subtasks === "nested";
   const groups = groupTaskList(nest ? items.filter((x) => !x.parentKey || !items.some((q) => q.key === x.parentKey)) : items, p.group, { today, jobTitle, clientTitle }, f).map((g) => ({ ...g, tasks: sortIt(g.tasks) }));
   const kids = (key: string) => sortIt(items.filter((x) => x.parentKey === key));
+  // "Add task" at the foot of each group or column starts the task in it; the client filter fills in the client if nothing else does
+  const jobClient = (key: string) => String(data.jobs.find((j) => j.Key === key)?.ClientKey || "");
+  const prefillFor = (...at: [TaskGroup, string][]): GroupPrefill => {
+    const out: GroupPrefill = p.ex.client ? { clientKey: p.ex.client } : {};
+    for (const [by, key] of at) Object.assign(out, groupPrefill(by, key, { today, jobClient }));
+    return out;
+  };
+  const colGroups = view === "board" && p.columns !== "status" ? (ts: WorkTask[]) => groupTaskList(ts, p.columns, { today, jobTitle, clientTitle }, f) : undefined;
+  const moveTo = (t: WorkTask, colKey: string, colLabel: string) => {
+    if (p.columns === "priority") { const pr = groupPrefill("priority", colKey, { today }).priority ?? ""; change(t.key, { priority: pr }, `Priority: ${colLabel}`); }
+  };
+  const boardFor = (ts: WorkTask[], at: [TaskGroup, string][]) => (
+    <BoardView {...common} {...board} tasks={ts} groups={colGroups?.(ts)} onMove={canDragTo(p.columns) && p.columns !== "status" ? moveTo : undefined}
+      foot={(key, label, move) => <AddToGroup where={label} prefill={{ ...prefillFor(...at, ...(p.columns === "status" ? [] : [[p.columns, key] as [TaskGroup, string]])), ...(p.columns === "status" && move ? { status: move } : {}) }} />} />
+  );
+  const laneAt = (at: { lane: string; sub?: string }): [TaskGroup, string][] => {
+    const sub = p.lane === "none" ? "none" : p.sublane;
+    return [[p.lane, at.lane], ...(at.sub !== undefined && sub !== "none" ? [[sub, at.sub] as [TaskGroup, string]] : [])];
+  };
   const mapGroups = useMemo(() => { const g = groupTasks(items, p.mapGroup, { today, jobTitle, clientTitle }); return p.mapGroup === "job" && jobItems.length ? g.map((x) => ({ ...x, label: "" })) : g; }, [items, p.mapGroup, jobItems]); // eslint-disable-line react-hooks/exhaustive-deps
   const line = (x: WorkTask, nested = false) => isJobItem(x) ? (
     <li key={x.key} className="tk-jobrow" onClick={() => open({ kind: "job", key: jobKeyOf(x) })}>
@@ -175,6 +194,16 @@ export function TasksPage() {
           </span>
         ))}
         {chips.length > 1 && <button type="button" className="linkbtn" onClick={() => setPrefs(clearTaskFilters(p))}>Clear all</button>}
+        {(view === "list" || view === "board") && (
+          <label className="tk-groupby">
+            <span>{view === "board" ? "Columns" : "Group by"}</span>
+            <select className="input" aria-label={view === "board" ? "Board columns" : "Group the list by"} value={view === "board" ? p.columns : p.group}
+              onChange={(e) => { const v = e.target.value as TaskGroup; setPrefs(view === "board" ? { ...p, columns: v, ...(p.lane === v ? { lane: "none" as TaskGroup, sublane: "none" as TaskGroup } : {}), ...(p.sublane === v ? { sublane: "none" as TaskGroup } : {}) } : { ...p, group: v }); }}>
+              {(view === "board" ? TASK_COLUMNS : TASK_GROUPS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+              {groupFields(defs, "task").length > 0 && <optgroup label="Your fields">{groupFields(defs, "task").map(([k, l]) => <option key={k} value={k}>{l}</option>)}</optgroup>}
+            </select>
+          </label>
+        )}
         <span className="jb-arr">{taskArrangeText(view, p, defs)}</span>
       </div>
       {p.ex.client && <QuickAdd key={p.ex.client} context={{ clientKey: p.ex.client }} placeholder={`Add a task for ${clientTitle(p.ex.client)} and press Enter`} />}
@@ -184,19 +213,31 @@ export function TasksPage() {
         <div className="card empty jb-empty">
           <p><strong>{allTasks.length || allJobs.length ? "Nothing matches these filters." : "No tasks yet."}</strong></p>
           {chips.length > 0 && <button type="button" className="btn" onClick={() => setPrefs(clearTaskFilters(p))}>Clear the filters</button>}
+          <AddToGroup where="the list" prefill={prefillFor()} />
         </div>
       ) : view === "board" ? (p.lane !== "none"
-        ? <BoardLanes lanes={taskLanes(items, p, { today, jobTitle, clientTitle }, f)} noun={["item", "items"]} render={(ts) => <BoardView {...common} {...board} tasks={ts} />} />
-        : <BoardView {...common} {...board} />)
+        ? <BoardLanes lanes={taskLanes(items, p, { today, jobTitle, clientTitle }, f)} noun={["item", "items"]} render={(ts, at) => boardFor(ts, laneAt(at))} />
+        : boardFor(items, []))
         : view === "timeline" ? <TimelineView {...common} />
             : view === "map" ? <MindMapView client="All clients" groups={mapGroups} />
-              : p.compact ? <TableView {...common} />
+              : p.compact ? (p.group === "none" ? <><TableView {...common} /><AddToGroup where="the list" prefill={prefillFor()} /></> : (
+                <div className="tk-list">
+                  {groupTaskList(items, p.group, { today, jobTitle, clientTitle }, f).map((g) => (
+                    <section key={g.key} className="cu-group tk-group" aria-label={g.label || "Tasks"}>
+                      <h3 className="cu-gh"><span className="cu-pill">{p.group === "status" ? statusLabel(g.label) : g.label}</span> <span className="cu-count">{g.tasks.length}</span></h3>
+                      <TableView {...common} tasks={g.tasks} />
+                      <AddToGroup where={g.label} prefill={prefillFor([p.group, g.key])} />
+                    </section>
+                  ))}
+                </div>
+              ))
                 : (
                   <div className="tk-list">
                     {groups.map((g) => (
                       <section key={g.key} className="cu-group tk-group" data-status={p.group === "status" ? g.key : undefined} aria-label={g.label || "Tasks"}>
                         {g.label && <h3 className="cu-gh"><span className="cu-pill">{p.group === "status" ? statusLabel(g.label) : g.label}</span> <span className="cu-count">{g.tasks.length}</span></h3>}
                         <ul className="plain" style={{ margin: 0 }}>{g.tasks.map((x) => <span key={x.key} style={{ display: "contents" }}>{line(x)}{nest && kids(x.key).map((c) => line(c, true))}</span>)}</ul>
+                        <AddToGroup where={g.label || "the list"} prefill={prefillFor([p.group, g.key])} />
                       </section>
                     ))}
                   </div>
@@ -232,7 +273,7 @@ function TasksControls(props: {
   const [arranging, setArranging] = useState(false);
   const topRef = useRef<HTMLDivElement>(null);
   useDismiss(topRef, arranging, () => setArranging(false));
-  const arrangeChanged = (view === "list" && (p.compact || p.group !== DEFAULT_TASK_PREFS.group)) || (view === "map" && p.mapGroup !== DEFAULT_TASK_PREFS.mapGroup) || (view === "board" && (p.lane !== "none" || p.hideEmpty || p.cardSize !== "comfortable")) || (sorts && (p.order !== "due" || p.desc || p.order2 !== "")) || p.subtasks !== "nested" || p.fields.length > 0 || p.withJobs;
+  const arrangeChanged = (view === "list" && (p.compact || p.group !== DEFAULT_TASK_PREFS.group)) || (view === "map" && p.mapGroup !== DEFAULT_TASK_PREFS.mapGroup) || (view === "board" && (p.columns !== "status" || p.lane !== "none" || p.hideEmpty || p.cardSize !== "comfortable")) || (sorts && (p.order !== "due" || p.desc || p.order2 !== "")) || p.subtasks !== "nested" || p.fields.length > 0 || p.withJobs;
   const quick = taskQuick(p, me);
   const clients = useMemo(() => [...props.clients].filter((c) => c.Status !== "Archived" && c.Archived !== true).sort((a, b) => String(a.Title).localeCompare(String(b.Title))), [props.clients]);
   const fold = (k: string, d: boolean, title: string, summary: string, extra: ReactNode, body: ReactNode) => {
@@ -268,20 +309,27 @@ function TasksControls(props: {
         {arranging && (
           <div className="jb-arrp" id="tk-arrp" role="group" aria-label="Arrange">
             <div className="jb-arrh"><b>Arrange</b><button type="button" className="jb-x" aria-label="Close arrange" onClick={() => setArranging(false)}><Icon name="close" size={11} /></button></div>
-            {view === "list" && !p.compact && (
+            {view === "list" && (
               <label className="jb-field"><span>Group by</span>
                 <select className="input" aria-label="Group by" value={p.group} onChange={(e) => patch({ group: e.target.value as TaskPrefs["group"] })}>{TASK_GROUPS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}{fieldOpts(fieldGroupOpts, () => false)}</select>
               </label>
             )}
             {view === "board" && (
+              <label className="jb-field"><span>Columns</span>
+                <select className="input" aria-label="Columns" value={p.columns} onChange={(e) => { const columns = e.target.value as TaskGroup; patch({ columns, ...(p.lane === columns ? { lane: "none" as TaskGroup, sublane: "none" as TaskGroup } : {}), ...(p.sublane === columns ? { sublane: "none" as TaskGroup } : {}) }); }}>
+                  {TASK_COLUMNS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}{fieldOpts(fieldGroupOpts, () => false)}
+                </select>
+              </label>
+            )}
+            {view === "board" && (
               <label className="jb-field"><span>Rows</span>
-                <select className="input" aria-label="Rows" value={p.lane} onChange={(e) => patch({ lane: e.target.value as TaskPrefs["lane"], sublane: "none" })}>{TASK_ROWS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}{fieldOpts(fieldGroupOpts, () => false)}</select>
+                <select className="input" aria-label="Rows" value={p.lane} onChange={(e) => patch({ lane: e.target.value as TaskPrefs["lane"], sublane: "none" })}>{TASK_ROWS.filter(([k]) => k !== p.columns).map(([k, l]) => <option key={k} value={k}>{l}</option>)}{fieldOpts(fieldGroupOpts, (k) => k === p.columns)}</select>
               </label>
             )}
             {view === "board" && p.lane !== "none" && (
               <label className="jb-field"><span>Then by</span>
                 <select className="input" aria-label="Then by" value={p.sublane} onChange={(e) => patch({ sublane: e.target.value as TaskPrefs["sublane"] })}>
-                  {TASK_ROWS.filter(([k]) => k !== p.lane).map(([k, l]) => <option key={k} value={k}>{k === "none" ? "No sub-rows" : l}</option>)}{fieldOpts(fieldGroupOpts, (k) => k === p.lane)}
+                  {TASK_ROWS.filter(([k]) => k !== p.lane && k !== p.columns).map(([k, l]) => <option key={k} value={k}>{k === "none" ? "No sub-rows" : l}</option>)}{fieldOpts(fieldGroupOpts, (k) => k === p.lane || k === p.columns)}
                 </select>
               </label>
             )}

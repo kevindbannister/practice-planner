@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readTask } from "../src/lib/work/model";
 import { readDefs } from "../src/lib/customFields";
 import {
-  DEFAULT_TASK_PREFS, TASK_ROWS, TaskPrefs, clearTaskFilters, taskLanes, readTaskPrefs, readyTaskViews, taskArrangeShort, taskArrangeText, taskChips, taskCsv, taskQuick, taskTotals, taskViewOf, orderTasks, taskOrderText, withSubtasks, groupTaskList, fixTaskPrefs, taskLanes, taskProgress,
+  DEFAULT_TASK_PREFS, TASK_ROWS, groupPrefill, canDragTo, TaskPrefs, clearTaskFilters, taskLanes, readTaskPrefs, readyTaskViews, taskArrangeShort, taskArrangeText, taskChips, taskCsv, taskQuick, taskTotals, taskViewOf, orderTasks, taskOrderText, withSubtasks, groupTaskList, fixTaskPrefs, taskLanes, taskProgress,
 } from "../src/lib/work/taskPage";
 
 const today = "2026-12-14";
@@ -72,7 +72,8 @@ test("totals: overdue, due in 7 days, high priority and waiting, counting open t
 test("arrangement wording, ready-made views and export", () => {
   assert.equal(taskArrangeText("list", p()), "Grouped by client");
   assert.equal(taskArrangeText("list", p({ withJobs: true })), "Grouped by client · with jobs ready to start");
-  assert.equal(taskArrangeText("list", p({ compact: true })), "Compact rows, sortable");
+  assert.equal(taskArrangeText("list", p({ compact: true })), "Compact rows, sortable, grouped by client");
+  assert.equal(taskArrangeText("list", p({ compact: true, group: "none" })), "Compact rows, sortable");
   assert.match(taskArrangeText("board", p()), /Columns by status/);
   assert.equal(taskArrangeShort("map", p({ mapGroup: "status" })), "Status · Tasks only");
   const r = readyTaskViews("Tom", p({ withJobs: true }));
@@ -159,4 +160,30 @@ test("a task's progress comes from its subtasks", () => {
   const ts = [task({ Key: "p" }), task({ Key: "k1", ParentTaskKey: "p", Status: "Done" }), task({ Key: "k2", ParentTaskKey: "p" }), task({ Key: "k3", ParentTaskKey: "p", Status: "Cancelled" }), task({ Key: "solo", Status: "Done" }), task({ Key: "open" })];
   const m = taskProgress(ts);
   assert.deepEqual([m.get("p"), m.get("solo"), m.get("open")], [50, 100, 0]);
+});
+
+test("the board's columns can be any grouping; rows can't repeat the columns", () => {
+  const q = readTaskPrefs({ columns: "priority", lane: "priority" });
+  assert.equal(q.columns, "priority");
+  assert.equal(q.lane, "none");
+  assert.equal(readTaskPrefs({ columns: "nonsense" }).columns, "status");
+  assert.equal(readTaskPrefs({}).columns, "status");
+  assert.equal(taskArrangeText("board", { ...DEFAULT_TASK_PREFS, columns: "client" }), "Columns by client");
+  assert.match(taskArrangeText("board", DEFAULT_TASK_PREFS), /Columns by status · drag a card to move it/);
+});
+
+test("a task added at the foot of a group starts in that group", () => {
+  const today = "2026-12-16";
+  assert.deepEqual(groupPrefill("client", "C1", { today }), { clientKey: "C1" });
+  assert.deepEqual(groupPrefill("client", "-", { today }), {});
+  assert.deepEqual(groupPrefill("job", "J1", { today, jobClient: () => "C9" }), { jobKey: "J1", clientKey: "C9" });
+  assert.deepEqual(groupPrefill("status", "In progress", { today }), { status: "In progress" });
+  assert.deepEqual(groupPrefill("priority", "High", { today }), { priority: "high" });
+  assert.deepEqual(groupPrefill("priority", "No priority", { today }), { priority: "" });
+  assert.deepEqual(groupPrefill("due", "Today", { today }), { due: today });
+  assert.deepEqual(groupPrefill("due", "This week", { today }), { due: "2026-12-23" });
+  assert.deepEqual(groupPrefill("due", "Overdue", { today }), {});
+  assert.deepEqual(groupPrefill("responsible", "Us", { today }), {});
+  assert.equal(canDragTo("priority"), true);
+  assert.equal(canDragTo("client"), false);
 });

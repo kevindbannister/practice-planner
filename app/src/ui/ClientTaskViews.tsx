@@ -23,44 +23,58 @@ const short = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…
 
 /* ---------- board ---------- */
 
-/** `sortBy` orders each column (the Tasks page's Order by); `hideEmpty` leaves out empty columns; `small` gives slimmer cards. */
-export function BoardView({ tasks, change, sortBy, hideEmpty, small, extra }: Common & { sortBy?: (ts: WorkTask[]) => WorkTask[]; hideEmpty?: boolean; small?: boolean; extra?: (t: WorkTask) => React.ReactNode }) {
+/** `sortBy` orders each column (the Tasks page's Order by); `hideEmpty` leaves out empty columns; `small` gives slimmer cards.
+ *  `groups` swaps the status columns for others (client, priority...); `onMove` then says what dropping a card on a column does (none: no dragging).
+ *  `foot` adds something under each column, such as "Add task". */
+export function BoardView({ tasks, change, sortBy, hideEmpty, small, extra, groups, onMove, foot }: Common & {
+  sortBy?: (ts: WorkTask[]) => WorkTask[]; hideEmpty?: boolean; small?: boolean; extra?: (t: WorkTask) => React.ReactNode;
+  groups?: { key: string; label: string; tasks: WorkTask[] }[]; onMove?: (t: WorkTask, colKey: string, colLabel: string) => void;
+  foot?: (colKey: string, colLabel: string, move?: string) => React.ReactNode;
+}) {
   const open = useOpenItem();
   const today = todayIso();
-  const cols = boardColumns(tasks).map((c) => (sortBy ? { ...c, tasks: sortBy(c.tasks) } : c)).filter((c) => !hideEmpty || c.tasks.length);
+  type Col = { key: string; label: string; move?: string; tasks: WorkTask[] };
+  const all: Col[] = groups
+    ? groups.map((g) => ({ key: g.key, label: g.label || "Tasks", tasks: g.tasks }))
+    : boardColumns(tasks).map((c) => ({ key: c.col.key, label: c.col.label, move: c.col.move, tasks: c.tasks }));
+  const cols = all.map((c) => (sortBy ? { ...c, tasks: sortBy(c.tasks) } : c)).filter((c) => !hideEmpty || c.tasks.length);
+  const drags = !groups || !!onMove;
   const [over, setOver] = useState("");
   const drop = (colKey: string, e: React.DragEvent) => {
     e.preventDefault(); setOver("");
     const key = e.dataTransfer.getData("text/task");
     if (key.startsWith("job:")) return;
-    const col = cols.find((c) => c.col.key === colKey)?.col, t = tasks.find((x) => x.key === key);
-    if (col && t && boardColumnOf(t.status)?.key !== col.key) change(key, { status: col.move }, `Moved to ${col.label}`);
+    const col = cols.find((c) => c.key === colKey), t = tasks.find((x) => x.key === key);
+    if (!col || !t) return;
+    if (groups) { if (onMove && !col.tasks.some((x) => x.key === key)) onMove(t, col.key, col.label); return; }
+    if (col.move && boardColumnOf(t.status)?.key !== col.key) change(key, { status: col.move }, `Moved to ${col.label}`);
   };
   return (
     <div className={`tv-board${small ? " small" : ""}`} role="list" aria-label="Task board" style={{ ["--cols" as string]: Math.max(cols.length, 1) }}>
-      {cols.map(({ col, tasks: list }) => (
-        <section key={col.key} role="listitem" className={`tv-col${over === col.key ? " over" : ""}`} aria-label={`${col.label}: ${list.length}`}
-          onDragOver={(e) => { e.preventDefault(); setOver(col.key); }} onDragLeave={() => setOver("")} onDrop={(e) => drop(col.key, e)}>
-          <h3>{col.label} <span className="chip">{list.length}</span></h3>
+      {cols.map((col) => (
+        <section key={col.key} role="listitem" className={`tv-col${over === col.key ? " over" : ""}`} aria-label={`${col.label}: ${col.tasks.length}`}
+          onDragOver={drags ? (e) => { e.preventDefault(); setOver(col.key); } : undefined} onDragLeave={() => setOver("")} onDrop={drags ? (e) => drop(col.key, e) : undefined}>
+          <h3>{col.label} <span className="chip">{col.tasks.length}</span></h3>
           <ul className="plain">
-            {list.map((t) => (
-              <li key={t.key} className={`tv-card ${tone(t, today)}${isJobItem(t) ? " job" : ""}`} draggable={!isJobItem(t)} onDragStart={(e) => e.dataTransfer.setData("text/task", t.key)}>
+            {col.tasks.map((t) => (
+              <li key={t.key} className={`tv-card ${tone(t, today)}${isJobItem(t) ? " job" : ""}`} draggable={drags && !isJobItem(t)} onDragStart={(e) => e.dataTransfer.setData("text/task", t.key)}>
                 <button type="button" className="linkbtn tv-title" onClick={() => open(t)}>{t.title}</button>
                 <div className="tv-meta">
                   <JobTag t={t} />
                   {t.dueDate && <span className={`chip${overdue(t, today) ? " red" : ""}`}>{fmtDate(t.dueDate, { year: false })}</span>}
                   {t.priority === "high" && <span className="chip red">High</span>}
                   {t.ownerType !== "user" && <span className="chip">{whoOf(t)}</span>}
-                  {t.status !== col.move && !isDone(t.status) && <span className="chip">{statusLabel(t.status)}</span>}
+                  {(groups ? !isDone(t.status) && t.status !== "Open" : t.status !== col.move && !isDone(t.status)) && <span className="chip">{statusLabel(t.status)}</span>}
                 </div>
                 {extra && !isJobItem(t) && extra(t)}
-                {!isJobItem(t) && <select className="input tv-move" aria-label={`Move ${t.title} to`} value={col.key} onChange={(e) => { const c = BOARD.find((x) => x.key === e.target.value); if (c) change(t.key, { status: c.move }, `Moved to ${c.label}`); }}>
+                {!groups && !isJobItem(t) && <select className="input tv-move" aria-label={`Move ${t.title} to`} value={col.key} onChange={(e) => { const c = BOARD.find((x) => x.key === e.target.value); if (c) change(t.key, { status: c.move }, `Moved to ${c.label}`); }}>
                   {BOARD.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
                 </select>}
               </li>
             ))}
-            {list.length === 0 && <li className="tv-empty muted">Drop a card here</li>}
+            {col.tasks.length === 0 && <li className="tv-empty muted">{drags ? "Drop a card here" : "Nothing here"}</li>}
           </ul>
+          {foot?.(col.key, col.label, col.move)}
         </section>
       ))}
     </div>

@@ -2,7 +2,7 @@
 import { ReactNode } from "react";
 import { Lane } from "../lib/boardLanes";
 
-export function BoardLanes<T>({ lanes, render, noun }: { lanes: Lane<T>[]; render: (items: T[]) => ReactNode; noun: [string, string] }) {
+export function BoardLanes<T>({ lanes, render, noun }: { lanes: Lane<T>[]; render: (items: T[], at: { lane: string; sub?: string }) => ReactNode; noun: [string, string] }) {
   const count = (n: number) => `${n} ${n === 1 ? noun[0] : noun[1]}`;
   return (
     <div className="bl-lanes">
@@ -13,9 +13,9 @@ export function BoardLanes<T>({ lanes, render, noun }: { lanes: Lane<T>[]; rende
             {l.subs.length ? l.subs.map((s) => (
               <details key={s.key} className="bl-lane bl-sub" open>
                 <summary aria-label={`${s.label}, ${count(s.items.length)}`}><span className="bl-name">{s.label}</span><span className="jb-cnt">{s.items.length}</span></summary>
-                <div className="bl-body">{render(s.items)}</div>
+                <div className="bl-body">{render(s.items, { lane: l.key, sub: s.key.slice(l.key.length + 1) })}</div>
               </details>
-            )) : render(l.items)}
+            )) : render(l.items, { lane: l.key })}
           </div>
         </details>
       ))}

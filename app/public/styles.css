@@ -8403,3 +8403,17 @@ html[data-text] .dtype-pick, html[data-text] .dtype-pick select { max-width: 100
 .share-pick label { display: flex; flex-direction: column; gap: 4px; flex: 1 1 220px; min-width: 0; }
 .share-actions { justify-content: space-between; }
 @media (max-width: 640px) { .share-actions .btn.primary { flex: 1 1 auto; justify-content: center; } .share-where { align-self: stretch; } .share-where button { flex: 1 1 0; } }
+
+/* "Add task" at the foot of a task group or board column, and the Group by control above the tasks */
+.tk-addrow { display: inline-flex; align-items: center; gap: 6px; margin: 4px 0 2px; padding: 6px 10px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; min-height: 32px; }
+.tk-addrow:hover, .tk-addrow:focus-visible { background: color-mix(in srgb, var(--accent, #2F6FD6) 8%, var(--surface)); color: var(--text); }
+.tv-col .tk-addrow { width: 100%; justify-content: flex-start; margin-top: 6px; }
+.tk-addform { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; padding: 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.tk-addform .input { flex: 1 1 200px; min-width: 0; min-height: 36px; }
+.tk-addform select.input { flex: 0 1 220px; }
+.tv-col .tk-addform { flex-direction: column; align-items: stretch; }
+.tv-col .tk-addform .input { flex: none; width: 100%; }
+.tk-addbtns { display: flex; gap: 6px; }
+.tk-adderr { width: 100%; color: var(--red-ink); font-size: 13px; }
+.tk-groupby { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.tk-groupby .input { min-height: 30px; padding-top: 2px; padding-bottom: 2px; font-size: 13px; width: auto; }
