@@ -9,7 +9,7 @@ import { Row } from "../lib/schema";
 import { WorkTask, readTask, statusLabel } from "../lib/work/model";
 import { DUE_OPTIONS, Extra, applyExtra, peopleOf } from "../lib/work/taskFilters";
 import { blockedTaskKeys } from "../lib/work/readiness";
-import { FILTERS, GroupBy, childProgress, filterCounts, filterTasks, groupTasks } from "../lib/work/tasks";
+import { FILTERS, GroupBy, MATRIX, childProgress, filterCounts, filterTasks, groupTasks } from "../lib/work/tasks";
 import { START_KEY, readStartRules } from "../lib/jobBands";
 import { isJobItem, jobKeyOf, nestUnderJobs, readyJobItems } from "../lib/work/jobItems";
 import {
@@ -139,11 +139,13 @@ export function TasksPage() {
     return out;
   };
   const colGroups = view === "board" && p.columns !== "status" ? (ts: WorkTask[]) => groupTaskList(ts, p.columns, { today, jobTitle, clientTitle }, f) : undefined;
+  // the matrix always shows its four boxes, empty or not, so there's somewhere to add to
+  const matrixCols = (ts: WorkTask[]) => { const g = groupTaskList(ts, "matrix", { today, jobTitle, clientTitle }, f); return MATRIX.map((m) => g.find((x) => x.key === m.key) || { key: m.key, label: `${m.label} · ${m.hint.toLowerCase()}`, tasks: [] }); };
   const moveTo = (t: WorkTask, colKey: string, colLabel: string) => {
     if (p.columns === "priority") { const pr = groupPrefill("priority", colKey, { today }).priority ?? ""; change(t.key, { priority: pr }, `Priority: ${colLabel}`); }
   };
   const boardFor = (ts: WorkTask[], at: [TaskGroup, string][]) => (
-    <BoardView {...common} {...board} tasks={ts} groups={colGroups?.(ts)} onMove={canDragTo(p.columns) && p.columns !== "status" ? moveTo : undefined}
+    <BoardView {...common} {...board} tasks={ts} groups={p.columns === "matrix" ? matrixCols(ts) : colGroups?.(ts)} layout={p.columns === "matrix" ? "grid" : undefined} onMove={canDragTo(p.columns) && p.columns !== "status" ? moveTo : undefined}
       foot={(key, label, move) => <AddToGroup where={label} prefill={{ ...prefillFor(...at, ...(p.columns === "status" ? [] : [[p.columns, key] as [TaskGroup, string]])), ...(p.columns === "status" && move ? { status: move } : {}) }} />} />
   );
   const laneAt = (at: { lane: string; sub?: string }): [TaskGroup, string][] => {

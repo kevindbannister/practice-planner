@@ -86,6 +86,24 @@ check('cards can\'t be dragged between client columns', await page.locator('.tv-
 await page.screenshot({ path: `${process.env.E2E_OUT || '/tmp'}/tasks-board-by-client.png` });
 await cols.selectOption('status'); await page.waitForTimeout(300);
 
+// the urgent/important matrix: four boxes, two by two, on the board; groups in the list
+await cols.selectOption('matrix'); await page.waitForTimeout(800);
+const boxes = (await page.locator('.tv-col h3').allTextContents()).map((t) => t.replace(/\s*\d+$/, '').trim());
+check('the matrix shows its four boxes, even empty ones', boxes.join('|') === 'Do now · urgent and important|Schedule · important, not urgent|Delegate or batch · urgent, not important|Later or drop · neither urgent nor important', boxes.join('|'));
+check('laid out two by two', await page.locator('.tv-board.tv-grid').count() === 1 && await page.evaluate(() => { const c = [...document.querySelectorAll('.tv-grid > .tv-col')].map((x) => x.getBoundingClientRect()); return Math.abs(c[0].top - c[1].top) < 2 && c[2].top > c[0].bottom - 2; }));
+const now = page.locator('.tv-col').first();
+await now.locator('.tk-addrow').click();
+await now.locator('.tk-addform select').selectOption(opt);
+await now.getByLabel(/^New task in Do now/).fill('Pay the PAYE bill'); await page.keyboard.press('Enter'); await page.waitForTimeout(1200);
+const paye = await taskRow('Pay the PAYE bill');
+check('a task added to Do now is high priority and due today', paye?.Priority === 'high' && paye?.DueDate === new Date().toISOString().slice(0, 10) && await now.getByText('Pay the PAYE bill').count() === 1, JSON.stringify(paye && { p: paye.Priority, d: paye.DueDate }));
+await now.getByRole('button', { name: 'Done', exact: true }).click();
+await page.screenshot({ path: `${process.env.E2E_OUT || '/tmp'}/tasks-matrix.png` });
+await cols.selectOption('status'); await page.waitForTimeout(300);
+await page.goto(url('#/plan/tasks')); await page.waitForTimeout(1500);
+await page.getByLabel('Group the list by').selectOption('matrix'); await page.waitForTimeout(800);
+check('the list can be grouped by the matrix too', await page.locator('.tk-group .cu-pill', { hasText: /Do now/i }).count() === 1);
+
 check('no page errors', errs.length === 0, errs.join(' | '));
 console.log(results.join('\n'));
 await b.close();

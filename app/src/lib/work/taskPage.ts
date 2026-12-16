@@ -37,7 +37,7 @@ export function taskViewOf(seg?: string): { view: TaskView; compact?: boolean } 
 }
 export const taskViewHref = (v: TaskView) => (v === "list" ? "#/plan/tasks" : `#/plan/tasks/${v}`);
 
-export const TASK_GROUPS: [GroupBy, string][] = [["client", "Client"], ["none", "No grouping"], ["status", "Status"], ["responsible", "Responsible party"], ["job", "Job"], ["due", "Due date"], ["priority", "Priority"]];
+export const TASK_GROUPS: [GroupBy, string][] = [["client", "Client"], ["none", "No grouping"], ["status", "Status"], ["responsible", "Responsible party"], ["job", "Job"], ["due", "Due date"], ["priority", "Priority"], ["matrix", "Urgent / important"]];
 export const PRIORITIES: [string, string][] = [["", "Any priority"], ["high", "High"], ["medium", "Medium"], ["low", "Low"], ["none", "No priority"]];
 
 export type TaskPrefs = {
@@ -247,6 +247,7 @@ export function readyTaskViews(me: string, base: TaskPrefs): ReadyTaskView[] {
   if (me.trim()) out.push({ name: "My next 7 days", view: "list", prefs: { ...start, group: "due", ex: { ...NO_EXTRA, person: me.trim(), due: "week" } } });
   out.push({ name: "Waiting on clients", view: "list", prefs: { ...start, show: "client", group: "client" } });
   out.push({ name: "Everything by status", view: "board", prefs: { ...start } });
+  out.push({ name: "Urgent and important", view: "board", prefs: { ...start, columns: "matrix" } });
   return out;
 }
 
@@ -267,6 +268,8 @@ export function groupPrefill(by: TaskGroup, key: string, i: { today: string; job
   if (by === "job") { if (!key || key === "-") return {}; const c = i.jobClient?.(key); return { jobKey: key, ...(c ? { clientKey: c } : {}) }; }
   if (by === "status") return key ? { status: key } : {};
   if (by === "priority") { const k = key.toLowerCase(); return k === "high" || k === "medium" || k === "low" ? { priority: k } : { priority: "" }; }
+  // the matrix: important means high priority; urgent means due today (Schedule and Later leave the date for you to set)
+  if (by === "matrix") return key === "now" ? { priority: "high", due: i.today } : key === "plan" ? { priority: "high" } : key === "quick" ? { due: i.today } : {};
   if (by === "due") return key === "Today" ? { due: i.today } : key === "This week" ? { due: addDays(i.today, 7) } : {};
   return {};
 }

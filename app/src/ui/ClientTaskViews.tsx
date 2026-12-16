@@ -26,10 +26,12 @@ const short = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…
 /** `sortBy` orders each column (the Tasks page's Order by); `hideEmpty` leaves out empty columns; `small` gives slimmer cards.
  *  `groups` swaps the status columns for others (client, priority...); `onMove` then says what dropping a card on a column does (none: no dragging).
  *  `foot` adds something under each column, such as "Add task". */
-export function BoardView({ tasks, change, sortBy, hideEmpty, small, extra, groups, onMove, foot }: Common & {
+export function BoardView({ tasks, change, sortBy, hideEmpty, small, extra, groups, onMove, foot, layout }: Common & {
   sortBy?: (ts: WorkTask[]) => WorkTask[]; hideEmpty?: boolean; small?: boolean; extra?: (t: WorkTask) => React.ReactNode;
   groups?: { key: string; label: string; tasks: WorkTask[] }[]; onMove?: (t: WorkTask, colKey: string, colLabel: string) => void;
   foot?: (colKey: string, colLabel: string, move?: string) => React.ReactNode;
+  /** "grid": four columns laid out two by two (the urgent/important matrix). */
+  layout?: "grid";
 }) {
   const open = useOpenItem();
   const today = todayIso();
@@ -50,7 +52,7 @@ export function BoardView({ tasks, change, sortBy, hideEmpty, small, extra, grou
     if (col.move && boardColumnOf(t.status)?.key !== col.key) change(key, { status: col.move }, `Moved to ${col.label}`);
   };
   return (
-    <div className={`tv-board${small ? " small" : ""}`} role="list" aria-label="Task board" style={{ ["--cols" as string]: Math.max(cols.length, 1) }}>
+    <div className={`tv-board${small ? " small" : ""}${layout === "grid" && cols.length === 4 ? " tv-grid" : ""}`} role="list" aria-label="Task board" style={{ ["--cols" as string]: Math.max(cols.length, 1) }}>
       {cols.map((col) => (
         <section key={col.key} role="listitem" className={`tv-col${over === col.key ? " over" : ""}`} aria-label={`${col.label}: ${col.tasks.length}`}
           onDragOver={drags ? (e) => { e.preventDefault(); setOver(col.key); } : undefined} onDragLeave={() => setOver("")} onDrop={drags ? (e) => drop(col.key, e) : undefined}>

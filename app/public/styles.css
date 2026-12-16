@@ -8417,3 +8417,11 @@ html[data-text] .dtype-pick, html[data-text] .dtype-pick select { max-width: 100
 .tk-adderr { width: 100%; color: var(--red-ink); font-size: 13px; }
 .tk-groupby { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
 .tk-groupby .input { min-height: 30px; padding-top: 2px; padding-bottom: 2px; font-size: 13px; width: auto; }
+
+/* the urgent/important matrix on the board: two by two */
+.tv-board.tv-grid { grid-template-columns: repeat(2, minmax(260px, 1fr)); }
+.tv-board.tv-grid > .tv-col:nth-child(1) { background: color-mix(in srgb, #D64545 6%, var(--surface)); border-color: color-mix(in srgb, #D64545 20%, transparent); }
+.tv-board.tv-grid > .tv-col:nth-child(2) { background: color-mix(in srgb, #2F6FD6 6%, var(--surface)); }
+.tv-board.tv-grid > .tv-col:nth-child(3) { background: color-mix(in srgb, #F2A33A 7%, var(--surface)); border-color: color-mix(in srgb, #F2A33A 22%, transparent); }
+.tv-board.tv-grid > .tv-col:nth-child(4) { background: color-mix(in srgb, #8A94A6 6%, var(--surface)); border-color: color-mix(in srgb, #8A94A6 18%, transparent); }
+@media (max-width: 720px) { .tv-board.tv-grid { grid-template-columns: 1fr; } }

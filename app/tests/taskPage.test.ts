@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readTask } from "../src/lib/work/model";
+import { readTask, WorkTask } from "../src/lib/work/model";
+import { matrixOf } from "../src/lib/work/tasks";
 import { readDefs } from "../src/lib/customFields";
 import {
   DEFAULT_TASK_PREFS, TASK_ROWS, groupPrefill, canDragTo, TaskPrefs, clearTaskFilters, taskLanes, readTaskPrefs, readyTaskViews, taskArrangeShort, taskArrangeText, taskChips, taskCsv, taskQuick, taskTotals, taskViewOf, orderTasks, taskOrderText, withSubtasks, groupTaskList, fixTaskPrefs, taskLanes, taskProgress,
@@ -77,10 +78,10 @@ test("arrangement wording, ready-made views and export", () => {
   assert.match(taskArrangeText("board", p()), /Columns by status/);
   assert.equal(taskArrangeShort("map", p({ mapGroup: "status" })), "Status · Tasks only");
   const r = readyTaskViews("Tom", p({ withJobs: true }));
-  assert.deepEqual(r.map((v) => `${v.name}/${v.view}`), ["My next 7 days/list", "Waiting on clients/list", "Everything by status/board"]);
+  assert.deepEqual(r.map((v) => `${v.name}/${v.view}`), ["My next 7 days/list", "Waiting on clients/list", "Everything by status/board", "Urgent and important/board"]);
   assert.equal(r[0].prefs.ex.person, "Tom");
   assert.equal(r[0].prefs.withJobs, true);
-  assert.equal(readyTaskViews("", p()).length, 2);
+  assert.equal(readyTaskViews("", p()).length, 3);
   const csv = taskCsv([task({ Title: "Send VAT figures", DueDate: "2026-12-20", AssignedUser: "Tom", JobKey: "J1" })], () => "Acme Ltd", () => "VAT Q3");
   assert.deepEqual(csv[1], ["Send VAT figures", "Acme Ltd", "Open", "Tom", "", "2026-12-20", "VAT Q3"]);
 });
@@ -186,4 +187,25 @@ test("a task added at the foot of a group starts in that group", () => {
   assert.deepEqual(groupPrefill("responsible", "Us", { today }), {});
   assert.equal(canDragTo("priority"), true);
   assert.equal(canDragTo("client"), false);
+});
+
+test("the urgent/important matrix: urgent is overdue or due within 2 days, important is high or medium priority", () => {
+  const today = "2026-12-16";
+  const t = (o: Partial<WorkTask>) => ({ ...readTask({ Key: "k", Title: "t" }), ...o }) as WorkTask;
+  assert.equal(matrixOf(t({ priority: "high", dueDate: "2026-12-10" }), today), "now");
+  assert.equal(matrixOf(t({ priority: "medium", dueDate: "2026-12-18" }), today), "now");
+  assert.equal(matrixOf(t({ priority: "high", dueDate: "2026-12-19" }), today), "plan");
+  assert.equal(matrixOf(t({ priority: "high" }), today), "plan");
+  assert.equal(matrixOf(t({ priority: "low", dueDate: "2026-12-16" }), today), "quick");
+  assert.equal(matrixOf(t({ dueDate: "2026-12-17" }), today), "quick");
+  assert.equal(matrixOf(t({ priority: "low" }), today), "later");
+  assert.equal(matrixOf(t({ priority: "high", dueDate: "2026-12-01", status: "Done" }), today), "plan"); // a finished task isn't urgent
+  const groups = groupTaskList([t({ key: "a", priority: "low" }), t({ key: "b", priority: "high", dueDate: today })], "matrix", { today });
+  assert.deepEqual(groups.map((g) => g.key), ["now", "later"]);
+  assert.equal(groups[0].label, "Do now · urgent and important");
+  assert.deepEqual(groupPrefill("matrix", "now", { today }), { priority: "high", due: today });
+  assert.deepEqual(groupPrefill("matrix", "plan", { today }), { priority: "high" });
+  assert.deepEqual(groupPrefill("matrix", "quick", { today }), { due: today });
+  assert.deepEqual(groupPrefill("matrix", "later", { today }), {});
+  assert.equal(readTaskPrefs({ group: "matrix", columns: "matrix" }).columns, "matrix");
 });
