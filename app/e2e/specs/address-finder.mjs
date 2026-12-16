@@ -45,7 +45,8 @@ if (await row2.count()) {
 
 // 2. Client page: Addresses card Edit
 await page.goto(url(`#/clients/${key}/details`)); await page.waitForTimeout(2500);
-const card = page.locator('section', { has: page.locator('h2', { hasText: /^Addresses$/ }) }).first();
+// the card itself (a region named by its heading), not the Details column section that holds it and the Contact card
+const card = page.getByRole('region', { name: 'Addresses', exact: true });
 check('client page shows the saved address', /Flat A, 3 Example Street/.test(await card.innerText()));
 await card.getByRole('button', { name: 'Edit' }).click(); await page.waitForTimeout(400);
 const pcs = card.locator('input[aria-label$=": postcode"]');
@@ -62,7 +63,7 @@ await page.goto(url('#/clients')); await page.waitForTimeout(1500);
 const keys = await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('pp.demo')); const l = s.lists.find((x) => x.displayName === 'PP Clients'); return (l.items || l.rows).map((r) => r.fields || r).filter((f) => !f.HomeAddress && !f.TradingAddress && !f.RegisteredOffice).map((f) => f.Key); });
 if (keys.length) {
   await page.goto(url(`#/clients/${keys[0]}/details`)); await page.waitForTimeout(2500);
-  const c2 = page.locator('section', { has: page.locator('h2', { hasText: /^Addresses$/ }) }).first();
+  const c2 = page.getByRole('region', { name: 'Addresses', exact: true });
   await c2.locator('button[aria-label^="Add "]').first().click(); await page.waitForTimeout(300);
   check('the + opens the finder with the postcode box focused', await page.evaluate(() => document.activeElement?.getAttribute('aria-label') || '').then((l) => / postcode$/.test(l)));
   await page.keyboard.type('EH1 1YZ'); await page.keyboard.press('Enter'); await page.waitForTimeout(800);
