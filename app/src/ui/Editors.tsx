@@ -2,11 +2,12 @@
 // and jobs. Open them from anywhere with useEditor().open(...). Every field saves as
 // soon as it's changed.
 import { TaskDetails } from "./TaskDetails";
+import { TaskSheet } from "./TaskSheet";
 import { DependencyPanel } from "./DependencyPanel";
 import { useTemplatesForNewJob } from "./templateKit";
 import { JobTime, TrackedHint } from "./JobTime";
 import { ProgressSection } from "./ProgressSection";
-import { CustomValuesEditor } from "./CustomFields";
+import { CustomValuesEditor, useCustomDefs } from "./CustomFields";
 import { StageMailOffer, StageMailSettings, useStageRules } from "./StageMail";
 import { StageRule, ruleOnMove } from "../lib/stageMail";
 import { createContext, ReactNode, useContext, useEffect, useId, useRef, useState } from "react";
@@ -66,7 +67,7 @@ export function EditorProvider({ children }: { children: ReactNode }) {
 
 /** `wide`: the job card, which has the most on it. */
 /** `half`: half the screen, running off the right-hand edge (job card version 3). */
-function Drawer({ title, eyebrow, onClose, children, accent, wide = false, half = false, head, foot }: { title: string; eyebrow: string; onClose: () => void; children: ReactNode; accent?: string; wide?: boolean; half?: boolean; head?: ReactNode; foot?: ReactNode }) {
+function Drawer({ title, eyebrow, onClose, children, accent, wide = false, half = false, head, foot, className = "", rename }: { title: string; eyebrow: ReactNode; onClose: () => void; children: ReactNode; accent?: string; wide?: boolean; half?: boolean; head?: ReactNode; foot?: ReactNode; className?: string; rename?: (v: string) => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
@@ -81,11 +82,11 @@ function Drawer({ title, eyebrow, onClose, children, accent, wide = false, half 
   return (
     <div className={`drawer-wrap${half ? " half" : ""}`}>
       <button type="button" className="drawer-scrim" aria-label="Close" onClick={onClose} tabIndex={-1} />
-      <div className={`drawer${accent ? ` accent ${accent}` : ""}${wide ? " wide" : ""}${half ? " half" : ""}`} role="dialog" aria-modal="true" aria-labelledby="drawer-title" ref={ref}>
+      <div className={`drawer${accent ? ` accent ${accent}` : ""}${wide ? " wide" : ""}${half ? " half" : ""}${className ? ` ${className}` : ""}`} role="dialog" aria-modal="true" aria-labelledby="drawer-title" ref={ref}>
         <div className="drawer-head">
           <div className="stack" style={{ gap: 4 }}>
             <span className="eyebrow">{accent && <span className="svc-dot" aria-hidden="true" style={{ marginRight: 6, verticalAlign: "-1px" }} />}{eyebrow}</span>
-            <h2 id="drawer-title" tabIndex={-1}>{title}</h2>
+            <h2 id="drawer-title" tabIndex={-1}>{rename ? <RenameTitle key={title} title={title} rename={rename} /> : title}</h2>
           </div>
           <button type="button" className="iconbtn drawer-x" aria-label="Close" onClick={onClose}><Icon name="close" size={16} /></button>
           {head && <div className="drawer-head-more">{head}</div>}
@@ -95,6 +96,13 @@ function Drawer({ title, eyebrow, onClose, children, accent, wide = false, half 
       </div>
     </div>
   );
+}
+
+/** A title that is edited where it stands: click, type, then Enter or click away. */
+function RenameTitle({ title, rename }: { title: string; rename: (v: string) => void }) {
+  const [v, setV] = useState(title);
+  const done = () => { const n = v.replace(/\s+/g, " ").trim(); if (n && n !== title) rename(n); else setV(title); };
+  return <input className="drawer-rename" aria-label="Task name" value={v} onChange={(e) => setV(e.target.value)} onBlur={done} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") { e.stopPropagation(); setV(title); } }} />;
 }
 
 /** A labelled drop-down (a label wrapping a select would read its options aloud as the name). */
@@ -1319,18 +1327,25 @@ function TaskPanel({ taskKey, clientKey, plannedDate, startTime, projectKey, onC
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const clients = data.clients;
+  const taskFields = useCustomDefs().some((d) => d.appliesTo === "task");
 
   if (existing) {
     const save = (patch: Row) => update("Tasks", existing, patch);
+    const where = existing.ClientKey ? String(clients.find((c) => c.Key === existing.ClientKey)?.Title || "Client") : String(existing.Category || existing.Type || "");
+    const crumb = <span className="tp-crumb">{where && <><span>{where}</span><Icon name="right" size={11} /></>}<span>Task</span></span>;
     return (
-      <Drawer title={existing.Title} eyebrow={existing.Type || "Task"} onClose={onClose}>
-        {isOpen(existing) && <HoldSection item={existing} deadline={existing.DueDate} save={save} what="task" />}
-        <ProgressSection item={existing} kind="task" estimate={Number(existing.EstimateHours) || 1} save={save} />
-        <TaskFields value={existing} clients={clients} projects={data.projects} onChange={(patch) => save(patch)} live />
-        <CustomValuesEditor kind="task" entityKey={String(existing.Key)} clientKey={String(existing.ClientKey || "")} />
-        <TaskDetails task={existing} />
-        <SubtaskList value={existing.Subtasks as string} onChange={(v) => save({ Subtasks: v })}
-          onAllDone={isOpen(existing) ? () => setFinishing(true) : undefined} />
+      <Drawer title={String(existing.Title || "")} eyebrow={crumb} onClose={onClose} half className="tp-drawer"
+        rename={(v) => void save({ Title: v, Version: (Number(existing.Version) || 0) + 1, Updated: new Date().toISOString() })}>
+        <TaskSheet task={existing} onFinish={() => setFinishing(true)}
+          hasChecklist={readSubtasks(existing.Subtasks as string).length > 0}
+          checklist={<SubtaskList value={existing.Subtasks as string} onChange={(v) => save({ Subtasks: v })} onAllDone={isOpen(existing) ? () => setFinishing(true) : undefined} />}
+          fields={taskFields ? <CustomValuesEditor kind="task" entityKey={String(existing.Key)} clientKey={String(existing.ClientKey || "")} /> : undefined}
+          more={<>
+            {isOpen(existing) && <HoldSection item={existing} deadline={existing.DueDate} save={save} what="task" />}
+            <ProgressSection item={existing} kind="task" estimate={Number(existing.EstimateHours) || 1} save={save} />
+            <TaskFields value={existing} clients={clients} projects={data.projects} onChange={(patch) => save(patch)} live slim />
+            <TaskDetails task={existing} slim />
+          </>} />
         {isOpen(existing) && finishing ? (
           <section className="stack complete-box" aria-label="Finish this task">
             <h3 style={{ margin: 0, fontSize: 15 }}>Finish this task</h3>
@@ -1391,7 +1406,7 @@ function TaskPanel({ taskKey, clientKey, plannedDate, startTime, projectKey, onC
   );
 }
 
-function TaskFields({ value, clients, projects, onChange, live }: { value: Row; clients: Row[]; projects: Row[]; onChange: (p: Row) => void; live?: boolean }) {
+function TaskFields({ value, clients, projects, onChange, live, slim }: { value: Row; clients: Row[]; projects: Row[]; onChange: (p: Row) => void; live?: boolean; slim?: boolean }) {
   const num = (v: string) => (v === "" ? "" : Number(v)) as any;
   // a task can belong to a business project (work on the practice, not for a client); finished projects drop off the list unless it's this task's
   const choices = sortProjects(projects).filter((p) => statusOf(p) !== "Done" || p.Key === value.ProjectKey);
@@ -1404,23 +1419,23 @@ function TaskFields({ value, clients, projects, onChange, live }: { value: Row; 
   if (live) {
     return (
       <div className="form" style={{ gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }}>
-        <div style={{ gridColumn: "1 / -1" }}><Field label="Task" value={value.Title as string} onSave={(v) => { if (v) onChange({ Title: v }); }} /></div>
+        {!slim && <div style={{ gridColumn: "1 / -1" }}><Field label="Task" value={value.Title as string} onSave={(v) => { if (v) onChange({ Title: v }); }} /></div>}
         <SelectField label="Type" value={(value.Type as string) || ""} onChange={(v) => onChange({ Type: v })}>
           {TASK_TYPES.map((t) => <option key={t}>{t}</option>)}
         </SelectField>
-        <SelectField label="Client" value={(value.ClientKey as string) || ""} onChange={(v) => onChange({ ClientKey: v })}>
+        {!slim && <SelectField label="Client" value={(value.ClientKey as string) || ""} onChange={(v) => onChange({ ClientKey: v })}>
           <option value="">None</option>
           {clients.map((c) => <option key={c.Key as string} value={c.Key as string}>{c.Title as string}</option>)}
-        </SelectField>
+        </SelectField>}
         {projects.length > 0 && <div style={{ gridColumn: "1 / -1" }}>{projectField}</div>}
-        <Field label="Planned for" type="date" value={value.PlannedDate as string} onSave={(v) => onChange({ PlannedDate: v, DayOrder: "", StartTime: "" })} />
+        {!slim && <Field label="Planned for" type="date" value={value.PlannedDate as string} onSave={(v) => onChange({ PlannedDate: v, DayOrder: "", StartTime: "" })} />}
         <TimeField value={value.StartTime as string} disabled={!value.PlannedDate} onSave={(v) => onChange({ StartTime: v })} />
-        <Field label="Due" type="date" value={value.DueDate as string} onSave={(v) => onChange({ DueDate: v })} />
+        {!slim && <Field label="Due" type="date" value={value.DueDate as string} onSave={(v) => onChange({ DueDate: v })} />}
         <Field label="Hours" type="number" step="0.25" value={value.EstimateHours as number} onSave={(v) => onChange({ EstimateHours: num(v) })} />
         <div style={{ gridColumn: "1 / -1" }}>
           <Field label="Note on card" value={value.CardNote as string} placeholder="A short note shown on the planner card" onSave={(v) => onChange({ CardNote: v })} />
         </div>
-        <div style={{ gridColumn: "1 / -1" }}><Field label="Notes" multiline value={value.Notes as string} onSave={(v) => onChange({ Notes: v })} /></div>
+        {!slim && <div style={{ gridColumn: "1 / -1" }}><Field label="Notes" multiline value={value.Notes as string} onSave={(v) => onChange({ Notes: v })} /></div>}
       </div>
     );
   }

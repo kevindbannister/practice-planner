@@ -153,6 +153,30 @@ await page.getByRole('button', { name: 'Rename Training' }).click();
 await page.getByLabel('New name for Training').fill('Learning'); await page.getByRole('button', { name: 'Save', exact: true }).click(); await page.waitForTimeout(1500);
 check('renaming a category moves its tasks with it', (await taskRow('Book the CPD course'))?.Category === 'Learning' && (await taskRow('Renew the AAT membership'))?.Category === 'Learning' && /2 tasks moved/.test(await page.locator('[role=status]').innerText()));
 
+// clicking a task opens its panel: the name, properties, description and links, laid out like ClickUp
+await page.goto(url('#/plan/tasks')); await page.waitForTimeout(1500);
+check('the list has column names and a status ring on each line', await page.locator('.tl-head').count() === 1 && await page.locator('.tl-row .tl-status').count() === await page.locator('.tl-row').count());
+await page.locator('.tl-title', { hasText: 'Pay the PAYE bill' }).click(); await page.waitForTimeout(1000);
+const sheet = page.locator('.drawer.tp-drawer');
+check('the panel shows where the task belongs and its name', /Acme Ltd/.test(await sheet.locator('.tp-crumb').innerText()) && await sheet.getByLabel('Task name').inputValue() === 'Pay the PAYE bill');
+check('and its properties', (await sheet.locator('.tp-label').allTextContents()).map((x) => x.replace(/^\d+/, '')).join('|') === 'Status|Assignee|Dates|Priority|Tags|For', (await sheet.locator('.tp-label').allTextContents()).join('|'));
+await sheet.getByLabel('Priority', { exact: true }).selectOption('medium'); await page.waitForTimeout(700);
+await sheet.getByLabel('Tags', { exact: true }).fill('payroll, monthly'); await sheet.getByLabel('Tags', { exact: true }).press('Enter'); await page.waitForTimeout(700);
+await sheet.getByLabel('Description').fill('Due by the 22nd'); await sheet.getByLabel('Task name').click(); await page.waitForTimeout(700);
+await sheet.getByLabel('Task name').fill('Pay the PAYE bill for December'); await sheet.getByLabel('Task name').press('Enter'); await page.waitForTimeout(900);
+const pb = await taskRow('Pay the PAYE bill for December');
+check('priority, tags, description and name save from the panel', pb?.Priority === 'medium' && pb?.Tags === 'payroll, monthly' && pb?.Description === 'Due by the 22nd', JSON.stringify(pb && { p: pb.Priority, t: pb.Tags, d: pb.Description }));
+await sheet.getByLabel('Status', { exact: true }).selectOption('In progress'); await page.waitForTimeout(800);
+check('and the status', (await taskRow('Pay the PAYE bill for December'))?.Status === 'In progress');
+const forBox = sheet.locator('input[role=combobox]'); await forBox.click(); await forBox.fill('Sales'); await page.waitForTimeout(250); await page.locator('.who-opt', { hasText: 'Sales' }).click(); await page.waitForTimeout(900);
+const moved = await taskRow('Pay the PAYE bill for December');
+check('a task can be moved from a client to a category', moved?.Category === 'Sales' && !moved?.ClientKey, JSON.stringify(moved && { c: moved.Category, k: moved.ClientKey }));
+await sheet.getByRole('button', { name: /Add subtask/ }).click();
+await sheet.getByLabel('New task title').fill('Check the payslips'); await page.keyboard.press('Enter'); await page.waitForTimeout(1200);
+check('a subtask can be added from the panel', (await taskRow('Check the payslips'))?.ParentTaskKey === moved?.Key && await sheet.locator('.tp-section .tl-row', { hasText: 'Check the payslips' }).count() === 1);
+await page.screenshot({ path: `${process.env.E2E_OUT || '/tmp'}/task-sheet.png` });
+await page.keyboard.press('Escape');
+
 check('no page errors', errs.length === 0, errs.join(' | '));
 console.log(results.join('\n'));
 await b.close();

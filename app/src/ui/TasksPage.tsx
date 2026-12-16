@@ -29,7 +29,7 @@ import { useMedia } from "./PageMenu";
 import { downloadFile } from "./commsKit";
 import { WhoSearch, useCategories } from "./WhoSearch";
 import { whoOfValue } from "../lib/work/categories";
-import { AddToGroup, BulkAdd, QuickAdd, TaskLine, UndoBar, useTaskChanges } from "./taskKit";
+import { AddToGroup, BulkAdd, QuickAdd, TaskLine, TaskLineHead, UndoBar, useTaskChanges } from "./taskKit";
 import { BoardView, MindMapView, TableView, TimelineView } from "./ClientTaskViews";
 import { BoardLanes } from "./BoardLanes";
 import { Switch, useDismiss } from "./JobsPage";
@@ -142,6 +142,7 @@ export function TasksPage() {
   const kids = (key: string) => sortIt(items.filter((x) => x.parentKey === key));
   // "Add task" at the foot of each group or column starts the task in it; the client filter fills in the client if nothing else does
   const jobClient = (key: string) => String(data.jobs.find((j) => j.Key === key)?.ClientKey || "");
+  const [shut, setShut] = useState<Set<string>>(new Set()), [addTo, setAddTo] = useState({ key: "", n: 0 });
   const exWho = p.ex.client.startsWith("cat:") ? { category: p.ex.client.slice(4) } : { clientKey: p.ex.client };
   const prefillFor = (...at: [TaskGroup, string][]): GroupPrefill => {
     const out: GroupPrefill = { ...whoOfValue(p.ex.client.startsWith("cat:") ? p.ex.client : p.ex.client ? `c:${p.ex.client}` : "") };
@@ -258,14 +259,24 @@ export function TasksPage() {
                 </div>
               ))
                 : (
-                  <div className="tk-list">
-                    {groups.map((g) => (
-                      <section key={g.key} className="cu-group tk-group" data-status={p.group === "status" ? g.key : undefined} aria-label={g.label || "Tasks"}>
-                        {g.label && <h3 className="cu-gh"><span className="cu-pill">{p.group === "status" ? statusLabel(g.label) : g.label}</span> <span className="cu-count">{g.tasks.length}</span></h3>}
-                        <ul className="plain" style={{ margin: 0 }}>{g.tasks.map((x) => <span key={x.key} style={{ display: "contents" }}>{line(x)}{nest && kids(x.key).map((c) => line(c, true))}</span>)}</ul>
-                        <AddToGroup where={g.label || "the list"} prefill={prefillFor([p.group, g.key])} />
-                      </section>
-                    ))}
+                  <div className="tk-list tl-list">
+                    <TaskLineHead />
+                    {groups.map((g) => {
+                      const name = p.group === "status" ? statusLabel(g.label) : g.label, isShut = shut.has(g.key);
+                      return (
+                        <section key={g.key} className={`cu-group tk-group${isShut ? " shut" : ""}`} data-status={p.group === "status" ? g.key : undefined} aria-label={g.label || "Tasks"}>
+                          {g.label && (
+                            <h3 className="cu-gh">
+                              <button type="button" className="tl-fold" aria-expanded={!isShut} aria-label={`${isShut ? "Show" : "Hide"} ${name}`} onClick={() => setShut((x) => { const n = new Set(x); if (n.has(g.key)) n.delete(g.key); else n.add(g.key); return n; })}><Icon name={isShut ? "right" : "down"} size={13} /></button>
+                              <span className="cu-pill">{name}</span> <span className="cu-count">{g.tasks.length}</span>
+                              <button type="button" className="tl-gadd" title={`Add a task to ${name}`} aria-label={`Quick add to ${name}`} onClick={() => { setShut((x) => { const n = new Set(x); n.delete(g.key); return n; }); setAddTo((a) => ({ key: g.key, n: a.n + 1 })); }}><Icon name="plus" size={14} /></button>
+                            </h3>
+                          )}
+                          {!isShut && <ul className="plain" style={{ margin: 0 }}>{g.tasks.map((x) => <span key={x.key} style={{ display: "contents" }}>{line(x)}{nest && kids(x.key).map((c) => line(c, true))}</span>)}</ul>}
+                          {!isShut && <AddToGroup where={g.label || "the list"} prefill={prefillFor([p.group, g.key])} opener={addTo.key === g.key ? addTo.n : 0} />}
+                        </section>
+                      );
+                    })}
                   </div>
                 )}
       {p.ex.client && <BulkAdd context={exWho} />}

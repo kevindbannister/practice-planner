@@ -123,10 +123,11 @@ export function QuickAdd({ context, placeholder = "Add a task and press Enter", 
 
 /** "+ Add task" at the foot of a list group or board column. The task starts in that group (its client, job, status, priority or due
  *  date). If the group doesn't say which client, the client is asked for. The box stays open after Enter, to add several in a row. */
-export function AddToGroup({ prefill, where }: { prefill: GroupPrefill; where: string }) {
+export function AddToGroup({ prefill, where, opener = 0 }: { prefill: GroupPrefill; where: string; opener?: number }) {
   const { create, data, user } = useData();
   const [open, setOpen] = useState(false), [title, setTitle] = useState(""), [who, setWho] = useState("");
   const [busy, setBusy] = useState(false), [error, setError] = useState<string>();
+  useEffect(() => { if (opener) { setOpen(true); setError(undefined); } }, [opener]); // the + by the group's name
   const ref = useRef<HTMLInputElement>(null); const attempt = useRef(newKey("Q"));
   const fixed = !!(prefill.clientKey || prefill.category);
   const w = fixed ? { clientKey: prefill.clientKey, category: prefill.category } : whoOfValue(who);
@@ -186,24 +187,66 @@ export function BulkAdd({ context }: { context: Omit<Capture, "title"> }) {
 }
 
 /** One compact line: tick, title, then status, due date and priority. Small enough to scan ten at a time. */
+/** How a task's status looks: an empty dashed ring to do, half full in progress, amber waiting, a green tick done. */
+export type StatusTone = "todo" | "doing" | "wait" | "hold" | "done" | "off";
+export function statusTone(t: Pick<WorkTask, "status" | "ownerType" | "blockedReason">): StatusTone {
+  if (t.status === "Done" || t.status === "Complete") return "done";
+  if (t.status === "Cancelled") return "off";
+  if (t.status === "On hold" || t.blockedReason) return "hold";
+  if (t.status === "In progress") return "doing";
+  if (t.ownerType !== "user" || ["Requested", "Submitted", "Under review", "Needs more"].includes(t.status)) return "wait";
+  return "todo";
+}
+export function StatusRing({ tone, size = 18 }: { tone: StatusTone; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 18 18" aria-hidden="true" className={`st-ring st-${tone}`}>
+      {tone === "done" ? <><circle cx="9" cy="9" r="8" fill="currentColor" /><path d="M5.3 9.2l2.4 2.3 5-5" stroke="#fff" strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round" /></>
+        : tone === "off" ? <><circle cx="9" cy="9" r="7.2" stroke="currentColor" strokeWidth="1.6" fill="none" /><path d="M6.3 6.3l5.4 5.4M11.7 6.3l-5.4 5.4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></>
+        : <><circle cx="9" cy="9" r="7.2" stroke="currentColor" strokeWidth="1.6" fill="none" strokeDasharray={tone === "todo" ? "2.6 2.2" : undefined} />
+          {tone === "doing" && <path d="M9 3.6a5.4 5.4 0 0 1 0 10.8z" fill="currentColor" />}
+          {(tone === "wait" || tone === "hold") && <circle cx="9" cy="9" r="3" fill="currentColor" />}</>}
+    </svg>
+  );
+}
+const PRI_LABEL: Record<string, string> = { high: "High", medium: "Medium", low: "Low", "": "" };
+
+/** One task in a list, laid out in columns: status, name (with its description and subtask counts), due date, priority.
+ *  The status ring completes or reopens it; the date and priority are changed in place; the name opens the task. */
 export function TaskLine({ t, selected, onSelect, onToggle, onPriority, onDue, subline, childCount }: { t: WorkTask; selected?: boolean; onSelect?: (on: boolean) => void; onToggle: () => void; onPriority: (p: WorkTask["priority"]) => void; onDue: (d: string) => void; subline?: string; childCount?: { done: number; total: number } }) {
   const { open } = useEditor(); const today = todayIso();
-  const done = t.status === "Done" || t.status === "Complete", off = t.status === "Cancelled";
+  const tone = statusTone(t), done = tone === "done", off = tone === "off";
   const overdue = !done && !off && !!t.dueDate && t.dueDate < today;
+  const soon = !done && !off && !!t.dueDate && !overdue && t.dueDate <= today;
   return (
-    <li className="row-wrap" style={{ gap: 8, alignItems: "center", padding: "4px 0", borderBottom: "1px solid var(--line, #e3e7ee)", paddingLeft: t.parentKey ? 22 : 0 }}>
-      {onSelect && <input type="checkbox" aria-label={`Select ${t.title}`} checked={!!selected} onChange={(e) => onSelect(e.target.checked)} style={{ width: 20, height: 20 }} />}
-      <input type="checkbox" aria-label={`${done ? "Reopen" : "Complete"} ${t.title}`} checked={done} onChange={onToggle} style={{ width: 22, height: 22 }} />
-      <button type="button" className="linkbtn" style={{ flex: "1 1 180px", textAlign: "left", textDecoration: done || off ? "line-through" : "none", minHeight: 36 }} onClick={() => open({ kind: "task", key: t.key })}>{t.title}</button>
-      {childCount && childCount.total > 0 && <span className="chip" title="Smaller tasks done">{childCount.done}/{childCount.total}</span>}
-      {t.status !== "Open" && !done && <span className="chip">{statusLabel(t.status)}</span>}
-      {t.ownerType !== "user" && <span className="chip">{t.responsible || "Client"}</span>}
-      {t.blockedReason && <span className="chip red" title={t.blockedReason}>Blocked</span>}
-      {!t.blockedReason && <ReadinessChip kind="task" id={t.key} />}
-      <select aria-label={`Priority of ${t.title}`} className="input" style={{ width: 104 }} value={t.priority} onChange={(e) => onPriority(e.target.value as WorkTask["priority"])}><option value="">Priority</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select>
-      <input type="date" aria-label={`Due date of ${t.title}`} className="input" style={{ width: 140, color: overdue ? "var(--red-ink)" : undefined }} value={t.dueDate} onChange={(e) => onDue(e.target.value)} />
-      {subline && <span className="muted" style={{ flexBasis: "100%", fontSize: 13, paddingLeft: 30 }}>{subline}{t.dueDate && overdue ? ` · was due ${fmtDate(t.dueDate, { year: false })}` : ""}</span>}
+    <li className={`tl-row${done || off ? " is-done" : ""}${t.parentKey ? " is-sub" : ""}${selected ? " is-sel" : ""}`}>
+      <span className="tl-selslot">{onSelect && <input type="checkbox" className="tl-sel" aria-label={`Select ${t.title}`} checked={!!selected} onChange={(e) => onSelect(e.target.checked)} />}</span>
+      <button type="button" role="checkbox" aria-checked={done} className={`tl-status st-${tone}`} aria-label={`${done ? "Reopen" : "Complete"} ${t.title}`} title={`${statusLabel(t.status)}: click to ${done ? "reopen" : "complete"}`} onClick={onToggle}><StatusRing tone={tone} /></button>
+      <div className="tl-name">
+        <div className="tl-line">
+          <button type="button" className="tl-title" onClick={() => open({ kind: "task", key: t.key })}>{t.title}</button>
+          {t.description && <span className="tl-ico" title="Has a description" aria-label="Has a description" role="img"><Icon name="menu" size={14} /></span>}
+          {childCount && childCount.total > 0 && <span className="tl-subs" title={`${childCount.done} of ${childCount.total} smaller tasks done`}><Icon name="branch" size={13} /> {childCount.done}/{childCount.total}</span>}
+          {t.status !== "Open" && !done && !off && <span className="chip tl-chip">{statusLabel(t.status)}</span>}
+          {t.ownerType !== "user" && <span className="chip tl-chip">{t.responsible || "Client"}</span>}
+          {t.blockedReason && <span className="chip red tl-chip" title={t.blockedReason}>Blocked</span>}
+          {!t.blockedReason && <ReadinessChip kind="task" id={t.key} />}
+        </div>
+        {subline && <span className="tl-subline">{subline}{t.dueDate && overdue ? ` · was due ${fmtDate(t.dueDate, { year: false })}` : ""}</span>}
+      </div>
+      <label className={`tl-due${t.dueDate ? " set" : ""}${overdue ? " late" : soon ? " today" : ""}`} title={t.dueDate ? `Due ${fmtDate(t.dueDate)}` : "Set a due date"}>
+        <span className="tl-show" aria-hidden="true">{t.dueDate ? (t.dueDate === today ? "Today" : fmtDate(t.dueDate, { year: false })) : <Icon name="cal31" size={16} />}</span>
+        <input type="date" aria-label={`Due date of ${t.title}`} value={t.dueDate} onChange={(e) => onDue(e.target.value)} onClick={(e) => { try { e.currentTarget.showPicker?.(); } catch { /* the field still takes typing */ } }} />
+      </label>
+      <label className={`tl-pri p-${t.priority || "none"}`} title={t.priority ? `${PRI_LABEL[t.priority]} priority` : "Set a priority"}>
+        <span className="tl-show" aria-hidden="true"><Icon name="flag" size={15} />{t.priority && <span>{PRI_LABEL[t.priority]}</span>}</span>
+        <select aria-label={`Priority of ${t.title}`} value={t.priority} onChange={(e) => onPriority(e.target.value as WorkTask["priority"])}><option value="">No priority</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select>
+      </label>
     </li>
   );
+}
+
+/** The column names above a list of task lines. */
+export function TaskLineHead() {
+  return <div className="tl-head" aria-hidden="true"><span /><span /><span>Name</span><span>Due date</span><span>Priority</span></div>;
 }
 
