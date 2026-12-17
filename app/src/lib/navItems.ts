@@ -46,8 +46,8 @@ export const PRACTICE_ITEMS: NavItem[] = [
     one("mail", "Mailbox", "#/comms"), one("flagged", "Flagged emails", "#/comms/flagged"), one("mailsettings", "Email settings", "#/comms/settings"),
   ] },
   // letters and emails the planner writes, documents and meetings: kept apart from the Outlook mailbox (same addresses as before)
-  { key: "correspondence", label: "Comms", to: "#/comms/letters", views: [
-    one("letters", "Letters and emails", "#/comms/letters"), one("documents", "Documents", "#/comms/documents"), one("meetings", "Meetings and calls", "#/comms/meetings"), one("notes", "Notes inbox", "#/comms/notes"),
+  { key: "correspondence", label: "Comms", to: "#/comms/all", views: [
+    one("all", "Everything", "#/comms/all"), one("letters", "Letters and emails", "#/comms/letters"), one("documents", "Documents", "#/comms/documents"), one("meetings", "Meetings and calls", "#/comms/meetings"), one("notes", "Notes inbox", "#/comms/notes"),
   ] },
   { key: "files", label: "Files", to: "#/files", views: [
     one("clients", "Client folders", "#/files"), one("drive", "OneDrive", "#/files/drive"), one("filing", "Scan filing", "#/files/filing"),

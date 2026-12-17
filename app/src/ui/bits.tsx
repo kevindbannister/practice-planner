@@ -57,7 +57,7 @@ export function DeadlineChip({ job, today = todayIso() }: { job: Job; today?: st
 
 export type IconName =
   | "check" | "close" | "search" | "left" | "right" | "alert" | "plan" | "clients" | "groups" | "settings" | "sun" | "moon"
-  | "plus" | "grip" | "mail" | "print" | "download" | "spark" | "home" | "clock" | "chart" | "building" | "list" | "flag" | "up" | "down" | "letter" | "refresh" | "copy" | "cog" | "layout" | "user" | "box" | "bank" | "coins" | "calc" | "book" | "scale" | "form" | "edit" | "briefcase" | "menu" | "star" | "sliders" | "folder" | "file" | "tree" | "cal31" | "reply" | "replyAll" | "forward" | "trash" | "junk" | "popout" | "more" | "pin" | "link" | "branch";
+  | "plus" | "grip" | "mail" | "print" | "download" | "spark" | "home" | "clock" | "chart" | "building" | "list" | "flag" | "up" | "down" | "letter" | "refresh" | "copy" | "cog" | "layout" | "user" | "box" | "bank" | "coins" | "calc" | "book" | "scale" | "form" | "edit" | "briefcase" | "menu" | "star" | "sliders" | "folder" | "file" | "tree" | "cal31" | "reply" | "replyAll" | "forward" | "trash" | "junk" | "popout" | "more" | "pin" | "link" | "branch" | "phone" | "mic" | "note" | "calendar";
 
 export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
   const common = { width: size, height: size, viewBox: "0 0 16 16", fill: "none", "aria-hidden": true } as const;
@@ -70,6 +70,14 @@ export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
           <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
         </svg>
       );
+    case "phone":
+      return <svg {...common}><path d="M3.4 2h2.4l1.2 3-1.5.9a6.6 6.6 0 0 0 3 3l.9-1.5 3 1.2v2.4A1.2 1.2 0 0 1 11.2 13 9.6 9.6 0 0 1 2.2 3.2 1.2 1.2 0 0 1 3.4 2z" {...stroke} /></svg>;
+    case "mic":
+      return <svg {...common}><rect x="6" y="1.8" width="4" height="7.4" rx="2" {...stroke} /><path d="M3.4 7.4a4.6 4.6 0 0 0 9.2 0M8 12v2.2" {...stroke} /></svg>;
+    case "note":
+      return <svg {...common}><path d="M3 2.2h10v7.6l-3.4 3.6H3z M9.6 13.4V9.8H13" {...stroke} /></svg>;
+    case "calendar":
+      return <svg {...common}><rect x="2" y="3" width="12" height="11" rx="1.4" {...stroke} /><path d="M2 6.4h12M5.4 1.6v2.6M10.6 1.6v2.6" {...stroke} /></svg>;
     case "branch":
       return <svg {...common}><circle cx="4" cy="3.4" r="1.6" {...stroke} /><circle cx="12" cy="12.6" r="1.6" {...stroke} /><path d="M4 5v3.6a3 3 0 0 0 3 3h3.4" {...stroke} /></svg>;
     case "folder":

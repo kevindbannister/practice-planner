@@ -13,6 +13,7 @@ import { NotesInbox } from "./MeetingNotes";
 import { ShareCapture } from "./ShareCapture";
 import { ReceiptRequestPage } from "./ReceiptRequest";
 import { MailPage } from "./MailPage";
+import { CommsHome } from "./CommsHome";
 import { MailWindow } from "./MailWindow";
 import { FlaggedMailPage } from "./FlaggedMail";
 import { MailSettingsPage } from "./MailSettings";
@@ -54,6 +55,7 @@ export function CommsPage() {
   if (parts[1] === "read" && parts[2]) return <MailWindow key={parts[2]} id={parts[2]} />;
   if (parts[1] === "settings") return <MailSettingsPage />;
   if (parts[1] === "mail" || !parts[1]) return <MailPage />;
+  if (parts[1] === "all") return <CommsHome />;
   if (parts[1] === "documents") return <DocumentsPage />;
   if (parts[1] === "files") return <FilesPage />;
   if (parts[1] === "meetings" && parts[2] === "new") {
