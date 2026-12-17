@@ -36,9 +36,9 @@ const keys = await page.evaluate(() => {
   const d = JSON.parse(localStorage.getItem('pp.demo') || '{}');
   const l = (d.lists || []).find((x) => x.displayName === 'PP Clients');
   const items = (l && (l.items || l.rows)) || [];
-  return items.map((i) => i.fields || i).filter((f) => f.Key && f.Status !== 'Archived').sort((a, b) => (b.Email ? 1 : 0) - (a.Email ? 1 : 0)).map((f) => f.Key);
+  return items.map((i) => i.fields || i).filter((f) => f.Key && f.Status !== 'Archived').sort((a, b) => (b.Email ? 1 : 0) - (a.Email ? 1 : 0)).map((f) => [f.Key, f.Title]);
 });
-const [A, B] = keys;
+const [[A, nameA], [B]] = keys;
 console.log('clients', A, B, keys.length);
 
 // 1. from the client record to a new email
@@ -151,7 +151,7 @@ check('microphone released after navigating away', (await liveTracks()) === 0);
 await demo({ delayMs: 2500 });
 await record('Draft from voice', 800);
 await page.getByText('Transcribing…').waitFor();
-await page.locator('select.input').first().selectOption(A); await page.waitForTimeout(6000);
+await page.getByRole('combobox', { name: 'Client' }).fill(nameA); await page.getByRole('option', { name: nameA }).first().click(); await page.waitForTimeout(6000);
 check('changing the client mid-processing: answer dropped with a note', (await body.inputValue()) === '' && (await page.locator('.voice-note').innerText()).includes('client changed'));
 
 // 12. a letter from voice, with its template parts untouched

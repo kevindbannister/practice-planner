@@ -14,6 +14,7 @@ import { ShareCapture } from "./ShareCapture";
 import { ReceiptRequestPage } from "./ReceiptRequest";
 import { MailPage } from "./MailPage";
 import { CommsHome } from "./CommsHome";
+import { WhoSearch } from "./WhoSearch";
 import { MailWindow } from "./MailWindow";
 import { FlaggedMailPage } from "./FlaggedMail";
 import { MailSettingsPage } from "./MailSettings";
@@ -559,119 +560,77 @@ function Composer({ commKey, initial }: { commKey?: string; initial?: { clientKe
   const voiceBlocked = !aiReady ? "Voice needs the AI set up (Settings › Letters and email)" : busy !== "" ? "Wait for the current step to finish" : undefined;
   const starters = isLetter ? LETTER_STARTERS : EMAIL_STARTERS;
 
+  const pickClient = (v: string) => {
+    const key = v.startsWith("c:") ? v.slice(2) : "";
+    setDraft((d) => forClient({ ...d, ClientKey: key, JobKey: "" }, idx.clientByKey.get(key), prefs));
+  };
+  const back = client ? href("clients", client.Key, "comms") : "#/comms/all";
+
   return (
-    <div className="page composer-page">
-      <div className="page-head">
-        <div className="stack" style={{ gap: 4 }}>
-          <a href={client ? href("clients", client.Key, "comms") : "#/comms/letters"} className="muted" style={{ fontSize: 13 }}>
-            ← {client ? `${client.Title}: letters and emails` : "Letters and emails"}
-          </a>
-          <h1>{saved ? (oneLine(draft.Subject) || `${kindName(draft.Kind)} to ${client?.Title || ""}`) : `New ${isLetter ? "letter" : "email"}`}</h1>
+    <div className="page composer-page cz-page">
+      <div className="cz-bar">
+        <a href={back} className="cz-back">← {client ? client.Title : "Comms"}</a>
+        {!saved ? (
+          <div className="seg cz-kind" role="group" aria-label="Letter or email">
+            {(["letter", "email"] as CommKind[]).map((k) => (
+              <button key={k} type="button" aria-pressed={draft.Kind === k} onClick={() => set({ Kind: k })}><Icon name={k === "email" ? "mail" : "letter"} />{kindName(k)}</button>
+            ))}
+          </div>
+        ) : (
+          <span className="chip"><Icon name={isLetter ? "letter" : "mail"} />{kindName(draft.Kind)}</span>
+        )}
+        <div className="cz-to">
+          <span className="cz-lbl">To</span>
+          {saved ? <strong>{client?.Title || "Unknown client"}</strong> : (
+            <WhoSearch key={draft.Key} value={draft.ClientKey ? `c:${draft.ClientKey}` : ""} categories={false} label="Client" onChange={pickClient} />
+          )}
         </div>
-        <div className="row-wrap" style={{ gap: 8 }}>
-          <span className="muted" style={{ fontSize: 13 }} role="status">
-            {dirty ? "Not saved yet" : saved ? `Saved${draft.Updated ? ` ${new Date(draft.Updated).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : ""}` : ""}
-          </span>
-          <span className={`chip${draft.Status === "draft" ? "" : draft.Status === "word" ? " blue" : " green"}`}>{STATUS_TEXT[draft.Status]}</span>
-        </div>
+        {client && (
+          <label className="cz-job">
+            <span className="cz-lbl">Job</span>
+            <select className="input" aria-label="About a job (optional)" value={draft.JobKey} onChange={(e) => set({ JobKey: e.target.value })}>
+              <option value="">Not about one job</option>
+              {jobs.map((j) => (
+                <option key={j.Key} value={j.Key}>{idx.serviceName.get(j.ServiceKey || "") || j.Title}{j.PeriodEnd ? ` · to ${fmtDate(j.PeriodEnd)}` : ""}</option>
+              ))}
+            </select>
+          </label>
+        )}
+        <span className="cz-fill" />
+        <span className="cz-saved" role="status">
+          {dirty ? "Not saved yet" : saved ? `Saved${draft.Updated ? ` ${new Date(draft.Updated).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : ""}` : ""}
+        </span>
+        <span className={`chip${draft.Status === "draft" ? "" : draft.Status === "word" ? " blue" : " green"}`}>{STATUS_TEXT[draft.Status]}</span>
       </div>
+      <h1 className="sr-only">{saved ? (oneLine(draft.Subject) || `${kindName(draft.Kind)} to ${client?.Title || ""}`) : `New ${isLetter ? "letter" : "email"}`}</h1>
+      {job && <p className="cz-jobnote muted"><span className={`svc-dot ${svcClass(job.ServiceKey)}`} aria-hidden="true" /> The AI is told this job's dates and stage.</p>}
 
-      <div className="composer">
-        <aside className="composer-side">
-          <section className="card pad stack" aria-labelledby="who-h">
-            <h2 id="who-h" className="composer-h">Who it's to</h2>
-            {!saved ? (
-              <div className="seg" role="group" aria-label="Letter or email">
-                {(["letter", "email"] as CommKind[]).map((k) => (
-                  <button key={k} type="button" aria-pressed={draft.Kind === k} onClick={() => set({ Kind: k })}><Icon name={k === "email" ? "mail" : "letter"} />{kindName(k)}</button>
-                ))}
-              </div>
-            ) : null}
-            <label>
-              Client
-              <select className="input" value={draft.ClientKey} disabled={saved}
-                onChange={(e) => setDraft((d) => forClient({ ...d, ClientKey: e.target.value, JobKey: "" }, idx.clientByKey.get(e.target.value), prefs))}>
-                <option value="">Choose…</option>
-                {data.clients.filter((c) => c.Status !== "Archived").map((c) => <option key={c.Key} value={c.Key}>{c.Title}</option>)}
-              </select>
-            </label>
-            {client && (
-              <label>
-                About a job (optional)
-                <select className="input" value={draft.JobKey} onChange={(e) => set({ JobKey: e.target.value })}>
-                  <option value="">Not about one job</option>
-                  {jobs.map((j) => (
-                    <option key={j.Key} value={j.Key}>{idx.serviceName.get(j.ServiceKey || "") || j.Title}{j.PeriodEnd ? ` · to ${fmtDate(j.PeriodEnd)}` : ""}</option>
-                  ))}
-                </select>
-              </label>
-            )}
-            {job && <span className="muted" style={{ fontSize: 13 }}><span className={`svc-dot ${svcClass(job.ServiceKey)}`} aria-hidden="true" /> The AI is told this job's dates and stage.</span>}
-          </section>
-
-          <section className="card pad stack ai-card" aria-labelledby="ai-h">
-            <h2 id="ai-h" className="composer-h"><Icon name="spark" />Write with AI</h2>
-            {aiStatus && !aiReady && (
-              <p className="muted" style={{ margin: 0, fontSize: 13 }}>
-                AI isn't set up yet. You can still write it yourself. To add AI, see <a href="#/settings/letters">Settings › Letters and email</a>.
-              </p>
-            )}
-            <label>
-              What's it about?
-              <textarea className="input" rows={3} value={draft.Brief} placeholder={isLetter ? "e.g. Accounts are ready; ask them to check them and sign the approval by the end of the month" : "e.g. Chase the bank statements for March and April"}
-                onChange={(e) => set({ Brief: e.target.value })} />
-            </label>
-            <div className="starter-chips" aria-label="Ideas">
-              {starters.map((s) => <button key={s} type="button" className="chip-btn" onClick={() => set({ Brief: s })}>{s}</button>)}
-            </div>
-            <button type="button" className="btn primary" disabled={!aiReady || !client || busy !== ""} onClick={() => writeIt()}>
-              <Icon name="spark" />{busy === "write" ? "Writing…" : draft.Body.trim() ? "Write a new draft" : `Write the ${isLetter ? "letter" : "email"}`}
-            </button>
-
-            {draft.Body.trim() && (
-              <div className="stack" style={{ gap: 8, borderTop: "1px solid var(--line-2)", paddingTop: 12 }}>
-                <label>
-                  Change it
-                  <input className="input" value={change} placeholder="e.g. Mention the payment is due 31 January" onChange={(e) => setChange(e.target.value)}
-                    onKeyDown={(e) => e.key === "Enter" && aiReady && busy === "" && changeIt()} />
-                </label>
-                <div className="starter-chips">
-                  {CHANGE_STARTERS.map((s) => <button key={s} type="button" className="chip-btn" disabled={!aiReady || busy !== ""} onClick={() => changeIt(s)}>{s}</button>)}
-                </div>
-                <div className="row-wrap" style={{ justifyContent: "space-between" }}>
-                  <button type="button" className="btn small" disabled={!history.length || busy !== ""} onClick={undoAi}>Undo AI change</button>
-                  <button type="button" className="btn small primary" disabled={!aiReady || !change.trim() || busy !== ""} onClick={() => changeIt()}>
-                    {busy === "change" ? "Changing…" : "Change"}
-                  </button>
-                </div>
-              </div>
-            )}
-            <p className="muted" style={{ margin: 0, fontSize: 13 }}>
-              The AI is sent the client's name, contact, address greeting and open work (no tax references). Always read it before it goes out.
-            </p>
-          </section>
-        </aside>
-
+      <div className="composer cz">
         <section className="composer-doc" aria-label={isLetter ? "The letter" : "The email"}>
-          <div className={`docpage ${isLetter ? "letter" : "email"}`}>
+          <div className={`docpage cz-paper ${isLetter ? "letter" : "email"}`}>
             {isLetter ? (
               <>
-                <div className="doc-row">
-                  <label className="doc-field" style={{ maxWidth: 200 }}>
+                <div className="cz-head">
+                  {prefs.letterhead && !prefs.letterhead.placeholder
+                    ? <span>Printed on your letterhead <span className="muted">({prefs.letterhead.name})</span></span>
+                    : <span>Your letterhead goes here · <a href="#/settings/letters">Add it in Settings</a></span>}
+                </div>
+                <div className="doc-row cz-addr">
+                  <label className="doc-field">
+                    <span>Address</span>
+                    <textarea className="input doc-address" rows={Math.max(3, draft.Address.split("\n").length)} value={draft.Address} onChange={(e) => set({ Address: e.target.value })} />
+                  </label>
+                  <label className="doc-field cz-date">
                     <span>Date</span>
                     <input className="input" type="date" value={draft.LetterDate} onChange={(e) => set({ LetterDate: e.target.value })} />
                   </label>
                 </div>
                 <label className="doc-field">
-                  <span>Address</span>
-                  <textarea className="input doc-address" rows={Math.max(3, draft.Address.split("\n").length)} value={draft.Address} onChange={(e) => set({ Address: e.target.value })} />
-                </label>
-                <label className="doc-field">
                   <span>Greeting</span>
                   <input className="input" value={draft.Salutation} onChange={(e) => set({ Salutation: e.target.value })} />
                 </label>
                 <label className="doc-field">
-                  <span>Subject line (bold on the letter; press Enter for a second line)</span>
+                  <span>Subject line (bold; Enter adds a second line)</span>
                   <textarea className="input doc-subject" rows={Math.max(1, draft.Subject.split("\n").length)} value={draft.Subject} onChange={(e) => set({ Subject: e.target.value })} />
                 </label>
               </>
@@ -687,11 +646,9 @@ function Composer({ commKey, initial }: { commKey?: string; initial?: { clientKe
                 </label>
               </>
             )}
-            {isLetter && (
+            {isLetter && pasting && (
               <div className="doc-paste">
-                {!pasting ? (
-                  <button type="button" className="btn small" onClick={() => setPasting(true)}>Paste a whole letter</button>
-                ) : (
+                {(
                   <div className="stack" style={{ gap: 8 }}>
                     <label className="doc-field">
                       <span>Paste the letter: date, address, "Dear …", subject, then the body. Your name and signature come from the letterhead.</span>
@@ -716,9 +673,10 @@ function Composer({ commKey, initial }: { commKey?: string; initial?: { clientKe
                 <span id="body-label">{isLetter ? "Letter" : "Message"}</span>
                 <span className="row-wrap" style={{ gap: 4 }}>
                   <VoiceButtons voice={voice} onStart={startVoice} blocked={voiceBlocked} draftBlocked={!client ? "Choose the client first" : undefined} />
-                  <button type="button" className="iconbtn small" title="Bold (select words first)" aria-label="Bold" onClick={wrapBold}><strong>B</strong></button>
-                  <button type="button" className="iconbtn small" title="Bullet points" aria-label="Bullet points" onClick={makeList}><Icon name="list" size={14} /></button>
-                  <button type="button" className="iconbtn small" title="Add a table (or paste one from Excel)" aria-label="Add a table" onClick={insertTable}><TableIcon /></button>
+                  <button type="button" className="cz-tool" title="Bold (select words first)" aria-label="Bold" onClick={wrapBold}><strong>B</strong><span aria-hidden="true">Bold</span></button>
+                  <button type="button" className="cz-tool" title="Bullet points" aria-label="Bullet points" onClick={makeList}><Icon name="list" size={14} /><span aria-hidden="true">List</span></button>
+                  <button type="button" className="cz-tool" title="Add a table (or paste one from Excel)" aria-label="Add a table" onClick={insertTable}><TableIcon /><span aria-hidden="true">Table</span></button>
+                  {isLetter && !pasting && <button type="button" className="cz-tool" onClick={() => setPasting(true)}><Icon name="note" size={14} />Paste a whole letter</button>}
                 </span>
               </div>
               <VoiceStatus voice={voice} />
@@ -754,7 +712,7 @@ function Composer({ commKey, initial }: { commKey?: string; initial?: { clientKe
                 aria-labelledby="body-label"
                 className="input doc-body"
                 value={draft.Body}
-                placeholder={aiReady ? "Write here, or describe it on the left and let the AI write it." : "Write here."}
+                placeholder={aiReady ? "Write here, or say what it's about on the right and let the AI write it." : "Write here."}
                 onChange={(v) => set({ Body: v })}
               />
               <span className="muted" style={{ fontSize: 13 }}>A blank line starts a new paragraph. Lines starting with "- " become bullet points; **words** in stars are bold. Paste a table from Excel or Word (cells separated by tabs) and it becomes a table.</span>
@@ -815,6 +773,49 @@ function Composer({ commKey, initial }: { commKey?: string; initial?: { clientKe
             </div>
           )}
         </section>
+        <aside className="composer-side cz-side">
+          <section className="card pad stack ai-card" aria-labelledby="ai-h">
+            <h2 id="ai-h" className="composer-h"><span className="cz-spark"><Icon name="spark" /></span>Help me write</h2>
+            {aiStatus && !aiReady && (
+              <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+                AI isn't set up yet. You can still write it yourself. To add AI, see <a href="#/settings/letters">Settings › Letters and email</a>.
+              </p>
+            )}
+            <label className="cz-brief">
+              <span>Say what it's about</span>
+              <textarea className="input" rows={3} value={draft.Brief} placeholder={isLetter ? "e.g. Accounts are ready; ask them to check them and sign the approval by the end of the month" : "e.g. Chase the bank statements for March and April"}
+                onChange={(e) => set({ Brief: e.target.value })} />
+            </label>
+            <div className="starter-chips" aria-label="Ideas">
+              {starters.map((s) => <button key={s} type="button" className="chip-btn" onClick={() => set({ Brief: s })}>{s}</button>)}
+            </div>
+            <button type="button" className="btn primary" disabled={!aiReady || !client || busy !== ""} onClick={() => writeIt()}>
+              <Icon name="spark" />{busy === "write" ? "Writing…" : draft.Body.trim() ? "Write a new draft" : `Write the ${isLetter ? "letter" : "email"}`}
+            </button>
+
+            {draft.Body.trim() && (
+              <div className="stack" style={{ gap: 8, borderTop: "1px solid var(--line-2)", paddingTop: 12 }}>
+                <label>
+                  Change it
+                  <input className="input" value={change} placeholder="e.g. Mention the payment is due 31 January" onChange={(e) => setChange(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && aiReady && busy === "" && changeIt()} />
+                </label>
+                <div className="starter-chips">
+                  {CHANGE_STARTERS.map((s) => <button key={s} type="button" className="chip-btn" disabled={!aiReady || busy !== ""} onClick={() => changeIt(s)}>{s}</button>)}
+                </div>
+                <div className="row-wrap" style={{ justifyContent: "space-between" }}>
+                  <button type="button" className="btn small" disabled={!history.length || busy !== ""} onClick={undoAi}>Undo AI change</button>
+                  <button type="button" className="btn small primary" disabled={!aiReady || !change.trim() || busy !== ""} onClick={() => changeIt()}>
+                    {busy === "change" ? "Changing…" : "Change"}
+                  </button>
+                </div>
+              </div>
+            )}
+            <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+              The AI is sent the client's name, contact, address greeting and open work (no tax references). Always read it before it goes out.
+            </p>
+          </section>
+        </aside>
       </div>
     </div>
   );
