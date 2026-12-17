@@ -17,7 +17,9 @@ check('and unfold again', (await folderNames()).includes('Clients 2025'));
 check('folders sit in the second menu', await page.locator('.rail-slot .mail-in-menu').count() === 1 && await page.locator('.mail > .mail-folders').count() === 0);
 const menuItems = await page.locator('.rail-slot .rail-group .rail-name').allInnerTexts();
 const viewBtns = await page.locator('.rail-btns .rail-btn > span').allInnerTexts();
-check('Email menu is mailbox only', viewBtns.join(',') === 'Mailbox,Flagged emails' && menuItems.join(',') === 'Email settings', `${viewBtns.join(',')} / ${menuItems.join(',')}`);
+check('Comms menu: six views, then its pages', viewBtns.join(',') === 'Everything,Inbox,Flagged,Letters,Meetings,Documents' && menuItems.join(',') === 'Payment reminders,Receipt requests,Notes inbox,Comms settings', `${viewBtns.join(',')} / ${menuItems.join(',')}`);
+check('Inbox is lit', (await page.locator('.rail-btn[aria-current="page"]').innerText()).trim() === 'Inbox');
+check('Email is no longer its own top menu item', await page.locator('header').getByRole('link', { name: /^Email$/ }).count() === 0);
 await page.screenshot({ path: `${base}/mail/in-menu.png` });
 await page.locator('.rail-slot .mail-fbtn', { hasText: 'Drafts' }).click(); await page.waitForTimeout(1500);
 check('menu folder opens in the page', /Drafts/.test(await page.locator('.mail-list-title h2').innerText()));
@@ -36,8 +38,8 @@ await page.locator('.mail-row').first().click(); await page.waitForTimeout(1200)
 check('reading pane shows the sender and actions', await page.locator('.mail-sender').count() === 1 && await page.getByRole('toolbar', { name: 'Message actions' }).count() === 1);
 await page.screenshot({ path: `${base}/mail/mailbox.png` });
 
-await page.getByRole('link', { name: 'Email settings' }).first().click(); await page.waitForTimeout(2000);
-check('settings page opens', /#\/comms\/settings/.test(page.url()) && await page.getByRole('heading', { name: 'Email settings' }).count() === 1);
+await page.getByRole('link', { name: 'Comms settings' }).first().click(); await page.waitForTimeout(2000);
+check('settings page opens', /#\/comms\/settings/.test(page.url()) && await page.getByRole('heading', { name: 'Comms settings' }).count() === 1);
 await page.getByRole('button', { name: 'Hide Deleted, Junk and Archive' }).click(); await page.waitForTimeout(400);
 check('archive sub-folder hidden with its parent', /Hidden with the folder above/.test(await page.locator('.ms-row', { hasText: 'Clients 2025' }).innerText()));
 await page.getByRole('switch', { name: 'Show Receipts' }).uncheck({ force: true }); await page.waitForTimeout(400);
@@ -61,9 +63,14 @@ check('phone: reading pane alone', await page.locator('.mail-read').isVisible() 
 await page.screenshot({ path: `${base}/mail/phone.png` });
 await page.setViewportSize({ width: 1440, height: 900 });
 await page.goto(url('#/comms/letters')); await page.waitForTimeout(1500);
-check('letters live under Comms', /Comms/.test(await page.locator('.rail-slot .rail-head').innerText()) && (await page.locator('.rail-slot .rail-name').allInnerTexts()).join(',') === 'Letters and emails,Documents,Meetings and calls,Notes inbox');
+check('letters live under Comms', /Comms/.test(await page.locator('.rail-slot .rail-head').innerText()) && (await page.locator('.rail-btn[aria-current="page"]').innerText()).trim() === 'Letters');
 await page.goto(url('#/comms/payments')); await page.waitForTimeout(1500);
-check('payment reminders under Sales', /Sales/.test(await page.locator('.rail-slot .rail-head').innerText()) && (await page.locator('.rail-slot [aria-current="page"]').allInnerTexts()).some((t) => /tax reminders/.test(t)));
+check('payment reminders under Comms', /Comms/.test(await page.locator('.rail-slot .rail-head').innerText()) && (await page.locator('.rail-slot [aria-current="page"]').allInnerTexts()).some((t) => /Payment reminders/.test(t)));
+await page.goto(url('#/comms/all')); await page.waitForTimeout(1500);
+check('Comms opens on Everything, with what needs you in the menu', (await page.locator('.rail-btn[aria-current="page"]').innerText()).trim() === 'Everything' && /Waiting on you/.test(await page.locator('.rail-slot').innerText()));
+await page.screenshot({ path: `${base}/mail/comms-menu.png` });
+const cut = await page.locator('.rail-btns .rail-btn > span').evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent));
+check('no view button name is cut off', cut.length === 0, cut.join('|'));
 check('no page errors', errs.length === 0, errs.join(' | '));
 console.log(results.join('\n'));
 await b.close();

@@ -26,7 +26,7 @@ await page.reload(); await page.waitForTimeout(3000);
 const btns = await page.locator('.rail-btns .rail-btn').allInnerTexts();
 check('six view buttons in the menu', btns.map((x) => x.trim()).join('|') === 'Home|Pipeline|Leads|Proposals|Billing|Reports', btns.join('|'));
 check('Home is lit', (await page.locator('.rail-btn[aria-current="page"]').innerText()).trim() === 'Home');
-check('letters and onboarding still in the menu', await page.locator('.rail-link', { hasText: 'Letters and reminders' }).count() === 1);
+check('letters and onboarding still in the menu', await page.locator('.rail-link', { hasText: 'Letters and onboarding' }).count() === 1);
 
 // the home page
 check('head says Sales', await page.locator('.sh-page .jb-head h1').innerText() === 'Sales');

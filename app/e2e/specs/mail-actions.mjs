@@ -106,9 +106,9 @@ await page.locator('.mail-row', { hasText: 'Lunch on Thursday?' }).click(); awai
 await bar.getByRole('button', { name: 'Archive', exact: true }).click(); await page.waitForTimeout(1200);
 check('archive: moved to Archive', await demo(`(s) => s.mailbox.find((x) => x.id === 'in-5').folder === 'archive'`) && /Moved to Archive/.test(await page.locator('.mail-toast').innerText()));
 
-// Email views as buttons in the menu
+// Comms views as buttons in the menu
 const btns = await page.locator('.rail-btns .rail-btn > span').allInnerTexts();
-check('Mailbox and Flagged are view buttons', btns.includes('Mailbox') && btns.includes('Flagged emails'), btns.join('|'));
+check('Inbox and Flagged are view buttons', btns.includes('Inbox') && btns.includes('Flagged'), btns.join('|'));
 
 // phone: toolbar wraps, nothing off screen
 await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(500);

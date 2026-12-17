@@ -1,4 +1,4 @@
-// Email settings (Email › Settings): choose which Outlook folders show in the Mail folder list, and how the list
+// Comms settings (Comms › Comms settings): choose which Outlook folders show in the Mail folder list, and how the list
 // looks. Each person has their own; nothing here changes Outlook itself.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { MailFolder, fetchFolders } from "../lib/mailbox";
@@ -76,7 +76,7 @@ export function MailSettingsPage() {
     return (
       <div className="page">
         <CommsTabs current="mailsettings" />
-        <div className="page-head"><h1>Email settings</h1></div>
+        <div className="page-head"><h1>Comms settings</h1></div>
         <section className="card pad stack" style={{ maxWidth: 640 }}>
           <strong>Allow Outlook to choose your folders</strong>
           <p className="muted" style={{ margin: 0, fontSize: 13 }}>The planner needs permission to read your Outlook folder names. It never sends or deletes anything.</p>
@@ -91,7 +91,7 @@ export function MailSettingsPage() {
       <CommsTabs current="mailsettings" />
       <div className="page-head">
         <div>
-          <h1>Email settings</h1>
+          <h1>Comms settings</h1>
           <p className="muted" style={{ margin: 0, fontSize: 13 }}>Just for you. Hiding a folder only hides it here; nothing changes in Outlook.</p>
         </div>
         <span className="muted ms-status" role="status">{saving ? "Saving…" : error ? "" : "Saved to your account"}</span>

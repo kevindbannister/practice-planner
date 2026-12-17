@@ -10,7 +10,8 @@ test("recent pages are named by their menu item and view", () => {
   assert.equal(recentLabel(["clients"]), "Clients · Groups");
   assert.equal(recentLabel(["clients", "acme"], (k) => (k === "acme" ? "Acme Ltd" : undefined)), "Acme Ltd");
   assert.equal(recentLabel(["settings"]), "Settings");
-  assert.equal(recentLabel(["comms"]), "Email · Mailbox");
+  assert.equal(recentLabel(["comms"]), "Comms · Inbox");
+  assert.equal(recentLabel(["comms", "all"]), "Comms · Everything");
 });
 
 test("a page comes to the front once, and the list keeps the newest few", () => {

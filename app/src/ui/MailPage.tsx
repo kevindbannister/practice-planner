@@ -53,7 +53,7 @@ export function MailPage() {
   const [scanned, setScanned] = useState(0);
   const [onlyClient, setOnlyClient] = useState("");
   const [showHidden, setShowHidden] = useState(false);
-  // on a computer the folders sit in the second menu, under Mailbox and the rest; in the page when that menu is folded away or on a phone
+  // on a computer the folders sit in the second menu, under Inbox and the rest; in the page when that menu is folded away or on a phone
   const menuSlot = useMenuExtraSlot();
   const menuFolded = useSideFolded();
   const wide = useMedia("(min-width: 721px)");
@@ -227,7 +227,7 @@ export function MailPage() {
   const tools = (
     <span className="row-wrap mail-head-tools" style={{ gap: 2 }}>
       <button type="button" className="mail-ib" onClick={refresh} disabled={busy} aria-label="Refresh" title="Refresh"><Icon name="refresh" size={15} /></button>
-      <a className="mail-ib" href="#/comms/settings" aria-label="Email settings" title="Choose which folders show"><Icon name="cog" size={15} /></a>
+      <a className="mail-ib" href="#/comms/settings" aria-label="Comms settings" title="Choose which folders show"><Icon name="cog" size={15} /></a>
     </span>
   );
   const tree = (

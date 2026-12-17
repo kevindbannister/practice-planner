@@ -40,14 +40,15 @@ export const PRACTICE_ITEMS: NavItem[] = [
       I("overview", "Home", "#/sales"), I("pipeline", "Pipeline", "#/sales/pipeline"), I("leads", "Leads", "#/sales/leads"),
       I("proposals", "Proposals", "#/sales/proposals"), I("billing", "Billing", "#/sales/billing"), I("s-reports", "Reports", "#/sales/reports"),
     ]),
-    V("Letters and reminders", [I("engagements", "Letters and onboarding", "#/sales/engagements"), I("payments", "Clients' tax reminders", "#/comms/payments")]),
+    one("engagements", "Letters and onboarding", "#/sales/engagements"),
   ] },
-  { key: "comms", label: "Email", to: "#/comms", views: [
-    one("mail", "Mailbox", "#/comms"), one("flagged", "Flagged emails", "#/comms/flagged"), one("mailsettings", "Email settings", "#/comms/settings"),
-  ] },
-  // letters and emails the planner writes, documents and meetings: kept apart from the Outlook mailbox (same addresses as before)
-  { key: "correspondence", label: "Comms", to: "#/comms/all", views: [
-    one("all", "Everything", "#/comms/all"), one("letters", "Letters and emails", "#/comms/letters"), one("documents", "Documents", "#/comms/documents"), one("meetings", "Meetings and calls", "#/comms/meetings"), one("notes", "Notes inbox", "#/comms/notes"),
+  // Comms: the Outlook mailbox and everything the planner writes, meets and files, in one item. The six views are buttons in the
+  // menu; chasing, capture and settings are pages under them. Every page keeps its address.
+  { key: "comms", label: "Comms", to: "#/comms/all", views: [
+    one("all", "Everything", "#/comms/all"), one("mail", "Inbox", "#/comms"), one("flagged", "Flagged", "#/comms/flagged"),
+    one("letters", "Letters", "#/comms/letters"), one("meetings", "Meetings", "#/comms/meetings"), one("documents", "Documents", "#/comms/documents"),
+    one("payments", "Payment reminders", "#/comms/payments"), one("receipts", "Receipt requests", "#/comms/receipts"),
+    one("notes", "Notes inbox", "#/comms/notes"), one("mailsettings", "Comms settings", "#/comms/settings"),
   ] },
   { key: "files", label: "Files", to: "#/files", views: [
     one("clients", "Client folders", "#/files"), one("drive", "OneDrive", "#/files/drive"), one("filing", "Scan filing", "#/files/filing"),
@@ -76,9 +77,8 @@ const ALIAS: [string, string][] = [
   ["practice/overview", "practice"], ["practice/notes", "practice/notes"],
   ["sales/onboarding", "sales/engagements"], ["sales/onboard", "sales/engagements"], ["sales/engagement", "sales/engagements"],
   ["sales/lead", "sales/leads"], ["sales/opp", "sales/pipeline"], ["sales/proposal", "sales/proposals"], ["sales/proposals", "sales/proposals"], ["sales/billing", "sales/billing"],
-  ["comms/mail", "comms"], ["registrations", "registrations"], ["comms/files", "files/drive"], ["groups", "clients"], ["aml", "aml/overview"], ["compliance/overview", "compliance"], ["compliance/board", "compliance"],
+  ["comms/mail", "comms"], ["comms/read", "comms"], ["comms/share", "comms/notes"], ["registrations", "registrations"], ["comms/files", "files/drive"], ["groups", "clients"], ["aml", "aml/overview"], ["compliance/overview", "compliance"], ["compliance/board", "compliance"],
 ];
-const MAILBOX_PAGES = ["mail", "flagged", "settings", "files", "read"];
 const pathOf = (to: string) => to.replace(/^#\/?/, "").split("?")[0].replace(/\/$/, "");
 const INDEX = new Map<string, { item: string; key: string }>();
 for (const it of PRACTICE_ITEMS) for (const v of it.views) for (const o of v.items) if (!INDEX.has(pathOf(o.to))) INDEX.set(pathOf(o.to), { item: it.key, key: o.key });
@@ -93,8 +93,8 @@ export function locate(parts: string[]): { item: string; key: string } | undefin
   let best: [string, string] | undefined;
   for (const a of ALIAS) if ((path === a[0] || path.startsWith(`${a[0]}/`)) && (!best || a[0].length > best[0].length)) best = a;
   if (best) { const hit = INDEX.get(best[1]); if (hit) return hit; }
-  // the Email section's addresses that aren't the mailbox (a letter being written, a receipt request) belong to Correspondence
-  if (parts[0] === "comms" && parts[1] && !MAILBOX_PAGES.includes(parts[1])) return INDEX.get(parts[1] === "meetings" ? "comms/meetings" : "comms/letters");
+  // a letter or email being written, or a meeting, is under its view
+  if (parts[0] === "comms" && parts[1]) return INDEX.get(parts[1] === "meetings" ? "comms/meetings" : "comms/letters");
   const item = SECTION_ITEM[parts[0] || ""];
   return item ? { item, key: "" } : undefined;
 }

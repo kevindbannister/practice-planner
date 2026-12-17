@@ -219,8 +219,8 @@ const VIEW_BUTTONS: Record<string, Record<string, IconName>> = {
   tasks: { tasks: "list", board: "layout", timeline: "chart", map: "spark" },
   // Plan: the calendar views are buttons; Deadlines, Months ahead, Payroll and Timesheet stay as pages under them
   plan: { today: "sun", week: "plan", month: "cal31", rolling: "layout" },
-  // Email: the mailbox and the flagged list are buttons; settings stays a page under them
-  comms: { mail: "mail", flagged: "flag" },
+  // Comms: its six views are buttons; reminders, receipt requests, the notes inbox and settings stay as pages under them
+  comms: { all: "home", mail: "mail", flagged: "flag", letters: "letter", meetings: "clients", documents: "folder" },
   // Compliance: the board, the list and the audit trail are buttons; the registers stay as pages under them
   compliance: { "c-board": "layout", "c-list": "list", "c-audit": "clock" },
   // Sales: its six pages are buttons; letters and onboarding and clients' tax reminders stay as pages under them
