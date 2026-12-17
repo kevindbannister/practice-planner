@@ -468,6 +468,12 @@ function SectionPage({ client, period, sec, user, today, onWrite, onNext, hasNex
   const subs = subsFor(sec, data.papers, client.Key, period);
   // a lead schedule is a page of its own: a line opens that schedule on its own page, with a link back
   const isLead = sec.summary === "lead";
+  const { query } = useRoute();
+  const secUrl = `${href("papers", String(client.Key), period)}?section=${encodeURIComponent(sec.key)}`;
+  const subUrl = (k: string) => `${secUrl}&sub=${encodeURIComponent(k)}`;
+  const openSub = isLead ? subs.find((sb) => sb.key === query.get("sub")) : undefined;
+  const leadSubs = isLead ? subs.filter((sb) => LEAD_KINDS.includes(sb.kind)) : [];
+  const otherSubs = subs.filter((sb) => !isLead || !LEAD_KINDS.includes(sb.kind));
   const isDoc = !sec.subs.length && !sec.canAdd;
   const [link, setLink] = useState(st.link);
   useEffect(() => setLink(st.link), [st.link]);
@@ -478,7 +484,7 @@ function SectionPage({ client, period, sec, user, today, onWrite, onNext, hasNex
         <a href={href("papers")} aria-label="All working papers"><Icon name="left" size={14} /></a>
         <a href={href("papers")}>Working papers</a><span aria-hidden="true">›</span>
         <span>{sec.group}</span><span aria-hidden="true">›</span>
-        <strong>{sec.title}</strong>
+        {openSub ? <><a href={secUrl}>{sec.title}</a><span aria-hidden="true">›</span><strong>{openSub.title}</strong></> : <strong>{sec.title}</strong>}
       </nav>
       <header className="wp-head">
         <span className="wp-head-icon" aria-hidden="true"><Icon name={sectionIcon(sec.key)} size={24} /></span>
@@ -513,10 +519,36 @@ function SectionPage({ client, period, sec, user, today, onWrite, onNext, hasNex
         )}
       </div>
 
-      {isLead && <LeadTable section={sec} />}
-      {sec.summary === "assets" && <AssetsView section={sec} />}
-      {sec.summary !== "assets" && subs.filter((sb) => sec.summary !== "lead" || !LEAD_KINDS.includes(sb.kind)).map((sb) => <Schedule key={sb.key} section={sec} sb={sb} />)}
-      {sec.canAdd && <AddSchedule section={sec} />}
+      {openSub ? (
+        <>
+          <div className="row-wrap wp-subnav">
+            <a className="btn small" href={secUrl}><Icon name="left" size={14} /> Back to the lead schedule</a>
+            {(() => {
+              const all = [...leadSubs, ...otherSubs], j = all.findIndex((x) => x.key === openSub.key);
+              return <>
+                {j > 0 && <a className="btn small" href={subUrl(all[j - 1].key)}><Icon name="left" size={14} /> {all[j - 1].title}</a>}
+                {j >= 0 && j < all.length - 1 && <a className="btn small" href={subUrl(all[j + 1].key)}>{all[j + 1].title} <Icon name="right" size={14} /></a>}
+              </>;
+            })()}
+          </div>
+          <Schedule key={openSub.key} section={sec} sb={openSub} />
+        </>
+      ) : (
+        <>
+          {isLead && <LeadTable section={sec} onOpen={(k) => { window.location.hash = subUrl(k); }} />}
+          {isLead && otherSubs.length > 0 && (
+            <section className="card pad stack" aria-label="Other working">
+              <h3 className="card-title"><span className="card-title-ico" aria-hidden="true"><Icon name="form" size={16} /></span>Other working</h3>
+              <ul className="wp-sublinks">
+                {otherSubs.map((sb) => <li key={sb.key}><a href={subUrl(sb.key)}><Icon name="form" size={15} /><span>{sb.title}</span><Icon name="right" size={14} /></a></li>)}
+              </ul>
+            </section>
+          )}
+          {sec.summary === "assets" && <AssetsView section={sec} />}
+          {!isLead && sec.summary !== "assets" && otherSubs.map((sb) => <Schedule key={sb.key} section={sec} sb={sb} />)}
+          {sec.canAdd && <AddSchedule section={sec} />}
+        </>
+      )}
 
       </div>
       <aside className="wp-aside stack" aria-label="About this working paper">
