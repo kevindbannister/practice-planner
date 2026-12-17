@@ -5,7 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { AiError, INSIGHT_LABELS, Insights, MeetingRecap, MeetingTidy, VoiceAnswer, emptyInsights, readInsights } from "../lib/ai";
 import { VoiceJob, checkAnswer } from "../lib/voice";
 import { mergeActions, mergeDecisions, mergeTopics } from "../lib/meetingRecording";
-import { RecapReview, RecorderBar, useMeetingRecorder } from "./MeetingRecorder";
+import { RecapReview, RecorderBar, RecordingKeeper, SavedRecording, useMeetingRecorder } from "./MeetingRecorder";
+import { KEEP_DAYS, Recording, addDays, deletedRecording, dueToDelete, newRecording, partName, readRecording, textName, withPart, withText } from "../lib/meetingAudio";
 import { MicIcon, VoiceStatus, useVoice } from "./VoiceTools";
 import { WhoSearch } from "./WhoSearch";
 import { aiContext, emailGreeting, salutationFor } from "../lib/comms";
@@ -21,7 +22,7 @@ import { readSetting, useData, useIndex } from "./data";
 import { CommsTabs, useAi, useCommsPrefs } from "./commsKit";
 import { useEditor } from "./Editors";
 import { MeetingNotesCard, useMeetingNotes } from "./MeetingNotes";
-import { MeetingNote, fingerprint, meetingFolder, notesFor, notesText } from "../lib/meetingNotes";
+import { MeetingNote, fingerprint, meetingFolder, notesFor, notesText, siteItem } from "../lib/meetingNotes";
 import { hasPages, notePages } from "./noteImages";
 
 type M = {
@@ -30,6 +31,8 @@ type M = {
   FollowUp: string; SummaryCommKey: string; Updated: string; Folder: string;
   /** What else the AI noticed; and a fingerprint of the notes it read, and when, so a later change to the notes can be pointed out. */
   insights: Insights; AiFrom: string; AiAt: string;
+  /** Where the meeting's recording is saved, as JSON (see lib/meetingAudio); "" when there isn't one. */
+  Recording: string;
 };
 
 function fromRow(r: Row): M {
@@ -40,17 +43,17 @@ function fromRow(r: Row): M {
     Attendees: s("Attendees"), agenda: readJson<AgendaItem[]>(r.Agenda, []), Notes: s("Notes"), Summary: s("Summary"),
     decisions: readJson<string[]>(r.Decisions, []), actions: readJson<Action[]>(r.Actions, []), FollowUp: s("FollowUp"),
     SummaryCommKey: s("SummaryCommKey"), Updated: s("Updated"), Folder: s("Folder"),
-    insights: readInsights(r.Insights), AiFrom: s("AiFrom"), AiAt: s("AiAt"),
+    insights: readInsights(r.Insights), AiFrom: s("AiFrom"), AiAt: s("AiAt"), Recording: s("Recording"),
   };
 }
 
 function toRow(m: M, clientName: string): Row {
   return {
-    Title: `${templateFor(m.Template).name}: ${clientName}`.slice(0, 250), ClientKey: m.ClientKey, JobKey: m.JobKey, Kind: m.Kind, Template: m.Template,
+    Title: `${templateFor(m.Template).name}: ${clientName || "no client yet"}`.slice(0, 250), ClientKey: m.ClientKey, JobKey: m.JobKey, Kind: m.Kind, Template: m.Template,
     Status: m.Status, When: m.When, Minutes: m.Minutes, Location: m.Location, Attendees: m.Attendees, Agenda: JSON.stringify(m.agenda), Notes: m.Notes,
     Summary: m.Summary, Decisions: JSON.stringify(m.decisions), Actions: JSON.stringify(m.actions), FollowUp: m.FollowUp,
     SummaryCommKey: m.SummaryCommKey, Updated: m.Updated, ...(m.Folder ? { Folder: m.Folder } : {}),
-    Insights: JSON.stringify(m.insights), AiFrom: m.AiFrom, AiAt: m.AiAt,
+    Insights: JSON.stringify(m.insights), AiFrom: m.AiFrom, AiAt: m.AiAt, ...(m.Recording ? { Recording: m.Recording } : {}),
   };
 }
 
@@ -72,7 +75,30 @@ const nowLocal = () => {
 
 // ------------------------------------------------------------------ lists
 
+/** Recordings past their 90 days are deleted, the audio and transcript both; the meeting keeps its notes. Runs once a session. */
+let swept = false;
+export function useRecordingSweep() {
+  const { data, update, store } = useData();
+  const meetings = data.meetings as Row[];
+  useEffect(() => {
+    if (swept || !meetings.length) return;
+    swept = true;
+    const today = todayIso();
+    void (async () => {
+      for (const row of meetings) {
+        const r = readRecording(row.Recording);
+        if (!dueToDelete(r, today) || !r) continue;
+        try {
+          await store.graph.delete(siteItem(store.siteId, r.folder)).catch((e) => { if ((e as { status?: number }).status !== 404) throw e; });
+          await update("Meetings", row, { Recording: JSON.stringify(deletedRecording(r, today)) });
+        } catch { /* tried again next session */ }
+      }
+    })();
+  }, [meetings.length]);
+}
+
 export function MeetingsList() {
+  useRecordingSweep();
   return (
     <div className="page">
       <CommsTabs current="meetings" />
@@ -151,6 +177,7 @@ export function MeetingsTable({ clientKey }: { clientKey?: string }) {
 export function MeetingPage({ meetingKey, initial }: { meetingKey?: string; initial?: { clientKey: string; kind: string; jobKey: string } }) {
   const { data, create, update, remove, user, store, saveSetting } = useData();
   const idx = useIndex();
+  useRecordingSweep();
   const prefs = useCommsPrefs();
   const ai = useAi();
   const { open } = useEditor();
@@ -166,7 +193,7 @@ export function MeetingPage({ meetingKey, initial }: { meetingKey?: string; init
       Key: newKey("MT"), ClientKey: initial?.clientKey || "", JobKey: initial?.jobKey || "", Kind: (t?.kind || initial?.kind || "meeting") as MeetingKind,
       Template: t?.key || "", Status: t?.key === "call" ? "done" : "planned", When: nowLocal(), Minutes: t?.minutes || 30, Location: "", Attendees: "",
       agenda: (t?.agenda || []).map((item) => ({ item, notes: "" })), Notes: "", Summary: "", decisions: [], actions: [], FollowUp: "",
-      SummaryCommKey: "", Updated: "", Folder: "", insights: emptyInsights(), AiFrom: "", AiAt: "",
+      SummaryCommKey: "", Updated: "", Folder: "", insights: emptyInsights(), AiFrom: "", AiAt: "", Recording: "",
     };
   });
   const [saved, setSaved] = useState(!!existing);
@@ -185,7 +212,10 @@ export function MeetingPage({ meetingKey, initial }: { meetingKey?: string; init
   latest.current = m;
   // recording the meeting, and dictating notes under an agenda item (hooks: before any early return)
   const recReq = useRef<() => Parameters<typeof useMeetingRecorder>[1] extends () => infer R ? R : never>(() => ({ title: "", when: "", kind: "", attendees: "", agenda: [] }));
-  const rec = useMeetingRecorder(ai, () => recReq.current());
+  // the recording is saved to the practice's SharePoint as it's made (see keeper below), so it survives the page going
+  const keeperRef = useRef<RecordingKeeper | undefined>(undefined);
+  const recBase = useRef(0); // this recording's first part number, after any parts saved earlier on the meeting
+  const recorder = useMeetingRecorder(ai, () => recReq.current(), () => keeperRef.current);
   const dictating = useRef(0);
   const voice = useVoice(ai, {
     request: () => ({ model: prefs.model || undefined }),
@@ -208,16 +238,23 @@ export function MeetingPage({ meetingKey, initial }: { meetingKey?: string; init
     setDirty(true);
   };
 
+  const creating = useRef<Promise<Row> | undefined>(undefined);
+  const madeRow = useRef<Row | undefined>(undefined);
   const persist = async (patch: Partial<M> = {}) => {
     const x = { ...latest.current, ...patch, Updated: new Date().toISOString() };
     latest.current = x;
     setM(x);
-    if (!x.ClientKey || !x.Template) return;
-    const row = data.meetings.find((r) => r.Key === x.Key);
+    // a meeting is saved once it has a client and a type, or as soon as it's being recorded (the recording needs a home)
+    if (!x.Recording && (!x.ClientKey || !x.Template)) return;
+    // a create already on its way (the recording saves while the page waits) is waited for, so the meeting is never made twice
+    if (creating.current) await creating.current.catch(() => undefined);
+    const row = data.meetings.find((r) => r.Key === x.Key) || madeRow.current;
     const fields = toRow(x, idx.clientByKey.get(x.ClientKey)?.Title || "");
     if (row) await update("Meetings", row, fields);
     else {
-      await create("Meetings", { Key: x.Key, ...fields });
+      const making = create("Meetings", { Key: x.Key, ...fields });
+      creating.current = making;
+      try { madeRow.current = await making; } finally { creating.current = undefined; }
       setSaved(true);
       window.history.replaceState(null, "", `#/comms/meetings/${encodeURIComponent(x.Key)}`);
     }
@@ -229,6 +266,71 @@ export function MeetingPage({ meetingKey, initial }: { meetingKey?: string; init
     const t = window.setTimeout(() => void persist().catch(() => setError("Couldn't save. Check your connection; your notes are still here.")), 1500);
     return () => window.clearTimeout(t);
   }, [m, dirty]);
+
+  // ---- the recording, saved to the practice's SharePoint as it's made
+  const recNow = () => readRecording(latest.current.Recording);
+  const writeRec = (r: Recording) => persist({ Recording: JSON.stringify(r) });
+  const fileOf = (name: string, r: Recording) => siteItem(store.siteId, `${r.folder}/${name}`);
+  keeperRef.current = {
+    begin: async () => {
+      let r = recNow();
+      if (!r || r.deleted) r = newRecording(latest.current.Key, new Date().toISOString());
+      else r = { ...r, deleteOn: addDays(new Date().toISOString(), KEEP_DAYS) }; // recording again: kept 90 days from now
+      recBase.current = r.parts.length;
+      await writeRec(r);
+      return true;
+    },
+    save: async (i, blob, mime, seconds, isOpen) => {
+      const r = recNow();
+      if (!r) return;
+      const n = recBase.current + i, name = partName(n, mime);
+      await store.graph.put(`${fileOf(name, r)}:/content`, new Uint8Array(await blob.arrayBuffer()), mime || "application/octet-stream");
+      const had = r.parts[n];
+      // the meeting is updated when a part starts or finishes; in between only the file grows
+      if (!had || had.open !== isOpen) await writeRec(withPart(recNow() || r, n, { name, mime, bytes: blob.size, seconds, open: isOpen, text: had?.text }));
+    },
+    saveText: async (i, text) => {
+      const r = recNow();
+      const n = recBase.current + i, part = r?.parts[n];
+      if (!r || !part) return;
+      await store.graph.put(`${fileOf(textName(part.name), r)}:/content`, new TextEncoder().encode(text), "text/plain");
+      await writeRec(withText(recNow() || r, n));
+    },
+  };
+  /** Stop and throw away this recording, its saved files too (parts saved by an earlier recording of the meeting stay). */
+  const discardAll = async () => {
+    recorder.discard();
+    const r = recNow();
+    if (!r) return;
+    await new Promise((res) => setTimeout(res, 300)); // let a save already on its way land, so it's deleted too
+    const fresh = recNow() || r;
+    const gone = fresh.parts.slice(recBase.current);
+    for (const p of gone) {
+      await store.graph.delete(fileOf(p.name, fresh)).catch(() => undefined);
+      if (p.text) await store.graph.delete(fileOf(textName(p.name), fresh)).catch(() => undefined);
+    }
+    const left = fresh.parts.slice(0, recBase.current);
+    await persist({ Recording: JSON.stringify({ ...fresh, parts: left }) }).catch(() => undefined);
+  };
+  const rec = recorder;
+  const savedRec = readRecording(m.Recording);
+  /** Make the notes from the saved recording: words already written out are read back, the rest written out now. */
+  const remakeFromSaved = () => {
+    const r = savedRec;
+    if (!r) return;
+    recBase.current = 0;
+    void recorder.remake(r.parts.map((p) => ({
+      mime: p.mime,
+      text: p.text ? async () => new TextDecoder().decode(await store.graph.download(fileOf(textName(p.name), r))) : undefined,
+      audio: async () => new Blob([await store.graph.download(fileOf(p.name, r)) as BlobPart], { type: p.mime || "audio/webm" }),
+    })));
+  };
+  const deleteSaved = async () => {
+    const r = savedRec;
+    if (!r || !window.confirm("Delete the recording and its transcript now? The notes and tasks made from it stay.")) return;
+    await store.graph.delete(siteItem(store.siteId, r.folder)).catch(() => undefined);
+    await writeRec(deletedRecording(r, todayIso())).catch(() => setError("Couldn't delete the recording. Try again."));
+  };
 
   if (meetingKey && !existing && !saved) {
     return <div className="page"><div className="card empty" style={{ padding: 24 }}>That meeting isn't here any more. <a href="#/comms/meetings">Back to meetings and calls</a></div></div>;
@@ -401,9 +503,10 @@ export function MeetingPage({ meetingKey, initial }: { meetingKey?: string; init
         AiFrom: notesSig({ agenda, Notes: x.Notes }, attached), AiAt: new Date().toISOString(),
       };
       const { next, made, skipped } = await makeTasks(actions, picks, x.When);
-      await persist({ ...patch, actions: next });
+      const kept = recNow();
+      await persist({ ...patch, actions: next, ...(kept ? { Recording: JSON.stringify({ ...kept, notes: new Date().toISOString() }) } : {}) });
       rec.close();
-      setNote(`Notes saved${made ? ` and ${made} task${made === 1 ? "" : "s"} made` : ""}.${skipped.length ? ` Not made: ${skipped[0]}` : ""} The recording isn't kept. Nothing was sent to the client.`);
+      setNote(`Notes saved${made ? ` and ${made} task${made === 1 ? "" : "s"} made` : ""}.${skipped.length ? ` Not made: ${skipped[0]}` : ""}${kept ? ` The recording and its transcript are kept in SharePoint until ${fmtDate(kept.deleteOn)}, then deleted.` : ""} Nothing was sent to the client.`);
     } catch {
       setError("Couldn't save the notes. Try again; they're still here.");
     } finally {
@@ -493,7 +596,12 @@ export function MeetingPage({ meetingKey, initial }: { meetingKey?: string; init
       </section>
       {!client && <p className="muted" style={{ margin: 0, fontSize: 13 }}>Choose the client, and the meeting saves itself.</p>}
 
-      <RecorderBar rec={rec} kindName={m.Kind === "call" ? "call" : "meeting"} blocked={!client ? "Choose the client first" : voice.busy ? "Finish dictating first" : undefined} />
+      <RecorderBar rec={rec} onThrowAway={() => void discardAll()} kindName={m.Kind === "call" ? "call" : "meeting"} blocked={voice.busy ? "Finish dictating first" : undefined} />
+      {rec.saveError && <p className="warn-text" role="alert" style={{ margin: 0 }}>{rec.saveError}</p>}
+      {savedRec && !rec.live && rec.phase.s !== "review" && (
+        <SavedRecording r={savedRec} busy={rec.phase.s !== "idle" && rec.phase.s !== "error"} canNotes
+          load={(name) => store.graph.download(fileOf(name, savedRec))} onNotes={remakeFromSaved} onDelete={() => void deleteSaved()} />
+      )}
       {rec.phase.s === "review" && <RecapReview recap={rec.phase.recap} busy={busy === "recap"} onSave={(r, ticked) => void saveRecap(r, ticked)} onDiscard={rec.close} />}
 
       <section className="card pad stack" aria-labelledby="ag-h">

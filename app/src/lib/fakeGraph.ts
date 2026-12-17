@@ -480,8 +480,10 @@ export class FakeGraph implements Graph {
     if (method === "DELETE" && (m = path.match(/^\/me\/drive\/root:\/(.+?):?$/))) {
       const files = this.state.files || [];
       const i = files.findIndex((f) => f.path === m![1]);
-      if (i < 0) throw new GraphError(404, "Item not found");
-      files.splice(i, 1);
+      // a folder goes with everything in it
+      const inside = files.filter((f) => f.path.startsWith(`${m![1]}/`));
+      if (i < 0 && !inside.length) throw new GraphError(404, "Item not found");
+      this.state.files = files.filter((f, j) => j !== i && !inside.includes(f));
       this.save();
       return undefined;
     }

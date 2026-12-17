@@ -8759,3 +8759,11 @@ a.mt-v:hover { text-decoration: underline; }
 .aged-table td:first-child { white-space: normal; min-width: 150px; }
 .aged-table abbr { text-decoration: none; }
 #root table.grid.aged-table tr.aged-detail td, #root table.grid.aged-table tr.aged-item td:first-child { padding-left: 22px; }
+
+/* V45.30 meeting recordings kept in SharePoint: the saved recording panel */
+.mr-saved { align-items: flex-start; flex-wrap: wrap; }
+.mr-saved .mr-text { flex: 1 1 260px; min-width: 0; }
+.mr-parts { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.mr-parts li { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.mr-parts audio { max-width: 100%; height: 34px; }
+.mr-transcript { margin: 8px 0 0; padding: 10px 12px; max-height: 320px; overflow: auto; white-space: pre-wrap; word-break: break-word; font: inherit; font-size: 13px; background: var(--surface-2, #f6f6f4); border: 1px solid var(--border, #e2e2dd); border-radius: 8px; }

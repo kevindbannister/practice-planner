@@ -1,6 +1,7 @@
 // Comms › Everything: one list of letters, emails, meetings, calls, documents and notes, with a row of type buttons, a
 // filter bar (client, job, status, date), "start something" tiles and a strip of what's waiting on you. Starting
 // something new is one menu; each item opens on its own page as before.
+import { useRecordingSweep } from "./Meetings";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -48,6 +49,7 @@ function whenText(iso: string, nowIso: string): string {
 
 export function CommsHome() {
   const { data } = useData();
+  useRecordingSweep();
   const idx = useIndex();
   const { query } = useRoute();
   const nowIso = useMemo(() => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); }, []);

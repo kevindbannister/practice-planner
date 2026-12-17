@@ -173,6 +173,8 @@ export const LISTS: ListDef[] = [
       t("Key", true), t("ClientKey", true), t("JobKey"), t("Kind"), t("Template"), t("Status"), t("When", true), n("Minutes"),
       t("Location"), t("Attendees"), note("Agenda"), note("Notes"), note("Summary"), note("Decisions"), note("Actions"), t("FollowUp"),
       t("SummaryCommKey"), t("Updated"), t("PracticeId", true), t("Folder"), t("EventId"), note("Insights"), t("AiFrom"), t("AiAt"),
+      // the recording kept in the site library ("Meeting recordings/<key>"): parts, when it is deleted (90 days)
+      note("Recording"),
     ],
   },
   {
