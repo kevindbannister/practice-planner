@@ -66,7 +66,8 @@ function makeBooks(): Entry[] {
       const date = iso(y, m0, 3 + i * 7), net = rnd(1500, 6000), vat = r2(net * 0.2), c = CUSTOMERS[(k + i) % CUSTOMERS.length], ref = `INV-${inv++}`;
       add({ date, type: "ACCREC", contact: c, ref, desc: "Stove supply and fitting", lines: [{ code: "200", amt: -net, tax: -vat, rate: "20% (VAT on Income)", desc: "Stove supply and fitting" }, { code: "820", amt: -vat, desc: "VAT" }, { code: "610", amt: r2(net + vat) }] });
       const paid = addDays(date, 30 + ((k + i) % 16));
-      if (paid <= "2026-06-30" && !(date > "2026-03-20" && i % 2 === 0)) add({ date: paid, type: "ACCRECPAYMENT", contact: c, ref, desc: "Payment received", lines: [{ code: "090", amt: r2(net + vat) }, { code: "610", amt: -r2(net + vat) }], reconciled: paid < "2026-04-28" });
+      // one invoice from September 2024 is never paid: a bad debt for the aged debtors report
+      if (paid <= "2026-06-30" && !(date > "2026-03-20" && i % 2 === 0) && ref !== "INV-1020") add({ date: paid, type: "ACCRECPAYMENT", contact: c, ref, desc: "Payment received", lines: [{ code: "090", amt: r2(net + vat) }, { code: "610", amt: -r2(net + vat) }], reconciled: paid < "2026-04-28" });
     }
     // purchases: three bills a month, paid a month later
     for (let i = 0; i < 3; i++) {
@@ -352,7 +353,8 @@ export class FakeXero implements XeroApi {
         const total = Math.abs(e.lines.find((l) => l.code === "610" || l.code === "800")!.amt);
         const pays = this.books.filter((p) => /PAYMENT$/.test(p.type) && p.ref === e.ref).map((p) => ({ Date: xDateOut(p.date), Amount: total }));
         return {
-          Type: e.type, Status: pays.length ? "PAID" : "AUTHORISED", DateString: xDateOut(e.date), InvoiceNumber: e.ref, Contact: { Name: e.contact }, LineAmountTypes: "Exclusive", Total: total,
+          Type: e.type, Status: pays.length ? "PAID" : "AUTHORISED", DateString: xDateOut(e.date), DueDateString: xDateOut(addDays(e.date, 30)), InvoiceID: `inv-${e.ref}`, InvoiceNumber: e.ref,
+          TotalTax: Math.abs(e.lines.find((l) => l.code === "820")?.amt || 0), Contact: { Name: e.contact }, LineAmountTypes: "Exclusive", Total: total,
           LineItems: items.map((l) => ({ AccountCode: l.code, LineAmount: Math.abs(l.amt), TaxAmount: Math.abs(l.tax || 0), Description: l.desc, TaxType: l.rate })), Payments: pays,
         };
       }), "Invoices");

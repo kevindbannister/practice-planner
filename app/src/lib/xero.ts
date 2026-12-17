@@ -15,6 +15,7 @@
 // The ledger is saved as a file in OneDrive (it's too big for SharePoint list rows); the trial
 // balance, listings, VAT and payroll go into the papers' schedules.
 
+import { OpenItem, openItemsFromInvoices } from "./agedDebts";
 import { acctKey } from "./papers";
 
 // ------------------------------------------------------------------ scopes
@@ -706,6 +707,9 @@ export type XeroImport = {
   book: XeroBook;
   debtors: ContactBalance[];
   creditors: ContactBalance[];
+  /** each invoice (or bill) still owed at the year end, with its due date and what's been paid since: the aged reports */
+  agedDebtors: OpenItem[];
+  agedCreditors: OpenItem[];
   vat: VatQuarter[];
   payroll: PayMonth[];
   fixedAssets: AssetGroup[];
@@ -814,6 +818,8 @@ export async function readFromXero(
 
   // debtors and creditors at the year end
   let debtors: ContactBalance[] = [], creditors: ContactBalance[] = [];
+  let agedDebtors: OpenItem[] = [], agedCreditors: OpenItem[] = [];
+  let openInvs: Doc[] | undefined, openCredits: Doc[] = [];
   if (parts.has("lists")) {
     const dc = sys("DEBTORS"), cc = sys("CREDITORS");
     say("Working out customers' and suppliers' balances…");
@@ -845,6 +851,7 @@ export async function readFromXero(
             creditsMissing = true;
           }
         }
+        openInvs = invs; openCredits = credits;
         debtors = outstandingFromInvoices(invs, "ACCREC", to, credits);
         creditors = outstandingFromInvoices(invs, "ACCPAY", to, credits).map((x) => ({ ...x, balance: -x.balance }));
         done = true;
@@ -855,6 +862,20 @@ export async function readFromXero(
         if (!unavailable(e)) throw e;
         problems.push("Customers' and suppliers' balances couldn't be worked out without the ledger or the invoices.");
       }
+    }
+    // the aged reports: each invoice still owed at the year end, its due date, and what's been paid since
+    try {
+      if (!openInvs) {
+        say("Reading the invoices owed at the year end…");
+        openInvs = await pagedAccounting(api, id, "Invoices", "Invoices", { where: `Date <= ${whereDate(to)} AND (Status == "AUTHORISED" OR FullyPaidOnDate > ${whereDate(to)})` });
+        try { openCredits = await pagedAccounting(api, id, "CreditNotes", "CreditNotes", { where: `Date <= ${whereDate(to)}` }); } catch (e) { if (!scopeMissing(e) && !(e instanceof XeroError && e.code === "not-found")) throw e; }
+      }
+      agedDebtors = openItemsFromInvoices(openInvs, "ACCREC", to, openCredits);
+      agedCreditors = openItemsFromInvoices(openInvs, "ACCPAY", to, openCredits).map((x) => ({ ...x }));
+      log.push(`Aged debtors: ${agedDebtors.length} items. Aged creditors: ${agedCreditors.length} items.`);
+    } catch (e) {
+      if (!unavailable(e)) throw e;
+      problems.push("The aged debtors and creditors couldn't be worked out: Xero wouldn't show the invoices.");
     }
     if (done) {
       const sumOf = (l: ContactBalance[]) => r2(l.reduce((a, x) => a + x.balance, 0));
@@ -982,7 +1003,7 @@ export async function readFromXero(
     }
   }
 
-  return { tb, priorTb, book, debtors, creditors, vat, payroll, fixedAssets, log, problems };
+  return { tb, priorTb, book, debtors, creditors, agedDebtors, agedCreditors, vat, payroll, fixedAssets, log, problems };
 }
 
 // ------------------------------------------------------------------ linking companies to Xero organisations

@@ -87,6 +87,10 @@ export function XeroImport({ client, period, open, onClose }: { client: Client; 
       if (parts.has("lists")) {
         if (r.debtors.length) put(period, "debtors", "trade", r.debtors.map((d) => ({ Detail: d.contact, Amount: d.balance, Remark: "Balance in Xero at the year end" })));
         if (r.creditors.length) put(period, "creditors", "trade", r.creditors.map((d) => ({ Detail: d.contact, Amount: d.balance, Remark: "Balance in Xero at the year end" })));
+        // the aged reports: an item an invoice (or bill), with its due date and what's been paid since
+        const aged = (l: typeof r.agedDebtors) => l.map((x) => ({ Code: x.number, Detail: x.contact, Amount: x.left, f: { date: x.date, due: x.due, total: x.total, vat: x.vat || undefined, after: x.after || undefined, afterOn: x.afterOn, id: x.id, credit: x.credit || undefined } }));
+        if (r.agedDebtors.length) put(period, "debtors", "aged", aged(r.agedDebtors));
+        if (r.agedCreditors.length) put(period, "creditors", "aged", aged(r.agedCreditors));
       }
       const vatAcct = r.book.accounts.find((a) => a.sys === "GST");
       if (parts.has("vat") && r.vat.length && vatAcct) await w.writeSetup("vat/returns", { bf: r2(-(r.book.opening[vatAcct.key] || 0)) });

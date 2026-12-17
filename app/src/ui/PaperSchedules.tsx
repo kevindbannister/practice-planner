@@ -6,6 +6,7 @@ import { irisTrialBalance } from "../lib/irisExport";
 import { downloadFile } from "./commsKit";
 import { AccountsWorkingPapers } from "./AccountsWorkingPapers";
 import { OpeningBalances } from "./OpeningBalances";
+import { AgedReport } from "./AgedReport";
 import { Fragment, ReactNode, createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Client, fmtDate } from "../lib/domain";
 import {
@@ -192,7 +193,7 @@ function useTbMaps(period: string): Mapping[] | undefined {
 const mapCache = new Map<string, { lines: Row[]; papers: Row[]; chart: ChartRow[]; maps: Mapping[] | undefined }>();
 
 /** Save where accounts go (and their IRIS codes) on this year's trial balance settings. */
-function useMapWriter() {
+export function useMapWriter() {
   const { data } = useData();
   const w = useWriter();
   return (list: { key: string; iris?: string; dest: string }[]) => {
@@ -363,6 +364,7 @@ export function Schedule({ section, sb, tb = true }: { section: Section; sb: Sub
 
   let body: ReactNode;
   if (sb.kind === "info") body = <InfoForm itemKey={itemKey} s={s} />;
+  else if (sb.key === "aged" && (section.key === "debtors" || section.key === "creditors")) body = <AgedReport kind={section.key} lines={lines} s={s} fallback={<Report itemKey={itemKey} s={s} />} />;
   else if (sb.kind === "report") body = <Report itemKey={itemKey} s={s} statutory={section.key === "statutory"} />;
   else if (sb.kind === "finaltb") body = <FinalTb />;
   else if (section.key === "fixed" && sb.key === "additions") body = <AdditionsFromRegisters section={section} sb={sb} lines={lines} s={s} />;
@@ -377,6 +379,7 @@ export function Schedule({ section, sb, tb = true }: { section: Section; sb: Sub
       <KindSettings section={section} sb={sb} itemKey={itemKey} s={s} lines={lines} />
       {tb && ["list", "register", "account", "expense"].includes(sb.kind) && <TbItems section={section} sb={sb} />}
       {sb.kind === "journals" && section.key === "journals" && sb.key === "dep" && <DepreciationJournal lines={lines} />}
+      {sb.kind === "journals" && section.key === "journals" && sb.key === "bad" && <p className="muted" style={{ margin: 0, fontSize: 13 }}>Made from the invoices ticked as bad debts on the <a href={`${href("papers", String(w.client.Key), w.period)}?section=debtors&sub=aged`}>aged debtors report</a>. Change the ticks there: the journal is rewritten each time.</p>}
       {sb.kind === "journals" && <AccountList />}
       <Grid section={section} sb={sb} lines={lines} s={s} cols={KIND_COLS[sb.kind] || KIND_COLS.list!} />
       <KindSummary sb={sb} s={s} lines={lines} itemKey={itemKey} tbKey={`${section.key}/${sb.key}`} />
@@ -944,7 +947,7 @@ function AccountsSummary() {
   const swDiff = Math.round(accts.reduce((a, r) => a + r.tbDr - r.tbCr, 0) * 100) / 100;
   const finalDiff = Math.round(accts.reduce((a, r) => a + r.dr - r.cr, 0) * 100) / 100;
   const journalLines = SECTIONS.find((x) => x.key === "journals")!.subs.flatMap((sb) => linesFor(data.paperLines, w.client.Key, w.period, "journals", sb.key));
-  const offJournals = ["obd", "main", "dep", "review", "final"].flatMap((k) => journalTotals(linesFor(data.paperLines, w.client.Key, w.period, "journals", k)).filter((j) => Math.abs(j.dr - j.cr) > 0.004).map((j) => `#${j.no} (${money(j.dr - j.cr)})`));
+  const offJournals = ["obd", "main", "dep", "bad", "review", "final"].flatMap((k) => journalTotals(linesFor(data.paperLines, w.client.Key, w.period, "journals", k)).filter((j) => Math.abs(j.dr - j.cr) > 0.004).map((j) => `#${j.no} (${money(j.dr - j.cr)})`));
   const unsaved = maps.filter((m) => !m.saved).length;
   const leadDiffs: string[] = [];
   for (const sec of SECTIONS.filter((x) => x.summary === "lead")) {
@@ -1371,7 +1374,7 @@ function useDepJournal(lines: Line[]) {
   const wanted = plan ? journalSignature(plan.lines) : "";
   const upToDate = stored === wanted;
   const post = async () => {
-    const others = ["obd", "main", "review", "final"].flatMap((k) => linesFor(data.paperLines, w.client.Key, w.period, "journals", k));
+    const others = ["obd", "main", "bad", "review", "final"].flatMap((k) => linesFor(data.paperLines, w.client.Key, w.period, "journals", k));
     const no = others.reduce((m, l) => Math.max(m, Number(l.f.no) || 0), 0) + 1;
     for (const l of lines) await w.removeLine(l);
     if (plan && plan.lines.length) {
@@ -1445,7 +1448,7 @@ export function SectionRecon({ section }: { section: Section }) {
     const add = (label: string, diff: number) => { checked++; if (Math.abs(diff) > 0.004) diffs.push({ label, diff }); };
     if (section.key === "tb") add("The software trial balance balances", swDiff);
     else if (section.key === "journals") {
-      for (const k of ["obd", "main", "dep", "review", "final"]) for (const j of journalTotals(linesFor(data.paperLines, w.client.Key, w.period, "journals", k))) add(`Journal ${j.no} balances`, j.dr - j.cr);
+      for (const k of ["obd", "main", "dep", "bad", "review", "final"]) for (const j of journalTotals(linesFor(data.paperLines, w.client.Key, w.period, "journals", k))) add(`Journal ${j.no} balances`, j.dr - j.cr);
       add("The final trial balance balances", finalDiff);
     } else if (section.key === "final-tb") {
       add("The final trial balance balances", finalDiff);

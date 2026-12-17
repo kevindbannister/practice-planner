@@ -66,6 +66,12 @@ test("a full import from the Account Data API agrees to the trial balance, accou
   assert.equal(sum(x.debtors), x.book.closing[acctKey("610", "Accounts Receivable")]);
   assert.equal(sum(x.creditors), -x.book.closing[acctKey("800", "Accounts Payable")]);
   assert.ok(x.debtors.length >= 2);
+  // the aged reports come from the invoices, agree to the control accounts, and know what's been paid since
+  assert.equal(sum(x.agedDebtors.map((i) => ({ balance: i.left }))), x.book.closing[acctKey("610", "Accounts Receivable")]);
+  assert.equal(sum(x.agedCreditors.map((i) => ({ balance: i.left }))), -x.book.closing[acctKey("800", "Accounts Payable")]);
+  const old = x.agedDebtors.find((i) => i.number === "INV-1020")!;
+  assert.ok(old && old.after === 0 && old.due && old.vat > 0, "the unpaid September 2024 invoice is there, with its due date and VAT");
+  assert.ok(x.agedDebtors.some((i) => i.after > 0 && i.afterOn! > "2026-04-30"), "payments since the year end");
   // the bank summary closes on the trial balance
   const bank = x.book.bank.find((b) => b.account === "Business Bank Account")!;
   assert.equal(r2(bank.closing), x.book.closing[acctKey("090", "Business Bank Account")]);

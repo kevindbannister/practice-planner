@@ -8731,3 +8731,31 @@ a.mt-v:hover { text-decoration: underline; }
 .wp-sublinks a { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); text-decoration: none; }
 .wp-sublinks a span { flex: 1; font-weight: 500; }
 .wp-sublinks a:hover { border-color: var(--blue-line); background: var(--blue-soft); }
+
+/* V45.29 aged debtors and creditors from the invoices, with the bad debt column */
+.aged-stats { display: flex; flex-wrap: wrap; gap: 10px; }
+.aged-stats > span { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); min-width: 140px; }
+.aged-stats > span .muted { font-size: 12px; }
+.aged-stats strong { font-size: 16px; font-variant-numeric: tabular-nums; }
+.aged-stats .ok-text { color: var(--green-ink, #1a7f37); }
+.aged-table th, .aged-table td { white-space: nowrap; }
+.aged-contact td { font-weight: 600; background: var(--surface-2); }
+.aged-item td:first-child { padding-left: 28px; }
+.aged-inv { display: flex; flex-direction: column; gap: 1px; }
+.aged-inv .muted { font-size: 12px; }
+.aged-item.is-bad td { background: color-mix(in srgb, var(--red, #d1242f) 7%, transparent); }
+.aged-bad-row { display: flex; align-items: center; gap: 6px; }
+.aged-bad-row select.input { width: auto; min-height: 30px; padding: 2px 6px; font-size: 13px; }
+.aged-amt { width: 96px; min-height: 30px; padding: 2px 6px; font-size: 13px; text-align: right; }
+.aged-vat { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; }
+.aged-tick input { width: 16px; height: 16px; }
+.aged-ask { font-size: 12.5px; }
+.aged-journal { border-top: 1px solid var(--line-2); padding-top: 12px; gap: 10px; }
+.check-row { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.aged-detail td { background: color-mix(in srgb, var(--red, #d1242f) 7%, transparent); padding-top: 2px; padding-left: 28px; }
+.aged-amt-l { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); }
+.aged-table { font-size: 13px; }
+#root table.grid.aged-table th, #root table.grid.aged-table td { padding-left: 6px; padding-right: 6px; }
+.aged-table td:first-child { white-space: normal; min-width: 150px; }
+.aged-table abbr { text-decoration: none; }
+#root table.grid.aged-table tr.aged-detail td, #root table.grid.aged-table tr.aged-item td:first-child { padding-left: 22px; }
