@@ -1,6 +1,6 @@
 // In Work mode, the client being worked on sits in a strip just below the navy menu bar, with quick ways to
 // their page, working papers and tax return, and a way to switch to another client.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { fmtDate } from "../lib/domain";
 import { useData, useIndex } from "./data";
 import { Icon, MoreMenu, href } from "./bits";
@@ -42,13 +42,37 @@ export function clientHref(module: string, clientKey: string, schemes: { Key?: u
   return `#/${module}`;
 }
 
+const ARRIVING = "pp.work.arriving";
+/** Set by goToMode (navPrefs). Switching into Work or Advisory reopens the last page you were on there. That page may be about a client you have
+ *  since moved on from, so for the first page after the switch the client you last chose wins (see useWorkClient). */
+
+const arriving = (): boolean => { try { return sessionStorage.getItem(ARRIVING) === "1"; } catch { return false; } };
+const arrived = () => { try { sessionStorage.removeItem(ARRIVING); } catch { /* fine */ } };
+
+/** Only a pick from the list (or a pasted name) switches client: typing "Brown" must not jump to "Brown" when you
+ *  are on the way to "Brown & Co". */
+export const pickedFromList = (e: { nativeEvent: Event }): boolean => {
+  const t = (e.nativeEvent as InputEvent).inputType;
+  return !t || t === "insertReplacementText" || t === "insertFromPaste";
+};
+
 /** The client being worked on: the one on the page, or the one last chosen. */
 export function useWorkClient(): string {
   const { data } = useData();
   const idx = useIndex();
-  const fromRoute = clientOfRoute(hashParts(), { clientByKey: idx.clientByKey, schemes: data.payrollSchemes as never });
-  if (fromRoute) keepClient(fromRoute);
-  const key = fromRoute || readClient();
+  const schemes = data.payrollSchemes as { Key?: unknown; ClientKey?: unknown }[];
+  const fromRoute = clientOfRoute(hashParts(), { clientByKey: idx.clientByKey, schemes });
+  const stored = readClient();
+  // just switched workspace onto another client's page: keep the chosen client, and move the page to them
+  const redirect = arriving() && !!fromRoute && !!stored && stored !== fromRoute && idx.clientByKey.has(stored);
+  if (fromRoute && !arriving()) keepClient(fromRoute);
+  useEffect(() => {
+    if (!arriving() || !idx.clientByKey.size) return;
+    arrived();
+    if (redirect) window.location.replace(clientHref(hashParts()[0] || "", stored, schemes));
+    else if (fromRoute) keepClient(fromRoute);
+  });
+  const key = redirect ? stored : fromRoute || stored;
   return key && idx.clientByKey.has(key) ? key : "";
 }
 
@@ -103,7 +127,7 @@ export function WorkClientBar({ section }: { section: string; routeKey?: string 
     <form className="wc-pick" onSubmit={(e) => { e.preventDefault(); choose(text); }}>
       <label className="sr-only" htmlFor="wc-client">Client</label>
       <input id="wc-client" list="wc-clients" autoFocus={picking} placeholder="Type a client's name" value={text}
-        onChange={(e) => { setText(e.target.value); if (data.clients.some((x) => x.Title === e.target.value)) choose(e.target.value); }} />
+        onChange={(e) => { setText(e.target.value); if (pickedFromList(e) && data.clients.some((x) => x.Title === e.target.value)) choose(e.target.value); }} />
       <datalist id="wc-clients">{data.clients.filter((x) => x.Status !== "Former").map((x) => <option key={x.Key} value={x.Title} />)}</datalist>
       {c && <button type="button" className="btn small" onClick={() => setPicking(false)}>Cancel</button>}
     </form>

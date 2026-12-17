@@ -5,7 +5,7 @@ import { useState } from "react";
 import { fmtDate } from "../lib/domain";
 import { useData } from "./data";
 import { Icon, MoreMenu, href, type IconName } from "./bits";
-import { clientHref, useWorkClient } from "./WorkClientBar";
+import { clientHref, pickedFromList, useWorkClient } from "./WorkClientBar";
 
 const CLIENT_SECTIONS = ["reporting", "advisory", "taxplan"] as const;
 const LINKS: [string, string][] = [["reporting", "Reporting"], ["advisory", "Freedom Plans"], ["taxplan", "Tax planning"]];
@@ -47,7 +47,7 @@ export function AdvisoryLine({ section, icon, title }: { section: string; icon: 
       <form className="wc-pick advl-pick" onSubmit={(e) => { e.preventDefault(); choose(text); }}>
         <label className="sr-only" htmlFor="adv-client">Client</label>
         <input id="adv-client" list="adv-clients" placeholder={c ? "Change client" : "Choose a client"} value={text}
-          onChange={(e) => { setText(e.target.value); if (data.clients.some((x) => x.Title === e.target.value)) choose(e.target.value); }} />
+          onChange={(e) => { setText(e.target.value); if (pickedFromList(e) && data.clients.some((x) => x.Title === e.target.value)) choose(e.target.value); }} />
         <datalist id="adv-clients">{data.clients.filter((x) => x.Status !== "Former").map((x) => <option key={x.Key} value={x.Title} />)}</datalist>
       </form>
       {c && (
