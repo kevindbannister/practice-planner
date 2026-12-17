@@ -1006,7 +1006,6 @@ export function LeadTable({ section, onOpen }: { section: Section; /** when give
   const checks = useTbChecks();
   const priorChecks = useTbChecks(priorPeriod(w.period));
   const rows = leadRows(section, data.papers, data.paperLines, w.client.Key, w.period, { now: checks, prior: priorChecks });
-  if (!rows.length) return null;
   const within = rows.filter((r) => !r.after), after = rows.filter((r) => r.after);
   const sum = (l: typeof rows, k: "now" | "before") => Math.round(l.reduce((a, r) => a + (r[k] || 0), 0) * 100) / 100;
   const priorCell = (r: (typeof rows)[number]) => {
@@ -1057,6 +1056,7 @@ export function LeadTable({ section, onOpen }: { section: Section; /** when give
   // the trial balance accounts (with their codes) assigned to the lines under a heading
   const maps = useTbMaps(w.period);
   const [openGroups, setOpenGroups] = useState<string[]>([]);
+  if (!rows.length) return null; // after every hook, so they run in the same order each time
   const codesFor = (list: typeof rows) => {
     const keys = new Set(list.map((r) => `${section.key}/${r.sub.key}`));
     const sign = section.key === "income" ? -1 : 1;

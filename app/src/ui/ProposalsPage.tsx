@@ -170,6 +170,7 @@ export function ProposalDetail({ propKey }: { propKey: string }) {
   useEffect(() => { setDirty(false); setPanel(""); setLink(undefined); setErr(undefined); setInfo(undefined); if (version) setContent(readContent(version.Body)); }, [version?.Key]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { let live = true; setSealed(undefined); if (version?.Hash) void untouched(version).then((ok) => live && setSealed(ok)); return () => { live = false; }; }, [version?.Key, version?.Body, version?.Hash]);
 
+  const [saved, setSaved] = useState<{ name: string; bytes: Uint8Array; row: Row; title: string }>();
   if (!proposal || !version) return <div className="card empty"><p>That proposal isn't here. <a href="#/sales/proposals">Back to proposals</a></p></div>;
   const opp = s.opps.find((o) => o.Key === proposal.OppKey);
   const client = data.clients.find((c) => c.Key === proposal.ClientKey);
@@ -230,7 +231,6 @@ export function ProposalDetail({ propKey }: { propKey: string }) {
   });
 
   // ---- sending
-  const [saved, setSaved] = useState<{ name: string; bytes: Uint8Array; row: Row; title: string }>();
   const prepareSend = () => run(async () => {
     const out = await buildPdf(readContent(version.Body), version);
     const name = documentFileName(`${proposal.Ref} v${version.Version} ${partyName}`, today, "");

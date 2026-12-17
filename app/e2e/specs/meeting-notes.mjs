@@ -10,6 +10,12 @@ const client = await page.evaluate(() => {
 });
 const files = () => page.evaluate(() => (window.__fakeGraph.state.files || []).map((f) => f.path));
 
+// choosing the sort of meeting from the tiles opens it (this once failed: "This screen didn't load properly", React error 310)
+await page.goto(url('#/comms/meetings/new?kind=meeting&template=')); await page.waitForTimeout(2000);
+check('the new meeting page offers the sorts of meeting', await page.locator('.template-card').count() > 1);
+await page.locator('.template-card').first().click(); await page.waitForTimeout(1200);
+check('clicking a tile opens the meeting, without an error', await page.locator('.template-card').count() === 0 && !/didn't load properly/.test(await page.locator('body').innerText()), errs.slice(-1).join(''));
+
 // a new meeting saves itself once it has a client and a template
 await page.goto(url(`#/comms/meetings/new?client=${encodeURIComponent(client.key)}&kind=meeting&template=year-end`)); await page.waitForTimeout(2500);
 const card = page.locator('section[aria-labelledby="mn-h"]');

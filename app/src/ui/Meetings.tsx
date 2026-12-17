@@ -167,6 +167,8 @@ export function MeetingPage({ meetingKey, initial }: { meetingKey?: string; init
   const [saved, setSaved] = useState(!!existing);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState("");
+  // which agreed actions to turn into tasks (set before any early return: hooks must run in the same order every time)
+  const [review, setReview] = useState<number[] | null>(null);
   const [error, setError] = useState<string>();
   const [note, setNote] = useState<string>();
   const [undo, setUndo] = useState<Pick<M, "Summary" | "decisions" | "actions" | "insights" | "AiFrom" | "AiAt"> | null>(null);
@@ -321,7 +323,6 @@ export function MeetingPage({ meetingKey, initial }: { meetingKey?: string; init
 
   // Turn agreed actions into real tasks. Every action is listed for review first; the person ticks which ones to create. Creating twice can't make two (capture key).
   const loose = m.actions.map((a, i) => ({ a, i })).filter(({ a }) => a.text.trim() && !a.taskKey);
-  const [review, setReview] = useState<number[] | null>(null);
   const toPlan = async () => {
     if (!review) return;
     setBusy("plan");
