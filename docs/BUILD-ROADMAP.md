@@ -84,6 +84,12 @@ A per-person way of seeing and doing your own work, designed with ADHD in mind. 
 
 One assistant across the app that takes in recordings, notes and email, works out whether each item belongs to the person, the practice, a client or a project, keeps a memory with history and sources, and turns things into tasks and drafts for approval. Work first; personal use is limited to private tasks with a Personal label that only their creator can see. Discovery is part done and paused: decisions, research (Samsung recorder, Android sharing, transcription, our own Android app, Soundcore Work) and open questions are in `docs/ai-assistant-discovery.md`. No implementation until the specification and plan are approved.
 
+## HMRC VAT deadlines sync — Planned, not started
+
+Read each VAT-registered client's VAT return periods and due dates from HMRC (Making Tax Digital VAT), for clients who have authorised the practice as their VAT agent, and keep their VAT jobs in step: create or update the job for each period with HMRC's dates, mark periods HMRC shows as filed, and flag where HMRC's quarters differ from the quarter ends set in the app. Read only: nothing is submitted to HMRC. Dates from HMRC are labelled as confirmed by HMRC, separately from dates typed in by hand.
+
+What it needs (none of it built yet): the HMRC connection asking for the read-only VAT permission as well as agent authorisations (the practice signs in to HMRC once more); the fraud prevention headers HMRC requires on every call; testing against HMRC's sandbox, then switching to production before real clients' dates appear. Today the HMRC connection only sends and checks agent authorisation requests, and VAT figures come from Xero.
+
 ## Operating rhythm
 
 - Track active tasks in GitHub Issues. Use issue titles with [P1] … [P5] and [Access] for parallel applications.
@@ -105,4 +111,5 @@ Codebase includes substantial modules for planning, client lifecycle, accounts, 
 - 2026-11-06: Start third-party API applications now as a parallel workstream.
 - 2026-12-10: Build Focus mode parts 2–5 and personal box names; the leaderboard is opt-in per person and shows only this week's points.
 - 2026-12-15: Add the **AI assistant with memory and voice** as Planned. Work first; private tasks only for personal use; any recording device feeds one voice inbox; build waits for an approved specification.
+- 2026-12-17: Add **HMRC VAT deadlines sync** as Planned, not started (read-only; waits until the practice asks for it to be built).
 - 2026-12-09: Add **Focus mode (ADHD)** as a per-person option under Practice Workflow; points stay private and are never used to judge performance.
