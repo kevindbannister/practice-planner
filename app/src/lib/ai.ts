@@ -36,6 +36,13 @@ export function readInsights(v: unknown): Insights {
   return out;
 }
 export type MeetingTidy = { summary: string; decisions: string[]; actions: MeetingAction[]; insights?: Insights };
+/** A recorded meeting written up: what was talked about (as agenda items with notes), plus the usual tidy-up. */
+export type MeetingRecap = MeetingTidy & { topics: { item: string; notes: string }[] };
+/** The transcript lives only in memory for this one request; the planned agenda's titles let the write-up reuse them. */
+export type RecapRequest = {
+  meeting: { title: string; when: string; kind: string; attendees: string; agenda: string[]; transcript: string };
+  context?: Record<string, unknown>; style?: string; model?: string;
+};
 /** A note's pages as images for the AI to read (JPEG, PNG or WebP, base64). */
 export type ReadNoteRequest = { images: { type: string; data: string }[]; model?: string };
 export type MeetingRequest = {
@@ -73,6 +80,7 @@ export interface AiApi {
   status(model?: string): Promise<AiStatus>;
   write(req: AiRequest): Promise<AiAnswer>;
   tidyMeeting(req: MeetingRequest): Promise<MeetingTidy>;
+  recapMeeting(req: RecapRequest, signal?: AbortSignal): Promise<MeetingRecap>;
   readNote(req: ReadNoteRequest): Promise<{ text: string }>;
   assist(req: AssistRequest): Promise<AssistAnswer>;
   emails(req: { today: string; emails: Record<string, unknown>[]; model?: string }): Promise<{ emails: EmailVerdict[] }>;
@@ -147,6 +155,9 @@ export class HttpAi implements AiApi {
   }
   tidyMeeting(req: MeetingRequest): Promise<MeetingTidy> {
     return this.call("write", { method: "POST", body: JSON.stringify({ kind: "meeting", mode: "tidy", ...req }) });
+  }
+  recapMeeting(req: RecapRequest, signal?: AbortSignal): Promise<MeetingRecap> {
+    return this.call("write", { method: "POST", body: JSON.stringify({ kind: "meeting", mode: "transcript", ...req }), signal });
   }
   readNote(req: ReadNoteRequest): Promise<{ text: string }> {
     return this.call("readnote", { method: "POST", body: JSON.stringify(req) });
@@ -232,6 +243,23 @@ export class FakeAi implements AiApi {
       ? `We talked about ${items.map((a) => a.item.toLowerCase()).join(", ")}. ${lines.filter((l) => !/^(action|todo|to do|agreed|decided|decision)\b/i.test(l)).slice(0, 3).join(" ")}`.trim()
       : lines.slice(0, 3).join(" ");
     return { summary, decisions, actions, insights };
+  }
+  /** Demo stand-in: a fixed write-up of a short call (the demo's recordings are silent), reusing a planned agenda title. */
+  async recapMeeting(req: RecapRequest, signal?: AbortSignal): Promise<MeetingRecap> {
+    const d = voiceDemo();
+    await demoWait(d.delayMs ?? 500, signal);
+    if (d.fail === "voice") throw new AiError("upstream", "The AI returned an error (500).");
+    const first = req.meeting.agenda[0] || "New starter on payroll";
+    return {
+      topics: [
+        { item: first, notes: "- Tom starts on 4 January on £26,000 a year\n- His P45 is on its way\nAgreed: add him in the January pay run" },
+        { item: "Buying a van", notes: "- Looking at a £32k electric van on finance\n- Asked whether it can go through the company" },
+      ],
+      summary: "We talked about the new starter and buying a van.",
+      decisions: ["Add Tom in the January pay run"],
+      actions: [{ text: "Add Tom to January payroll", who: "me", due: "" }, { text: "Send the P45 for Tom", who: "client", due: "" }],
+      insights: { ...emptyInsights(), opportunities: ["Possibly: advice on van finance and capital allowances"] },
+    };
   }
   /** Demo: "reads" pages by saying how many there were (or the text the demo sets). */
   async readNote(req: ReadNoteRequest): Promise<{ text: string }> {

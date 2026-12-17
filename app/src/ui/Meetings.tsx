@@ -2,7 +2,12 @@
 // then tidy up with AI into a summary, decisions and actions. Your actions and the follow-up
 // go into the plan as tasks; the summary can be emailed to the client.
 import { useEffect, useRef, useState } from "react";
-import { AiError, INSIGHT_LABELS, Insights, MeetingTidy, emptyInsights, readInsights } from "../lib/ai";
+import { AiError, INSIGHT_LABELS, Insights, MeetingRecap, MeetingTidy, VoiceAnswer, emptyInsights, readInsights } from "../lib/ai";
+import { VoiceJob, checkAnswer } from "../lib/voice";
+import { mergeActions, mergeDecisions, mergeTopics } from "../lib/meetingRecording";
+import { RecapReview, RecorderBar, useMeetingRecorder } from "./MeetingRecorder";
+import { MicIcon, VoiceStatus, useVoice } from "./VoiceTools";
+import { WhoSearch } from "./WhoSearch";
 import { aiContext, emailGreeting, salutationFor } from "../lib/comms";
 import { Job, fmtDate, todayIso } from "../lib/domain";
 import { Action, AgendaItem, KIND_NAMES, MeetingKind, TEMPLATES, fmtWhen, readJson, summaryEmail, templateFor } from "../lib/meetings";
@@ -178,6 +183,23 @@ export function MeetingPage({ meetingKey, initial }: { meetingKey?: string; init
   useEffect(() => { void auto.current?.(); }, [m.Key, attachedSig, saved]);
   const latest = useRef(m);
   latest.current = m;
+  // recording the meeting, and dictating notes under an agenda item (hooks: before any early return)
+  const recReq = useRef<() => Parameters<typeof useMeetingRecorder>[1] extends () => infer R ? R : never>(() => ({ title: "", when: "", kind: "", attendees: "", agenda: [] }));
+  const rec = useMeetingRecorder(ai, () => recReq.current());
+  const dictating = useRef(0);
+  const voice = useVoice(ai, {
+    request: () => ({ model: prefs.model || undefined }),
+    onAnswer: (job: VoiceJob, answer: VoiceAnswer) => {
+      const r = checkAnswer("dictate", "email", answer);
+      if (!r.ok || !("text" in r)) { setError("The dictation couldn't be read. Try again."); return; }
+      const i = Number(job.draftKey.split("#")[1]);
+      setM((x) => {
+        if (x.Key !== job.draftKey.split("#")[0] || !x.agenda[i]) return x;
+        return { ...x, agenda: x.agenda.map((a, j) => (j === i ? { ...a, notes: [a.notes.trimEnd(), r.text].filter(Boolean).join(a.notes.trim() ? "\n" : "") } : a)) };
+      });
+      setDirty(true);
+    },
+  });
   const client = idx.clientByKey.get(m.ClientKey);
   const jobs = (idx.jobsByClient.get(m.ClientKey) || []).filter((j) => j.Status !== "Complete");
 
@@ -254,6 +276,16 @@ export function MeetingPage({ meetingKey, initial }: { meetingKey?: string; init
         })
       : {};
 
+  recReq.current = () => ({
+    title: t.name, when: latest.current.When, kind: KIND_NAMES[latest.current.Kind], attendees: latest.current.Attendees,
+    agenda: latest.current.agenda.map((a) => a.item).filter((x) => x.trim()), context: context(), style: prefs.style || undefined, model: prefs.model || undefined,
+  });
+  const dictate = (i: number) => {
+    if (rec.live) return;
+    dictating.current = i;
+    void voice.start({ id: Date.now(), mode: "dictate", kind: "email", draftKey: `${m.Key}#${i}`, clientKey: m.ClientKey, bodyAtStart: m.agenda[i]?.notes || "", start: 0, end: 0 });
+  };
+
   const tidy = async (notes: MeetingNote[] = attached) => {
     setBusy("tidy");
     setError(undefined);
@@ -323,19 +355,24 @@ export function MeetingPage({ meetingKey, initial }: { meetingKey?: string; init
 
   // Turn agreed actions into real tasks. Every action is listed for review first; the person ticks which ones to create. Creating twice can't make two (capture key).
   const loose = m.actions.map((a, i) => ({ a, i })).filter(({ a }) => a.text.trim() && !a.taskKey);
+  /** Make tasks from the chosen actions; returns the actions with their task links. Creating twice can't make two. */
+  const makeTasks = async (list: Action[], picks: number[], when: string) => {
+    const next = [...list]; let made = 0; const skipped: string[] = [];
+    for (const i of picks) {
+      const a = list[i]; if (!a || a.taskKey) continue; const key = newKey("T");
+      const existing = (data.tasks as Row[]).find((r) => String(r.CaptureKey || "").startsWith(`mtg:${m.Key}:${i}:`) && r.CaptureKey === (meetingActionTask(a, { key: m.Key, clientKey: m.ClientKey, title: t.name }, i, { user: user || "", now: "", taskKey: key }) as Row).CaptureKey);
+      if (existing) { next[i] = { ...a, taskKey: String(existing.Key) }; continue; }
+      const row = meetingActionTask(a, { key: m.Key, clientKey: m.ClientKey, title: `${t.name} on ${fmtDate(when.slice(0, 10))}` }, i, { user: user || "", now: new Date().toISOString(), taskKey: key });
+      if ("error" in row) { skipped.push(String(row.error)); continue; }
+      await create("Tasks", row); next[i] = { ...a, taskKey: key }; made++;
+    }
+    return { next, made, skipped };
+  };
   const toPlan = async () => {
     if (!review) return;
     setBusy("plan");
     try {
-      const next = [...m.actions]; let made = 0; const skipped: string[] = [];
-      for (const i of review) {
-        const a = m.actions[i]; const key = newKey("T");
-        const existing = (data.tasks as Row[]).find((r) => String(r.CaptureKey || "").startsWith(`mtg:${m.Key}:${i}:`) && r.CaptureKey === (meetingActionTask(a, { key: m.Key, clientKey: m.ClientKey, title: t.name }, i, { user: user || "", now: "", taskKey: key }) as Row).CaptureKey);
-        if (existing) { next[i] = { ...a, taskKey: String(existing.Key) }; continue; }
-        const row = meetingActionTask(a, { key: m.Key, clientKey: m.ClientKey, title: `${t.name} on ${fmtDate(m.When.slice(0, 10))}` }, i, { user: user || "", now: new Date().toISOString(), taskKey: key });
-        if ("error" in row) { skipped.push(String(row.error)); continue; }
-        await create("Tasks", row); next[i] = { ...a, taskKey: key }; made++;
-      }
+      const { next, made, skipped } = await makeTasks(m.actions, review, m.When);
       await persist({ actions: next });
       setReview(null);
       setNote(`${made} task${made === 1 ? "" : "s"} created.${skipped.length ? ` Not created: ${skipped[0]}` : ""} Nothing was sent to the client.`);
@@ -345,6 +382,35 @@ export function MeetingPage({ meetingKey, initial }: { meetingKey?: string; init
       setBusy("");
     }
   };
+  /** Save the checked notes from a recording into the meeting, and make tasks from the ticked actions. */
+  const saveRecap = async (r: MeetingRecap, ticked: number[]) => {
+    if (!client) { setError("Choose the client first, then save the notes."); return; }
+    setBusy("recap");
+    setError(undefined);
+    try {
+      const x = latest.current;
+      const agenda = mergeTopics(x.agenda, r.topics);
+      const actions = mergeActions(x.actions, r.actions);
+      const wanted = new Set(ticked.map((i) => r.actions[i]?.text.trim().toLowerCase()).filter(Boolean));
+      const picks = actions.map((a, i) => ({ a, i })).filter(({ a }) => !a.taskKey && wanted.has(a.text.trim().toLowerCase())).map(({ i }) => i);
+      const ins = r.insights || emptyInsights();
+      const insights = { ...x.insights };
+      for (const [k] of INSIGHT_LABELS) insights[k] = mergeDecisions(x.insights[k], ins[k] || []);
+      const patch: Partial<M> = {
+        agenda, decisions: mergeDecisions(x.decisions, r.decisions), Summary: x.Summary.trim() ? x.Summary : r.summary, insights, Status: "done",
+        AiFrom: notesSig({ agenda, Notes: x.Notes }, attached), AiAt: new Date().toISOString(),
+      };
+      const { next, made, skipped } = await makeTasks(actions, picks, x.When);
+      await persist({ ...patch, actions: next });
+      rec.close();
+      setNote(`Notes saved${made ? ` and ${made} task${made === 1 ? "" : "s"} made` : ""}.${skipped.length ? ` Not made: ${skipped[0]}` : ""} The recording isn't kept. Nothing was sent to the client.`);
+    } catch {
+      setError("Couldn't save the notes. Try again; they're still here.");
+    } finally {
+      setBusy("");
+    }
+  };
+
   const suggestions = suggestFromNotes(m.Notes || "").filter((s) => !m.actions.some((a) => a.text.trim().toLowerCase() === s.text.toLowerCase()));
   const progress = meetingProgress(m.actions, data.tasks as Row[]);
 
@@ -372,60 +438,68 @@ export function MeetingPage({ meetingKey, initial }: { meetingKey?: string; init
   };
 
   return (
-    <div className="page meeting-page">
-      <div className="page-head">
-        <div className="stack" style={{ gap: 4 }}>
-          <a href={client ? href("clients", client.Key, "activity") : "#/comms/meetings"} className="muted" style={{ fontSize: 13 }}>
-            ← {client ? `${client.Title}: meetings and calls` : "Meetings and calls"}
-          </a>
-          <h1>{t.name}{client ? `: ${client.Title}` : ""}</h1>
-        </div>
-        <div className="row-wrap" style={{ gap: 8 }}>
-          <span className="muted" style={{ fontSize: 13 }} role="status">{dirty ? "Not saved yet" : saved ? "Saved" : ""}</span>
-          <div className="seg" role="group" aria-label="Status">
-            <button type="button" aria-pressed={m.Status === "planned"} onClick={() => set({ Status: "planned" })}>Planned</button>
-            <button type="button" aria-pressed={m.Status === "done"} onClick={() => set({ Status: "done" })}>Done</button>
-          </div>
-        </div>
+    <div className="page meeting-page mt2">
+      <div className="mt-crumb">
+        <a href={client ? href("clients", client.Key, "activity") : "#/comms/all"}>← {client ? `${client.Title}: meetings and calls` : "Comms"}</a>
+        <span className={`mt-saved${dirty ? "" : saved ? " ok" : ""}`} role="status">{dirty ? "Not saved yet" : saved ? "Saved" : ""}</span>
+      </div>
+      <div className="mt-title">
+        <span className={`ch-ic k-${m.Kind === "call" ? "call" : "meeting"}`} aria-hidden="true"><Icon name={m.Kind === "call" ? "phone" : "calendar"} size={20} /></span>
+        <h1>{t.name}{client ? `: ${client.Title}` : ""}</h1>
       </div>
 
-      <section className="card pad stack" aria-labelledby="md-h">
-        <h2 id="md-h" className="composer-h">Details</h2>
-        <div className="form meeting-details">
-          <label>
-            Client
-            <select className="input" value={m.ClientKey} disabled={saved} onChange={(e) => set({ ClientKey: e.target.value, JobKey: "" })}>
-              <option value="">Choose…</option>
-              {data.clients.filter((c) => c.Status !== "Archived").map((c) => <option key={c.Key} value={c.Key}>{c.Title}</option>)}
-            </select>
-          </label>
-          <label>
-            About a job (optional)
-            <select className="input" value={m.JobKey} onChange={(e) => set({ JobKey: e.target.value })} disabled={!client}>
-              <option value="">Not about one job</option>
-              {jobs.map((j) => <option key={j.Key} value={j.Key}>{idx.serviceName.get(j.ServiceKey || "") || j.Title}{j.PeriodEnd ? ` · to ${fmtDate(j.PeriodEnd)}` : ""}</option>)}
-            </select>
-          </label>
-          <div className="stack" style={{ gap: 4 }}>
-            <span style={{ fontSize: 15 }}>How</span>
-            <div className="seg" role="group" aria-label="How">
-              {(Object.keys(KIND_NAMES) as MeetingKind[]).map((k) => (
-                <button key={k} type="button" aria-pressed={m.Kind === k} onClick={() => set({ Kind: k })}>{KIND_NAMES[k]}</button>
-              ))}
-            </div>
-          </div>
-          <label>When<input className="input" type="datetime-local" value={m.When} onChange={(e) => set({ When: e.target.value })} /></label>
-          <label>Length (minutes)<input className="input" type="number" min="5" step="5" value={m.Minutes} onChange={(e) => set({ Minutes: Number(e.target.value) || 0 })} /></label>
-          <label>{m.Kind === "meeting" ? "Where" : m.Kind === "video" ? "Link" : "Number"}<input className="input" value={m.Location} onChange={(e) => set({ Location: e.target.value })} /></label>
-          <label style={{ gridColumn: "1 / -1" }}>Who's there<input className="input" placeholder={client ? `e.g. ${[client.ContactPreferred || client.ContactFirst, client.ContactLast].filter(Boolean).join(" ") || "the client"}, you` : ""} value={m.Attendees} onChange={(e) => set({ Attendees: e.target.value })} /></label>
+      <section className="mt-props" aria-label="Details">
+        <div className="mt-prop">
+          <span className="mt-k"><Icon name="user" size={15} />Client</span>
+          {saved && client ? <a className="mt-v" href={href("clients", client.Key)}>{client.Title}</a> : (
+            <div className="mt-v"><WhoSearch value={m.ClientKey ? `c:${m.ClientKey}` : ""} categories={false} label="Client" onChange={(v) => set({ ClientKey: v.startsWith("c:") ? v.slice(2) : "", JobKey: "" })} /></div>
+          )}
         </div>
-        {!client && <p className="muted" style={{ margin: 0, fontSize: 13 }}>Choose the client, and the meeting saves itself.</p>}
+        <label className="mt-prop">
+          <span className="mt-k"><Icon name="check" size={15} />Status</span>
+          <select className="input mt-v" aria-label="Status" value={m.Status} onChange={(e) => set({ Status: e.target.value as M["Status"] })}>
+            <option value="planned">Planned</option><option value="done">Done</option>
+          </select>
+        </label>
+        <label className="mt-prop">
+          <span className="mt-k"><Icon name="calendar" size={15} />When</span>
+          <input className="input mt-v" type="datetime-local" aria-label="When" value={m.When} onChange={(e) => set({ When: e.target.value })} />
+        </label>
+        <label className="mt-prop">
+          <span className="mt-k"><Icon name="clock" size={15} />Length</span>
+          <span className="mt-v mt-len"><input className="input" type="number" min="5" step="5" aria-label="Length (minutes)" value={m.Minutes} onChange={(e) => set({ Minutes: Number(e.target.value) || 0 })} /> min</span>
+        </label>
+        <label className="mt-prop">
+          <span className="mt-k"><Icon name={m.Kind === "call" ? "phone" : "groups"} size={15} />How</span>
+          <select className="input mt-v" aria-label="How" value={m.Kind} onChange={(e) => set({ Kind: e.target.value as MeetingKind })}>
+            {(Object.keys(KIND_NAMES) as MeetingKind[]).map((k) => <option key={k} value={k}>{KIND_NAMES[k]}</option>)}
+          </select>
+        </label>
+        <label className="mt-prop">
+          <span className="mt-k"><Icon name={m.Kind === "meeting" ? "building" : "link"} size={15} />{m.Kind === "meeting" ? "Where" : m.Kind === "video" ? "Link" : "Number"}</span>
+          <input className="input mt-v" aria-label={m.Kind === "meeting" ? "Where" : m.Kind === "video" ? "Link" : "Number"} placeholder="Add" value={m.Location} onChange={(e) => set({ Location: e.target.value })} />
+        </label>
+        <label className="mt-prop">
+          <span className="mt-k"><Icon name="briefcase" size={15} />Job</span>
+          <select className="input mt-v" aria-label="About a job (optional)" value={m.JobKey} onChange={(e) => set({ JobKey: e.target.value })} disabled={!client}>
+            <option value="">Not about one job</option>
+            {jobs.map((j) => <option key={j.Key} value={j.Key}>{idx.serviceName.get(j.ServiceKey || "") || j.Title}{j.PeriodEnd ? ` · to ${fmtDate(j.PeriodEnd)}` : ""}</option>)}
+          </select>
+        </label>
+        <label className="mt-prop">
+          <span className="mt-k"><Icon name="groups" size={15} />Who's there</span>
+          <input className="input mt-v" aria-label="Who's there" placeholder={client ? `e.g. ${[client.ContactPreferred || client.ContactFirst, client.ContactLast].filter(Boolean).join(" ") || "the client"}, you` : "Add"} value={m.Attendees} onChange={(e) => set({ Attendees: e.target.value })} />
+        </label>
       </section>
+      {!client && <p className="muted" style={{ margin: 0, fontSize: 13 }}>Choose the client, and the meeting saves itself.</p>}
+
+      <RecorderBar rec={rec} kindName={m.Kind === "call" ? "call" : "meeting"} blocked={!client ? "Choose the client first" : voice.busy ? "Finish dictating first" : undefined} />
+      {rec.phase.s === "review" && <RecapReview recap={rec.phase.recap} busy={busy === "recap"} onSave={(r, ticked) => void saveRecap(r, ticked)} onDiscard={rec.close} />}
 
       <section className="card pad stack" aria-labelledby="ag-h">
         <div className="row-wrap" style={{ justifyContent: "space-between" }}>
           <h2 id="ag-h" className="composer-h">Agenda and notes</h2>
-          <span className="muted" style={{ fontSize: 13 }}>Type notes under each item as you go. Start a line with "Action:" or "Agreed:" to make tidying up easier.</span>
+          <span className="muted" style={{ fontSize: 13 }}>Type or dictate notes under each item. Start a line with "Action:" or "Agreed:" to make tidying up easier.</span>
         </div>
         <ol className="agenda">
           {m.agenda.map((a, i) => (
@@ -433,9 +507,13 @@ export function MeetingPage({ meetingKey, initial }: { meetingKey?: string; init
               <div className="agenda-head">
                 <span className="agenda-no" aria-hidden="true">{i + 1}</span>
                 <input className="input agenda-item" value={a.item} aria-label={`Agenda item ${i + 1}`} onChange={(e) => setItem(i, { item: e.target.value })} />
+                <button type="button" className={`iconbtn small mt-mic${voice.busy && dictating.current === i ? " on" : ""}`} aria-label={voice.phase.s === "recording" && dictating.current === i ? "Stop dictating" : `Dictate notes for ${a.item || `item ${i + 1}`}`}
+                  title={rec.live ? "Not while the meeting is being recorded" : "Speak and it's typed in under this item"} disabled={rec.live || (voice.busy && dictating.current !== i)}
+                  onClick={() => (voice.phase.s === "recording" && dictating.current === i ? voice.stop() : dictate(i))}><MicIcon size={14} /></button>
                 <button type="button" className="iconbtn small" aria-label={`Remove ${a.item || "item"}`} onClick={() => set({ agenda: m.agenda.filter((_, j) => j !== i) })}><Icon name="close" size={14} /></button>
               </div>
               <GrowText className="input agenda-notes" value={a.notes} placeholder="Notes" label={`Notes for ${a.item}`} onChange={(v) => setItem(i, { notes: v })} />
+              {voice.phase.s !== "idle" && dictating.current === i && <VoiceStatus voice={voice} />}
             </li>
           ))}
         </ol>
