@@ -65,8 +65,9 @@ test("the jobs at a stage are the ones the stage count is made of", () => {
 });
 
 test("saved widgets are read safely", () => {
-  assert.deepEqual(readWidgets(undefined), { bars: { on: false, services: [] }, cards: [] });
-  assert.deepEqual(readWidgets("junk"), { bars: { on: false, services: [] }, cards: [] });
-  assert.deepEqual(readWidgets({ bars: { on: true, services: ["VAT", "VAT", 3, ""] }, cards: ["ACCS_LTD", null] }), { bars: { on: true, services: ["VAT"] }, cards: ["ACCS_LTD"] });
+  assert.deepEqual(readWidgets(undefined), { bars: { on: false, services: [] }, cards: [], sections: [] });
+  assert.deepEqual(readWidgets("junk"), { bars: { on: false, services: [] }, cards: [], sections: [] });
+  assert.deepEqual(readWidgets({ bars: { on: true, services: ["VAT", "VAT", 3, ""] }, cards: ["ACCS_LTD", null], sections: ["week", "nope", "today", "week"] }),
+    { bars: { on: true, services: ["VAT"] }, cards: ["ACCS_LTD"], sections: ["week", "today"] });
   assert.deepEqual(readWidgets({ bars: { on: "yes" } }).bars.on, false);
 });

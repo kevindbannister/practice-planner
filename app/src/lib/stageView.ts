@@ -78,15 +78,31 @@ export function jobsAtStage(q: StageQuery, o: { jobs: Row[]; user: string; clien
 
 /* ---------- the widgets a person has added to Home ---------- */
 
-/** `bars`: the Stage progress widget and the types of work it shows. `cards`: a stage card for each of these types of work. */
-export type HomeWidgets = { bars: { on: boolean; services: string[] }; cards: string[] };
-export const NO_WIDGETS: HomeWidgets = { bars: { on: false, services: [] }, cards: [] };
+/** The other Home sections, each now a widget a person adds: in the order they show on the page. */
+export const SECTION_WIDGETS = [
+  ["today", "Today", "The work planned for today, as cards from the plan."],
+  ["decide", "Needs a decision", "Late work, missed plans, clients to speak to, and work on hold that needs a look."],
+  ["soon", "Due in the next 14 days", "Deadlines coming up, day by day."],
+  ["week", "This week", "Hours planned each day against the time you have."],
+  ["months", "Next 6 months", "Work due each month against the time you have."],
+  ["types", "Open work by type", "How many open jobs of each type, with how many are late or due within 30 days."],
+  ["checklists", "Checklists", "Checklists in progress."],
+  ["time", "Time to log", "Days with time still to record."],
+  ["projects", "Business projects to look at", "Your own business projects that need attention."],
+] as const;
+export type SectionWidget = (typeof SECTION_WIDGETS)[number][0];
+const SECTION_KEYS: readonly string[] = SECTION_WIDGETS.map(([k]) => k);
+
+/** `bars`: the Stage progress widget and the types of work it shows. `cards`: a stage card for each of these types of work.
+ *  `sections`: the other Home sections this person has added. */
+export type HomeWidgets = { bars: { on: boolean; services: string[] }; cards: string[]; sections: SectionWidget[] };
+export const NO_WIDGETS: HomeWidgets = { bars: { on: false, services: [] }, cards: [], sections: [] };
 
 const keys = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string" && x.length > 0 && x.length <= 80))].slice(0, 40) : []);
 
 export function readWidgets(raw: unknown): HomeWidgets {
-  if (!raw || typeof raw !== "object") return { bars: { on: false, services: [] }, cards: [] };
+  if (!raw || typeof raw !== "object") return { bars: { on: false, services: [] }, cards: [], sections: [] };
   const o = raw as Record<string, unknown>;
   const b = (o.bars && typeof o.bars === "object" ? o.bars : {}) as Record<string, unknown>;
-  return { bars: { on: b.on === true, services: keys(b.services) }, cards: keys(o.cards) };
+  return { bars: { on: b.on === true, services: keys(b.services) }, cards: keys(o.cards), sections: keys(o.sections).filter((k) => SECTION_KEYS.includes(k)) as SectionWidget[] };
 }

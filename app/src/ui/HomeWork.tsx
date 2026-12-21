@@ -9,7 +9,8 @@ import { stageAt } from "../lib/waiting";
 import { svcClass } from "../lib/serviceColour";
 import { GROUP_NAME, workGroupOf } from "../lib/invoicing";
 import { BANDS, BAND_LABEL, Band, Counts, DEFAULT_WINDOW, SCOPE_LABEL, START_KEY, Scope, StartRule, WorkGroup, accessFor, bandLink, bandsOf, bandsShown, emptyCounts, inScope, jobsForBand, nextOn, readStartRules, startRuleFor, tally } from "../lib/jobBands";
-import { HomeWidgets, StageView, countLevel, dueText, progressLevel, readWidgets, stageLink, stageView } from "../lib/stageView";
+import { SECTION_WIDGETS, SectionWidget, StageView, countLevel, dueText, progressLevel, stageLink, stageView } from "../lib/stageView";
+import { useHomeWidgets } from "./homeWidgetStore";
 import { Icon } from "./bits";
 import { readSetting, useData, useIndex } from "./data";
 import { useStaff } from "./staffKit";
@@ -40,7 +41,8 @@ const write = (user: string, s: Saved) => { try { localStorage.setItem(`${STORE}
 
 const ALL = "ALL";
 
-export function HomeWork() {
+/** `sections`: the other Home sections this person has added, drawn by the Home page and shown under the widgets. */
+export function HomeWork({ sections }: { sections?: React.ReactNode } = {}) {
   const { data, user } = useData();
   const idx = useIndex();
   const staff = useStaff();
@@ -137,12 +139,12 @@ export function HomeWork() {
         </span>
       </div>
       {until && view === "table" && <p className="hw-until-note">Every type is counting work due up to {fmtDate(until)}. Click the button again to go back to each type's own days.</p>}
+      <WorkDetailContext.Provider value={detail}>
       {jobs.length === 0 ? (
         <p className="muted hw-empty">
           {scope === "mine" ? "No work is assigned to you yet. Whoever does each stage is set on the client's Work tab." : scope === "jobs" ? "No jobs are yours yet. A job's owner is set on the job, or comes from the client's manager." : "No open work."}
         </p>
       ) : (
-        <WorkDetailContext.Provider value={detail}>
         <WorkDisplay view={view} bands={bands} items={[
           { key: ALL, name: allName, total: true, c: allCounts, days: win(ALL), ahead: ahead(ALL), onOpen: () => setOpen(ALL), link: (b: Band) => bandLink({ type: "", band: b, days: win(ALL), holds: includeHolds, scope }) },
           ...grouped.flatMap(([g, list]) => [
@@ -150,9 +152,9 @@ export function HomeWork() {
             ...list.map((t) => ({ key: t.key, name: t.name, serviceKey: t.key, c: t.c, days: win(t.key), ahead: ahead(t.key), onOpen: () => setOpen(t.key), link: (b: Band) => bandLink({ type: t.key, band: b, days: win(t.key), holds: includeHolds, scope }) })),
           ]),
         ]} />
-        <Widgets user={user || ""} services={stageTypes} />
-        </WorkDetailContext.Provider>
       )}
+      <Widgets user={user || ""} services={stageTypes} sections={sections} />
+      </WorkDetailContext.Provider>
       {open && (
         <Breakdown
           title={open === ALL ? `Breakdown by job type: ${allName.toLowerCase()}` : `Breakdown: ${idx.serviceName.get(open) || open}`}
@@ -172,26 +174,23 @@ export function HomeWork() {
 
 /* ---------- widgets a person adds under Work by type ---------- */
 
-const WIDGETS_STORE = "pp.home.widgets";
-const readMine = (user: string): HomeWidgets => { try { return readWidgets(JSON.parse(localStorage.getItem(`${WIDGETS_STORE}:${user}`) || "null")); } catch { return readWidgets(null); } };
-const keepMine = (user: string, w: HomeWidgets) => { try { localStorage.setItem(`${WIDGETS_STORE}:${user}`, JSON.stringify(w)); } catch { /* this visit only */ } };
-
 /** The widgets this person has added: Stage progress (one bar per type of work they choose) and a stage card for each type of work
  *  they pick. Kept for each person on this browser, like the rest of Work by type's settings. */
-function Widgets({ user, services }: { user: string; services: { key: string; name: string }[] }) {
+function Widgets({ user, services, sections }: { user: string; services: { key: string; name: string }[]; sections?: React.ReactNode }) {
   const d = useContext(WorkDetailContext);
-  const [w, setW] = useState<HomeWidgets>(() => readMine(user));
+  const [w, save] = useHomeWidgets(user);
   const [adding, setAdding] = useState(false);
   const [choosing, setChoosing] = useState(false);
-  useEffect(() => setW(readMine(user)), [user]);
-  const save = (next: HomeWidgets) => { setW(next); keepMine(user, next); };
   if (!d) return null;
   const known = new Set(services.map((s) => s.key));
   const nameOf = (k: string) => services.find((s) => s.key === k)?.name || k;
   const bars = w.bars.services.filter((k) => known.has(k));
   const cards = w.cards.filter((k) => known.has(k));
   const cardChoices = services.filter((s) => !cards.includes(s.key));
-  const nothing = !w.bars.on && !cards.length;
+  const nothing = !w.bars.on && !cards.length && !w.sections.length;
+  const sectionChoices = SECTION_WIDGETS.filter(([k]) => !w.sections.includes(k));
+  // added sections keep the page's own order, whatever order they were added in
+  const addSection = (k: SectionWidget) => save({ ...w, sections: SECTION_WIDGETS.map(([x]) => x).filter((x) => x === k || w.sections.includes(x)) });
   const toggleBar = (k: string) => save({ ...w, bars: { ...w.bars, services: bars.includes(k) ? bars.filter((x) => x !== k) : services.map((s) => s.key).filter((x) => x === k || bars.includes(x)) } });
   return (
     <section className="hw-widgets" aria-labelledby="hw-wid-h">
@@ -217,6 +216,14 @@ function Widgets({ user, services }: { user: string; services: { key: string; na
             {cardChoices.length
               ? <span className="hw-picks">{cardChoices.map((s) => <button key={s.key} type="button" className="hw-pick" onClick={() => save({ ...w, cards: [...cards, s.key] })}><span className={`hw-mark ${svcClass(s.key)}`} aria-hidden="true" />{s.name}</button>)}</span>
               : <p className="muted"><em>{services.length ? "Every type of work has a card." : "No type of work has stages set up yet."}</em></p>}
+          </div>
+          <div className="hw-wid-more">
+            <h3>More for Home</h3>
+            {sectionChoices.length
+              ? <ul className="hw-wid-list">{sectionChoices.map(([k, label, hint]) => (
+                  <li key={k}><span><strong>{label}</strong><span className="muted">{hint}</span></span><button type="button" className="btn small" aria-label={`Add ${label}`} onClick={() => addSection(k)}><Icon name="plus" size={14} /> Add</button></li>
+                ))}</ul>
+              : <p className="muted"><em>All of these are on the page.</em></p>}
           </div>
         </div>
       )}
@@ -247,6 +254,7 @@ function Widgets({ user, services }: { user: string; services: { key: string; na
           {cards.map((k) => <StageCard key={k} serviceKey={k} name={nameOf(k)} view={d.stages(k)} onRemove={() => save({ ...w, cards: cards.filter((x) => x !== k) })} />)}
         </div>
       )}
+      {sections}
     </section>
   );
 }

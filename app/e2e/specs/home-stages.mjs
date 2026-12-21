@@ -79,6 +79,22 @@ await page.getByRole('button', { name: `Remove the ${cardName} card` }).click();
 await page.getByRole('button', { name: 'Remove Stage progress' }).click(); await page.waitForTimeout(150);
 check('both can be removed', await page.locator('.hw-wid, .hw-scard').count() === 0);
 
+// the other Home sections are widgets now: none until added, then each can be removed
+check('Today and the other sections are not on Home until added', await page.locator('#today-h, #att-h, #soon-h, #week-h, #mon-h, #type-h').count() === 0);
+await page.getByRole('button', { name: 'Add a widget' }).click();
+await page.getByRole('button', { name: 'Add This week' }).click();
+await page.getByRole('button', { name: 'Add Today' }).click(); await page.waitForTimeout(200);
+check('added sections show, in the page order', (await page.locator('.home-wid h2').allInnerTexts()).map((x) => x.trim()).join('|') === 'Today|This week', (await page.locator('.home-wid h2').allInnerTexts()).join('|'));
+check('an added section is no longer offered', await page.getByRole('button', { name: 'Add Today' }).count() === 0);
+await page.getByRole('button', { name: 'Close the widget list' }).click();
+await page.locator('.home-wids').scrollIntoViewIfNeeded();
+await page.screenshot({ path: `${OUT}/home-stages-3.png`, fullPage: false });
+await page.reload(); await page.waitForTimeout(2500);
+check('added sections are remembered', await page.locator('#today-h').count() === 1 && await page.locator('#week-h').count() === 1);
+await page.getByRole('button', { name: 'Remove Today' }).click();
+await page.getByRole('button', { name: 'Remove This week' }).click(); await page.waitForTimeout(150);
+check('sections can be removed', await page.locator('.home-wid').count() === 0);
+
 check('no page errors', errs.length === 0, errs.slice(0, 3).join(' | '));
 console.log(results.join('\n'));
 await b.close();

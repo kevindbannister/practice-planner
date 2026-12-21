@@ -8928,3 +8928,18 @@ a.hw-pseg:hover, .hw-hl:focus-within .hw-pseg { outline: 2px solid var(--ink); o
 .hw-scount.late { color: var(--band-overdue); }
 .hw-scount.none { font-weight: 400; color: var(--muted); opacity: .6; }
 a.hw-scount:hover, .hw-hl:focus-within .hw-scount { background: color-mix(in srgb, var(--navy) 8%, transparent); }
+/* V45.36: the other Home sections are widgets too, added from Add a widget, each with its own × */
+.hw-wid-more { grid-column: 1 / -1; border-top: 1px solid var(--sep); padding-top: 14px; }
+.hw-wid-more h3 { margin: 0 0 6px; font-size: 15px; }
+.hw-wid-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 4px 20px; }
+.hw-wid-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--sep); }
+.hw-wid-list li > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 14px; }
+.hw-wid-list li .muted { font-size: 12.5px; }
+.home-wids { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
+.home-wid { position: relative; min-width: 0; }
+.home-wid.wide { grid-column: 1 / -1; }
+.home-wid > .card, .home-wid > section { margin: 0; }
+.home-wid-x { position: absolute; top: 10px; right: 10px; z-index: 2; }
+.home-wid .card-head, .home-wid > .card.pad > div:first-child, .home-wid > section > div:first-child { padding-right: 56px !important; }
+.home-wid:has(> .home-wid-x:only-child) { display: none; }
+@media (max-width: 900px) { .home-wids { grid-template-columns: 1fr; } }
