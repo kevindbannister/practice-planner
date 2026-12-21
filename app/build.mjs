@@ -2,12 +2,14 @@
 //   node build.mjs           production build
 //   node build.mjs --serve   local server on http://localhost:5173 with rebuilds
 //   node build.mjs --demo    build that talks to an in-browser fake SharePoint (for testing)
+//   node build.mjs --public-demo   the public demo site: the demo build, loaded with a made-up practice, with a banner
 import { build, context } from "esbuild";
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 const cp = cpSync;
 
 const serve = process.argv.includes("--serve");
-const demo = process.argv.includes("--demo") || serve;
+const publicDemo = process.argv.includes("--public-demo");
+const demo = process.argv.includes("--demo") || serve || publicDemo;
 
 rmSync("dist", { recursive: true, force: true });
 mkdirSync("dist", { recursive: true });
@@ -37,6 +39,17 @@ const VERSION = (readFileSync("src/version.ts", "utf8").match(/VERSION = "([^"]+
 const BUILD_ID = serve ? "" : (process.env.GITHUB_SHA ? process.env.GITHUB_SHA.slice(0, 12) : `local-${Date.now()}`);
 if (BUILD_ID) writeFileSync("dist/version.json", JSON.stringify({ version: VERSION, build: BUILD_ID }) + "\n");
 
+// The public demo site is kept out of search engines: a robots.txt, a meta tag and a response header
+if (publicDemo) {
+  writeFileSync("dist/robots.txt", "User-agent: *\nDisallow: /\n");
+  const html = readFileSync("dist/index.html", "utf8").replace(/(<meta charset[^>]*>)/, '$1\n  <meta name="robots" content="noindex, nofollow">');
+  writeFileSync("dist/index.html", html);
+  const cfg = JSON.parse(readFileSync("dist/staticwebapp.config.json", "utf8"));
+  cfg.globalHeaders["X-Robots-Tag"] = "noindex, nofollow";
+  cfg.navigationFallback.exclude.push("/robots.txt");
+  writeFileSync("dist/staticwebapp.config.json", JSON.stringify(cfg, null, 2) + "\n");
+}
+
 // The staff app is split: app.js holds what every page needs, and each area's page loads from chunks/ the first time it's opened.
 const options = {
   entryPoints: { app: "src/main.tsx" },
@@ -53,6 +66,7 @@ const options = {
   define: {
     "process.env.NODE_ENV": JSON.stringify(serve ? "development" : "production"),
     __DEMO__: JSON.stringify(demo),
+    __PUBLIC_DEMO__: JSON.stringify(publicDemo),
     __BUILD_ID__: JSON.stringify(BUILD_ID),
   },
   logLevel: "info",

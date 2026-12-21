@@ -8770,3 +8770,9 @@ a.mt-v:hover { text-decoration: underline; }
 
 /* V45.31 Comms holds Email: six view buttons in its menu, tightened so "Everything" and "Documents" fit */
 .rail-btns .rail-btn { gap: 4px; padding: 0 5px; font-size: 12px; }
+
+/* V45.32 public demo site: a small pill floating bottom right, over the app's own frame */
+.demo-banner { position: fixed; right: 16px; bottom: 44px; z-index: 900; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; max-width: min(520px, calc(100vw - 32px)); padding: 8px 8px 8px 14px; border-radius: 14px; background: #fff4d6; color: #3d3214; border: 1px solid #ead9a6; box-shadow: 0 6px 20px rgba(15, 30, 60, .16); font-size: 13px; line-height: 1.4; }
+.demo-banner span { flex: 1 1 220px; }
+.demo-banner .btn { background: #fff; color: #1b2433; }
+@media (max-width: 700px) { .demo-banner { bottom: calc(76px + env(safe-area-inset-bottom)); left: 12px; right: 12px; max-width: none; } }

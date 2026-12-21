@@ -10,12 +10,17 @@ import { Brand } from "./ui/bits";
 import { DataProvider } from "./ui/data";
 import { initNavPrefs } from "./ui/navPrefs";
 import { PageBoundary, recordProblem } from "./ui/ErrorBoundary";
+import { DEMO_META_KEY, DEMO_STORE_KEY, demoNeedsReset, readDemoMeta, shiftBundleDates } from "./lib/publicDemo";
+import { runImport, type Bundle } from "./lib/importer";
+import { VERSION } from "./version";
+import { DemoBanner } from "./ui/DemoBanner";
 
 // problems outside a screen (a failed background save, say) are noted too
 window.addEventListener("error", (e) => recordProblem(e.error || e.message, "window"));
 window.addEventListener("unhandledrejection", (e) => recordProblem(e.reason, "background task"));
 
 declare const __DEMO__: boolean;
+declare const __PUBLIC_DEMO__: boolean;
 
 const root = createRoot(document.getElementById("root")!);
 
@@ -47,7 +52,11 @@ async function start() {
   let userId = "";
 
   if (__DEMO__) {
-    graph = new FakeGraph("pp.demo");
+    // the public demo site starts each visitor on the made-up practice, and starts again after a day or a new version
+    const fresh = __PUBLIC_DEMO__ && demoNeedsReset(readDemoMeta(localStorage.getItem(DEMO_META_KEY)), VERSION, Date.now());
+    if (fresh) localStorage.clear();
+    graph = new FakeGraph(DEMO_STORE_KEY);
+    if (fresh) await seedPublicDemo(graph);
     (window as unknown as { __fakeGraph: Graph }).__fakeGraph = graph; // demo only: lets tests change the fake Outlook
     user = "Demo user";
     userId = "demo";
@@ -80,10 +89,22 @@ async function start() {
   root.render(
     <PageBoundary resetKey="app">
       <DataProvider store={new SharePointStore(graph)} user={user}>
+        {__PUBLIC_DEMO__ && <DemoBanner />}
         <App demo={__DEMO__} />
       </DataProvider>
     </PageBoundary>,
   );
+}
+
+/** Public demo only: creates the lists and loads the made-up practice, with its dates moved up to today. */
+async function seedPublicDemo(graph: Graph) {
+  root.render(<div className="center"><p className="muted">Setting up the demo practice…</p></div>);
+  const sample = (await import("./demo/samplePractice.json")).default as unknown as Bundle;
+  const store = new SharePointStore(graph);
+  await store.connect();
+  await store.ensureSchema();
+  await runImport(store, shiftBundleDates(sample, new Date()), () => undefined);
+  localStorage.setItem(DEMO_META_KEY, JSON.stringify({ version: VERSION, seededAt: Date.now() }));
 }
 
 start();

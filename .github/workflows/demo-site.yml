@@ -1,0 +1,53 @@
+name: Demo site
+
+# Builds the public demo site from main on every change, so it always matches what's live.
+# The demo is the app in demo mode: a made-up practice kept in each visitor's browser, no sign-in,
+# no server functions and nothing that can reach SharePoint, Outlook or client data.
+# It needs a second Azure Static Web App; put that site's deployment token in the GitHub secret
+# AZURE_STATIC_WEB_APPS_API_TOKEN_DEMO. Until the secret exists this workflow does nothing.
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: demo-site
+  cancel-in-progress: true
+
+jobs:
+  deploy_demo:
+    runs-on: ubuntu-latest
+    name: Build and deploy the demo site
+    env:
+      DEMO_TOKEN: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN_DEMO }}
+    steps:
+      - name: Check the demo site is set up
+        if: env.DEMO_TOKEN == ''
+        run: echo "::notice::No AZURE_STATIC_WEB_APPS_API_TOKEN_DEMO secret yet, so the demo site wasn't deployed."
+      - uses: actions/checkout@v4
+        if: env.DEMO_TOKEN != ''
+      - uses: actions/setup-node@v4
+        if: env.DEMO_TOKEN != ''
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      # The live workflow runs the type check and tests on the same commit; this only builds.
+      - name: Build the demo
+        if: env.DEMO_TOKEN != ''
+        working-directory: app
+        run: |
+          npm ci --no-audit --no-fund
+          node build.mjs --public-demo
+      - name: Deploy
+        if: env.DEMO_TOKEN != ''
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ env.DEMO_TOKEN }}
+          action: "upload"
+          app_location: "app/dist"
+          api_location: ""
+          output_location: ""
+          skip_app_build: true
