@@ -1,5 +1,5 @@
-// Renders the practice's home page content (see homeContent.ts). Text only: no HTML from the practice reaches the page.
-import { Inline, parseHome } from "./homeContent";
+// Renders the practice's home page content (see homeBlocks.ts). Text only: no HTML from the practice reaches the page.
+import { Inline, parseHome } from "./homeBlocks";
 
 const runs = (parts: Inline[]) => parts.map((p, i) => (p.href ? <a key={i} href={p.href} target="_blank" rel="noopener noreferrer">{p.text}</a> : <span key={i}>{p.text}</span>));
 const day = (iso: string) => { const d = new Date(`${iso}T12:00:00`); return isNaN(+d) ? iso : d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }); };

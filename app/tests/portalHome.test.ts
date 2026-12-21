@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseHome } from "../src/portal/homeContent";
+import { parseHome } from "../src/portal/homeBlocks";
 import { cs01ByClient } from "../src/lib/cosec";
 
 test("home content: headings, bullets, paragraphs, news newest first", () => {
