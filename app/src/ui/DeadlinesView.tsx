@@ -5,6 +5,7 @@ import { monthName, monthWeeks, shiftMonth } from "../lib/monthGrid";
 import { Job, Task, fmtDate, isOnHold, jobState, todayIso } from "../lib/domain";
 import { addDays } from "../lib/planning";
 import { ElementsLink, Icon, PlanTabs, href, useRoute } from "./bits";
+import { jobsAtStage, readStageQuery } from "../lib/stageView";
 import { BAND_LABEL, SCOPE_LABEL, START_KEY, jobsForBand, readBandQuery, readStartRules, readyOn, startRuleFor } from "../lib/jobBands";
 import { TypeFilter, useRememberedTypes } from "./TypeFilter";
 import { svcClass } from "../lib/serviceColour";
@@ -57,14 +58,18 @@ export function DeadlinesView() {
   // opened from a number on Home: just the jobs that number counted, worked out the same way
   const { query } = useRoute();
   const fromHome = useMemo(() => readBandQuery(query), [query]);
+  const fromStage = useMemo(() => (fromHome ? undefined : readStageQuery(query)), [query, fromHome]);
   const homeKeys = useMemo(() => {
+    if (fromStage) return new Set(jobsAtStage(fromStage, {
+      jobs: idx.allOpenJobs, user: user || "", clientOf: (k) => idx.clientByKey.get(k), stagesFor: (k) => idx.stagesByService.get(k) || [], clientStages: data.clientStages,
+    }).map((j) => String(j.Key)));
     if (!fromHome) return undefined;
     const rules = readStartRules(readSetting(data.settings, START_KEY));
     return new Set(jobsForBand(fromHome, {
       jobs: idx.allOpenJobs, user: user || "", today, clientOf: (k) => idx.clientByKey.get(k), stagesFor: (k) => idx.stagesByService.get(k) || [],
       clientStages: data.clientStages, ruleFor: (k) => startRuleFor(rules, k), groupOf: (k) => workGroupOf(k, data.services),
     }).map((j) => String(j.Key)));
-  }, [fromHome, idx, data.settings, data.clientStages, data.services, user, today]);
+  }, [fromHome, fromStage, idx, data.settings, data.clientStages, data.services, user, today]);
 
   const lines = useMemo(() => {
     const out: Line[] = [];
@@ -188,6 +193,20 @@ export function DeadlinesView() {
         <strong>Deadlines: {rangeText}{typeText}</strong>
         <span>Printed {fmtDate(today, { weekday: true })}{user ? ` by ${user}` : ""} · {shown.length} items</span>
       </div>
+      {fromStage && (
+        <div className="dl-from-home" role="status">
+          <span>
+            <strong>{shown.length} job{shown.length === 1 ? "" : "s"} at stage {fromStage.stage}{(() => { const t = (idx.stagesByService.get(fromStage.type) || []).find((x) => Number(x.StageNo) === fromStage.stage)?.Title; return t ? `, ${t}` : ""; })()}</strong>
+            {" · "}{idx.serviceName.get(fromStage.type) || fromStage.type}
+            {" · "}{SCOPE_LABEL[fromStage.scope].toLowerCase()}
+            <span className="muted"> · as counted on Home{homeKeys && homeKeys.size > shown.length ? ` · ${homeKeys.size - shown.length} more with no deadline, not listed here` : ""}</span>
+          </span>
+          <span className="row-wrap" style={{ gap: 8 }}>
+            <a className="btn small" href="#/"><Icon name="left" size={14} /> Back to Home</a>
+            <a className="btn small" href="#/plan/deadlines">Show all deadlines</a>
+          </span>
+        </div>
+      )}
       {fromHome && (
         <div className="dl-from-home" role="status">
           <span>
@@ -203,7 +222,7 @@ export function DeadlinesView() {
           </span>
         </div>
       )}
-      <div className={`row-wrap no-print${fromHome ? " dl-filters-off" : ""}`}>
+      <div className={`row-wrap no-print${(fromHome || fromStage) ? " dl-filters-off" : ""}`}>
         <div className="seg" role="group" aria-label="Show as">
           <button type="button" aria-pressed={layout === "list"} onClick={() => setLayout("list")}><Icon name="list" size={15} /> List</button>
           <button type="button" aria-pressed={layout === "calendar"} onClick={() => setLayout("calendar")}><Icon name="calendar" size={15} /> Calendar</button>
@@ -246,7 +265,7 @@ export function DeadlinesView() {
           <button type="button" className="btn primary" onClick={() => window.print()}><Icon name="print" />Print or PDF</button>
         </div>
       </div>
-      {!fromHome && <p className="muted no-print" style={{ margin: 0, fontSize: 13 }}>
+      {!(fromHome || fromStage) && <p className="muted no-print" style={{ margin: 0, fontSize: 13 }}>
         {shown.length} item{shown.length === 1 ? "" : "s"} due in {rangeText}{typeText}{late.length ? `, including ${late.length} late` : ""}{shown.some((l) => l.notBefore) ? `. ${shown.filter((l) => l.notBefore).length} can't be started yet (greyed)` : ""}.
         To save a PDF, choose Print or PDF and pick "Save as PDF".
       </p>}
@@ -269,11 +288,11 @@ export function DeadlinesView() {
           </p>
         </section>
       )}
-      {layout === "calendar" && !fromHome && (
+      {layout === "calendar" && !(fromHome || fromStage) && (
         <DeadlineCalendar lines={forCalendar} month={month} setMonth={setMonth} day={day} setDay={setDay} today={today}
           openLine={(l) => open(l.kind === "job" ? { kind: "job", key: l.key } : { kind: "task", key: l.key })} dayTable={table} />
       )}
-      {(layout === "list" || fromHome) && <>
+      {(layout === "list" || (fromHome || fromStage)) && <>
       {dueToday.length > 0 ? (
         <section className="card deadline-group deadline-today" aria-labelledby="dl-today">
           <div className="card-head">
@@ -282,7 +301,7 @@ export function DeadlinesView() {
           </div>
           <div className="table-wrap">{table(dueToday)}</div>
         </section>
-      ) : !fromHome && (
+      ) : !(fromHome || fromStage) && (
         <p className="muted no-print" style={{ margin: 0, fontSize: 13 }}>Nothing is due today.</p>
       )}
       {late.length > 0 && (
@@ -298,7 +317,7 @@ export function DeadlinesView() {
         </section>
       ))}
       </>}
-      {!shown.length && (layout === "list" || fromHome) && <div className="card empty">{fromHome ? "None of these jobs now. They may have been finished or moved since Home was opened." : <>Nothing due in {rangeText}{theGroup ? ` for ${theGroup.Title}` : ""}.</>}</div>}
+      {!shown.length && (layout === "list" || (fromHome || fromStage)) && <div className="card empty">{(fromHome || fromStage) ? "None of these jobs now. They may have been finished or moved since Home was opened." : <>Nothing due in {rangeText}{theGroup ? ` for ${theGroup.Title}` : ""}.</>}</div>}
     </div>
   );
 }

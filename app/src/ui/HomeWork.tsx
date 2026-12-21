@@ -2,13 +2,14 @@
 // (overdue, due very soon, due soon, OK, on hold). The chart button on a tile opens the breakdown, where the number of days can be
 // changed for that tile. A switch picks whose work is counted: for a partner everyone's or their own, for a manager the jobs they own
 // or their own work, for everyone else the work assigned to them. See lib/jobBands.ts for the rules.
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Row } from "../lib/schema";
 import { daysBetween, fmtDate, todayIso } from "../lib/domain";
 import { stageAt } from "../lib/waiting";
 import { svcClass } from "../lib/serviceColour";
 import { GROUP_NAME, workGroupOf } from "../lib/invoicing";
-import { BANDS, BAND_LABEL, Band, Counts, DEFAULT_WINDOW, SCOPE_LABEL, START_KEY, Scope, StartRule, WorkGroup, accessFor, bandLink, bandsOf, bandsShown, emptyCounts, inScope, nextOn, readStartRules, startRuleFor, tally } from "../lib/jobBands";
+import { BANDS, BAND_LABEL, Band, Counts, DEFAULT_WINDOW, SCOPE_LABEL, START_KEY, Scope, StartRule, WorkGroup, accessFor, bandLink, bandsOf, bandsShown, emptyCounts, inScope, jobsForBand, nextOn, readStartRules, startRuleFor, tally } from "../lib/jobBands";
+import { HomeWidgets, StageView, countLevel, dueText, progressLevel, readWidgets, stageLink, stageView } from "../lib/stageView";
 import { Icon } from "./bits";
 import { readSetting, useData, useIndex } from "./data";
 import { useStaff } from "./staffKit";
@@ -58,6 +59,7 @@ export function HomeWork() {
   const [open, setOpen] = useState<string | null>(null);
   const [view] = useWorkView();
   const [until, setUntil] = useState<string | undefined>(saved.until && saved.until >= today ? saved.until : undefined);
+  const [expanded, setExpanded] = useState<string | null>(null);
   useEffect(() => { write(user || "", { scope, holds: includeHolds, group: groupBy, order: orderBy, hide: hideEmpty, days, until }); }, [user, scope, includeHolds, groupBy, orderBy, hideEmpty, days, until]);
   // a role change (someone made a manager, say) can take away a view that was saved
   useEffect(() => { if (!access.scopes.includes(scope)) setScope(access.initial); }, [access, scope]);
@@ -91,6 +93,23 @@ export function HomeWork() {
     ? (["statutory", "other", "invoice"] as WorkGroup[]).map((g) => [g, withCounts.filter((t) => groupOf(t.key) === g)] as const).filter(([, l]) => l.length)
     : [["all", withCounts] as const].filter(([, l]) => l.length);
   const allCounts = tally(jobs, stagesFor, today, win(ALL), includeHolds, ruleFor);
+  // what the hover lists and the stage strips need: the jobs behind a number, and where each job of a type is
+  const detail: WorkDetail = {
+    today,
+    jobsIn: (key, b) => jobsForBand({ type: key === ALL ? "" : key, band: b, days: win(key), holds: includeHolds, scope }, {
+      jobs: idx.openJobs, user: user || "", today, clientOf: (k) => idx.clientByKey.get(k), stagesFor, clientStages: data.clientStages, ruleFor,
+    }),
+    stages: (key) => (key === ALL || !stagesFor(key).length ? null : stageView(jobs.filter((j) => String(j.ServiceKey || "") === key), stagesFor(key), today, includeHolds)),
+    stageHref: (key, no) => stageLink({ type: key, stage: no, scope, holds: includeHolds }),
+    clientName: (j) => String(idx.clientByKey.get(String(j.ClientKey || ""))?.Title || j.ClientName || j.Title || "Client"),
+    open: expanded, setOpen: setExpanded,
+  };
+  // the types of work that have stages set up, for the widgets: in the order Work by type shows them, then the rest by name
+  const stageTypes = useMemo(() => {
+    const shown = withCounts.map((t) => t.key);
+    const rest = [...idx.stagesByService.keys()].filter((k) => !shown.includes(k)).sort((a, b) => (idx.serviceName.get(a) || a).localeCompare(idx.serviceName.get(b) || b));
+    return [...shown, ...rest].filter((k) => stagesFor(k).length).map((k) => ({ key: k, name: idx.serviceName.get(k) || k }));
+  }, [withCounts.map((t) => t.key).join("|"), idx]); // eslint-disable-line react-hooks/exhaustive-deps
   const label = SCOPE_LABEL[scope === "everyone" ? "everyone" : scope];
   const allName = scope === "everyone" ? "All work" : label;
 
@@ -117,11 +136,13 @@ export function HomeWork() {
         ) : <span className="muted" style={{ fontSize: 13 }}>Showing {label.toLowerCase()}</span>}
         </span>
       </div>
+      {until && view === "table" && <p className="hw-until-note">Every type is counting work due up to {fmtDate(until)}. Click the button again to go back to each type's own days.</p>}
       {jobs.length === 0 ? (
         <p className="muted hw-empty">
           {scope === "mine" ? "No work is assigned to you yet. Whoever does each stage is set on the client's Work tab." : scope === "jobs" ? "No jobs are yours yet. A job's owner is set on the job, or comes from the client's manager." : "No open work."}
         </p>
       ) : (
+        <WorkDetailContext.Provider value={detail}>
         <WorkDisplay view={view} bands={bands} items={[
           { key: ALL, name: allName, total: true, c: allCounts, days: win(ALL), ahead: ahead(ALL), onOpen: () => setOpen(ALL), link: (b: Band) => bandLink({ type: "", band: b, days: win(ALL), holds: includeHolds, scope }) },
           ...grouped.flatMap(([g, list]) => [
@@ -129,6 +150,8 @@ export function HomeWork() {
             ...list.map((t) => ({ key: t.key, name: t.name, serviceKey: t.key, c: t.c, days: win(t.key), ahead: ahead(t.key), onOpen: () => setOpen(t.key), link: (b: Band) => bandLink({ type: t.key, band: b, days: win(t.key), holds: includeHolds, scope }) })),
           ]),
         ]} />
+        <Widgets user={user || ""} services={stageTypes} />
+        </WorkDetailContext.Provider>
       )}
       {open && (
         <Breakdown
@@ -144,6 +167,149 @@ export function HomeWork() {
         />
       )}
     </section>
+  );
+}
+
+/* ---------- widgets a person adds under Work by type ---------- */
+
+const WIDGETS_STORE = "pp.home.widgets";
+const readMine = (user: string): HomeWidgets => { try { return readWidgets(JSON.parse(localStorage.getItem(`${WIDGETS_STORE}:${user}`) || "null")); } catch { return readWidgets(null); } };
+const keepMine = (user: string, w: HomeWidgets) => { try { localStorage.setItem(`${WIDGETS_STORE}:${user}`, JSON.stringify(w)); } catch { /* this visit only */ } };
+
+/** The widgets this person has added: Stage progress (one bar per type of work they choose) and a stage card for each type of work
+ *  they pick. Kept for each person on this browser, like the rest of Work by type's settings. */
+function Widgets({ user, services }: { user: string; services: { key: string; name: string }[] }) {
+  const d = useContext(WorkDetailContext);
+  const [w, setW] = useState<HomeWidgets>(() => readMine(user));
+  const [adding, setAdding] = useState(false);
+  const [choosing, setChoosing] = useState(false);
+  useEffect(() => setW(readMine(user)), [user]);
+  const save = (next: HomeWidgets) => { setW(next); keepMine(user, next); };
+  if (!d) return null;
+  const known = new Set(services.map((s) => s.key));
+  const nameOf = (k: string) => services.find((s) => s.key === k)?.name || k;
+  const bars = w.bars.services.filter((k) => known.has(k));
+  const cards = w.cards.filter((k) => known.has(k));
+  const cardChoices = services.filter((s) => !cards.includes(s.key));
+  const nothing = !w.bars.on && !cards.length;
+  const toggleBar = (k: string) => save({ ...w, bars: { ...w.bars, services: bars.includes(k) ? bars.filter((x) => x !== k) : services.map((s) => s.key).filter((x) => x === k || bars.includes(x)) } });
+  return (
+    <section className="hw-widgets" aria-labelledby="hw-wid-h">
+      <div className="hw-wid-head">
+        <div>
+          <h2 id="hw-wid-h">Your widgets</h2>
+          <p className="muted">{nothing ? "Add a widget to see where each job is, stage by stage." : "Added by you, on this browser. Remove one with its ×."}</p>
+        </div>
+        <button type="button" className="btn small" aria-expanded={adding} aria-label={adding ? "Close the widget list" : "Add a widget"} onClick={() => setAdding(!adding)}>{adding ? "Close" : <><Icon name="plus" size={14} /> Add a widget</>}</button>
+      </div>
+      {adding && (
+        <div className="hw-wid-add" role="group" aria-label="Add a widget">
+          <div>
+            <h3>Stage progress</h3>
+            <p className="muted">One bar for each type of work, split by stage. You choose which types it shows.</p>
+            {w.bars.on
+              ? <p className="muted"><em>Already on the page</em></p>
+              : <button type="button" className="btn small" onClick={() => { save({ ...w, bars: { on: true, services: bars.length ? bars : services.slice(0, 4).map((s) => s.key) } }); setAdding(false); }}>Add Stage progress</button>}
+          </div>
+          <div>
+            <h3>Stages for a type of work</h3>
+            <p className="muted">A card listing every stage of one type of work, with the number of jobs at each. Add one for each type you want.</p>
+            {cardChoices.length
+              ? <span className="hw-picks">{cardChoices.map((s) => <button key={s.key} type="button" className="hw-pick" onClick={() => save({ ...w, cards: [...cards, s.key] })}><span className={`hw-mark ${svcClass(s.key)}`} aria-hidden="true" />{s.name}</button>)}</span>
+              : <p className="muted"><em>{services.length ? "Every type of work has a card." : "No type of work has stages set up yet."}</em></p>}
+          </div>
+        </div>
+      )}
+      {w.bars.on && (
+        <div className="hw-board hw-wid">
+          <div className="hw-wid-top">
+            <h3>Stage progress</h3>
+            <span className="row-wrap" style={{ gap: 6 }}>
+              <button type="button" className="btn small" aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>{choosing ? "Done" : `Choose types of work · ${bars.length} of ${services.length}`}</button>
+              <button type="button" className="iconbtn small" aria-label="Remove Stage progress" title="Remove" onClick={() => { save({ ...w, bars: { ...w.bars, on: false } }); setChoosing(false); }}><Icon name="close" size={14} /></button>
+            </span>
+          </div>
+          {choosing && (
+            <span className="hw-picks" role="group" aria-label="Types of work to show">
+              {services.map((s) => <button key={s.key} type="button" className="hw-pick" aria-pressed={bars.includes(s.key)} onClick={() => toggleBar(s.key)}><span className={`hw-mark ${svcClass(s.key)}`} aria-hidden="true" />{s.name}</button>)}
+            </span>
+          )}
+          {bars.length ? bars.map((k) => <ProgressRow key={k} serviceKey={k} name={nameOf(k)} view={d.stages(k)} />) : <p className="muted hw-strip-note">No types of work chosen. Use Choose types of work to pick some.</p>}
+          <ul className="hw-wid-key" aria-label="Key">
+            <li><i className="hw-psw" aria-hidden="true" />Darker is further through</li>
+            <li><i className="hw-psw wait" aria-hidden="true" />With the client</li>
+            <li><i className="hw-psw late" aria-hidden="true" />A job past its deadline</li>
+          </ul>
+        </div>
+      )}
+      {cards.length > 0 && (
+        <div className="hw-cards">
+          {cards.map((k) => <StageCard key={k} serviceKey={k} name={nameOf(k)} view={d.stages(k)} onRemove={() => save({ ...w, cards: cards.filter((x) => x !== k) })} />)}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** One type of work as a bar split into its stages, each piece as wide as the number of jobs at it. */
+function ProgressRow({ serviceKey, name, view }: { serviceKey: string; name: string; view: StageView | null }) {
+  const d = useContext(WorkDetailContext)!;
+  const cells = view?.cells.filter((c) => c.jobs.length) || [];
+  const late = cells.reduce((n, c) => n + c.late, 0);
+  const wait = cells.filter((c) => c.wait).reduce((n, c) => n + c.jobs.length, 0);
+  const of = view?.cells.length || 1;
+  return (
+    <div className="hw-prow">
+      <span className="hw-prow-name"><span className={`hw-mark ${svcClass(serviceKey)}`} aria-hidden="true" />{name}</span>
+      <span className="hw-pbar">
+        {cells.length ? cells.map((c, i) => {
+          const at = view!.cells.indexOf(c);
+          return (
+            <span key={c.no} className="hw-pseg-wrap" style={{ flexGrow: c.jobs.length }}>
+              <HoverJobs title={`${c.no}. ${c.title}${c.wait ? " · with the client" : ""} · ${c.jobs.length}`} jobs={() => c.jobs} href={d.stageHref(serviceKey, c.no)} side={i < cells.length / 2 ? "left" : "right"} wait={c.wait}>
+                <a className={`hw-pseg pl${progressLevel(at, of)}${c.late ? " late" : c.wait ? " wait" : ""}`} href={d.stageHref(serviceKey, c.no)}
+                  aria-label={`${name}, stage ${c.no}, ${c.title}: ${c.jobs.length}${c.wait ? ", with the client" : ""}${c.late ? `, ${c.late} late` : ""}. Show these jobs`}>{c.jobs.length}</a>
+              </HoverJobs>
+            </span>
+          );
+        }) : <span className="muted hw-bar-none">No open jobs</span>}
+      </span>
+      <span className="hw-prow-sum">{view?.total || 0} open{late ? ` · ${late} late` : ""}{wait ? ` · ${wait} with client` : ""}</span>
+    </div>
+  );
+}
+
+/** Every stage of one type of work, numbered, with the number of jobs at each. */
+function StageCard({ serviceKey, name, view, onRemove }: { serviceKey: string; name: string; view: StageView | null; onRemove: () => void }) {
+  const d = useContext(WorkDetailContext)!;
+  const late = view?.cells.reduce((n, c) => n + c.late, 0) || 0;
+  const wait = view?.cells.filter((c) => c.wait).reduce((n, c) => n + c.jobs.length, 0) || 0;
+  return (
+    <article className="hw-board hw-scard" aria-label={`Stages for ${name}`}>
+      <div className="hw-scard-head">
+        <span className={`hw-mark ${svcClass(serviceKey)}`} aria-hidden="true" />
+        <h3>{name}</h3>
+        <strong className="hw-scard-n" title="Open jobs">{view?.total || 0}</strong>
+        <button type="button" className="iconbtn small" aria-label={`Remove the ${name} card`} title="Remove" onClick={onRemove}><Icon name="close" size={14} /></button>
+      </div>
+      {(late > 0 || wait > 0) && <p className="muted hw-scard-sub">{[late ? `${late} late` : "", wait ? `${wait} with the client` : ""].filter(Boolean).join(" · ")}</p>}
+      <ol className="hw-slist">
+        {(view?.cells || []).map((c, i, all) => (
+          <li key={c.no} className={c.jobs.length ? "on" : ""}>
+            <span className="hw-sno">{c.no}</span>
+            <span className="hw-sname">{c.title}</span>
+            {c.late ? <i className="hw-flag late" title={`${c.late} late`} aria-hidden="true" /> : c.wait && c.jobs.length ? <i className="hw-flag wait" title="With the client" aria-hidden="true" /> : null}
+            {c.jobs.length
+              ? <HoverJobs title={`${c.no}. ${c.title} · ${c.jobs.length}`} jobs={() => c.jobs} href={d.stageHref(serviceKey, c.no)} side={i < all.length / 2 ? "left" : "right"} wait={c.wait}>
+                  <a className={`hw-scount${c.late ? " late" : ""}`} href={d.stageHref(serviceKey, c.no)} aria-label={`${c.title}: ${c.jobs.length}${c.late ? `, ${c.late} late` : ""}. Show these jobs`}>{c.jobs.length}</a>
+                </HoverJobs>
+              : <span className="hw-scount none" aria-label={`${c.title}: none`}>–</span>}
+          </li>
+        ))}
+      </ol>
+      {view && view.other.length > 0 && <p className="muted hw-scard-sub">{view.other.length} at a stage no longer set up</p>}
+      {!view?.total && <p className="muted hw-scard-sub">No open jobs.</p>}
+    </article>
   );
 }
 
@@ -168,21 +334,89 @@ export function WorkDisplay({ view, items, bands = BANDS }: { view: WorkView; it
   if (view === "cards") return <div className="hw-tiles">{items.map(({ key, heading, ...rest }) => heading ? <h3 key={key} className="hw-group-h">{rest.name}</h3> : <Tile key={key} {...rest} bands={bands} />)}</div>;
   if (view === "bars") return <BarsView items={items} bands={bands} />;
   if (view === "summary") return <SummaryView items={items} bands={bands} />;
+  const totalOf = (c: Counts) => bands.reduce((n, b) => n + c[b], 0);
+  const max = Math.max(1, ...items.filter((i) => !i.total && !i.heading).map((i) => totalOf(i.c)));
   return (
     <div className="hw-board">
-      <table className="hw-grid">
+      <table className="hw-grid hw-grid2">
         <caption className="sr-only">Open jobs by type of work and how close their deadlines are</caption>
         <thead>
           <tr>
             <th scope="col">Type of work</th>
-            {bands.map((b) => <th key={b} scope="col" className="num">{BAND_LABEL[b]}</th>)}
+            <th scope="col" className="mixcol"><span className="sr-only">Mix</span></th>
+            {bands.map((b) => <th key={b} scope="col" className="num"><span className="hw-h"><i className={`hw-sw ${b}`} aria-hidden="true" />{BAND_LABEL[b]}</span></th>)}
             <th scope="col" className="ahead">Looking ahead</th>
           </tr>
         </thead>
         <tbody>{items.map(({ key, heading, ...rest }) => heading
-          ? <tr key={key} className="hw-group-row"><th scope="colgroup" colSpan={bands.length + 2}>{rest.name}</th></tr>
-          : <Line key={key} {...rest} bands={bands} />)}</tbody>
+          ? <tr key={key} className="hw-group-row"><th scope="colgroup" colSpan={bands.length + 3}>{rest.name}</th></tr>
+          : <Line key={key} itemKey={key} {...rest} bands={bands} width={rest.total ? 1 : totalOf(rest.c) / max} />)}</tbody>
       </table>
+    </div>
+  );
+}
+
+/** What the table needs to list the jobs behind a number and to open a type into its stages. Home provides it; the preview of
+ *  the layout in Settings doesn't, so there the numbers and names are plain. */
+export type WorkDetail = {
+  today: string; jobsIn: (key: string, b: Band) => Row[]; stages: (key: string) => StageView | null; stageHref: (key: string, no: number) => string;
+  clientName: (job: Row) => string; open: string | null; setOpen: (key: string | null) => void;
+};
+const WorkDetailContext = createContext<WorkDetail | null>(null);
+
+/** A list that opens over the page while the pointer is on its trigger (or the trigger has focus): the first five jobs and a
+ *  link to all of them. The list is only worked out when it opens. */
+function HoverJobs({ title, jobs, href, side = "right", wait, children }: { title: string; jobs: () => Row[]; href?: string; side?: "left" | "right"; wait?: boolean; children: React.ReactNode }) {
+  const d = useContext(WorkDetailContext);
+  const [open, setOpen] = useState(false);
+  const list = open && d ? jobs() : [];
+  return (
+    <span className="hw-hl" onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)} onFocus={() => setOpen(true)}
+      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOpen(false); }} onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}>
+      {children}
+      {open && d && list.length > 0 && (
+        <span className={`hw-pop ${side}`} role="group" aria-label={title}>
+          <span className="hw-pop-h">{title}</span>
+          {list.slice(0, 5).map((j) => {
+            const due = dueText(j, d.today);
+            return (
+              <a key={String(j.Key)} className="hw-pop-row" href={`#/clients/${encodeURIComponent(String(j.ClientKey || ""))}/work`}>
+                <span className="hw-pop-name">{d.clientName(j)}</span>
+                <span className={`hw-pop-when${due.late ? " late" : wait ? " wait" : ""}`}>{due.text}</span>
+              </a>
+            );
+          })}
+          {href && <a className="hw-pop-more" href={href}>{list.length > 5 ? `Show all ${list.length}` : "Open as a list"}</a>}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** Where each job of a type of work is: a block for every stage with the number of jobs at it, darker for more, a red dot where
+ *  one is past its deadline and an amber one where the work is with the client. Point at a block for the clients. */
+export function StageStrip({ serviceKey, name, view }: { serviceKey: string; name: string; view: StageView }) {
+  const d = useContext(WorkDetailContext);
+  const n = view.cells.length;
+  const max = Math.max(1, ...view.cells.map((c) => c.jobs.length));
+  return (
+    <div className="hw-strip-box">
+      <div className="hw-strip" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
+        {view.cells.map((c, i) => {
+          const lv = countLevel(c.jobs.length, max);
+          const label = `${name}, stage ${c.no}, ${c.title}: ${c.jobs.length} job${c.jobs.length === 1 ? "" : "s"}${c.wait ? ", with the client" : ""}${c.late ? `, ${c.late} late` : ""}`;
+          const block = c.jobs.length && d
+            ? <a className={`hw-blk lv${lv}`} href={d.stageHref(serviceKey, c.no)} aria-label={`${label}. Show these jobs`}>{c.jobs.length}{c.late ? <i className="hw-flag late" aria-hidden="true" /> : c.wait ? <i className="hw-flag wait" aria-hidden="true" /> : null}</a>
+            : <span className="hw-blk empty" aria-label={label} />;
+          return (
+            <span key={c.no} className="hw-stage">
+              {c.jobs.length ? <HoverJobs title={`${c.no}. ${c.title}${c.wait ? " · with the client" : ""} · ${c.jobs.length}`} jobs={() => c.jobs} href={d?.stageHref(serviceKey, c.no)} side={i < n / 2 ? "left" : "right"} wait={c.wait}>{block}</HoverJobs> : block}
+              <span className={`hw-stage-name${c.wait ? " wait" : ""}`} title={`${c.no}. ${c.title}`}>{c.no}. {c.title}</span>
+            </span>
+          );
+        })}
+      </div>
+      {view.other.length > 0 && <p className="muted hw-strip-note">{view.other.length} more at a stage this type of work no longer has.</p>}
     </div>
   );
 }
@@ -320,33 +554,62 @@ function SummaryView({ items, bands }: { items: Item[]; bands: Band[] }) {
   );
 }
 
-/** One type of work as a row: its counts in each band as pills (coloured when there is any), a thin bar showing the mix, and the
- *  look-ahead, which opens the breakdown where it can be changed. */
-function Line({ name, serviceKey, slot, total, c, ahead: aheadLabel, onOpen, bands, link }: { name: string; serviceKey?: string; slot?: number; total?: boolean; c: Counts; ahead: string; onOpen: () => void; bands: Band[]; link?: (b: Band) => string }) {
+/** One type of work as a row: a bar whose length is how much work it has (split by band), its count in each band (coloured only
+ *  for overdue and due very soon; point at one for the first five jobs), and the look-ahead, which opens the breakdown. On Home
+ *  the name opens the row into its stages. */
+function Line({ itemKey, name, serviceKey, slot, total, c, ahead: aheadLabel, onOpen, bands, link, width }: { itemKey: string; name: string; serviceKey?: string; slot?: number; total?: boolean; c: Counts; ahead: string; onOpen: () => void; bands: Band[]; link?: (b: Band) => string; width: number }) {
+  const d = useContext(WorkDetailContext);
   const sum = bands.reduce((n, b) => n + c[b], 0);
+  const canOpen = !!d && !total && !!serviceKey;
+  const isOpen = canOpen && d!.open === itemKey;
+  const view = isOpen ? d!.stages(itemKey) : null;
+  const nameBits = (
+    <>
+      {total ? <span className="hw-mark total" aria-hidden="true"><Icon name="layout" size={13} /></span> : <span className={`hw-mark ${markClass(serviceKey, slot)}`} aria-hidden="true" />}
+      <span className="hw-type-name">{name}</span>
+      <span className="hw-type-sum" title="Jobs counted in the bands for this look-ahead">{sum}</span>
+    </>
+  );
   return (
-    <tr className={`hw-row${total ? " total" : ""}`}>
-      <th scope="row">
-        <span className="hw-type">
-          {total ? <span className="hw-mark total" aria-hidden="true"><Icon name="layout" size={13} /></span> : <span className={`hw-mark ${markClass(serviceKey, slot)}`} aria-hidden="true" />}
-          <span className="hw-type-name">{name}</span>
-          <span className="hw-type-sum" title="Jobs counted in the bands for this look-ahead">{sum} shown</span>
-        </span>
-        <span className="hw-mix" aria-hidden="true">
-          {sum ? bands.filter((b) => c[b]).map((b) => <span key={b} className={`hw-seg ${b}`} style={{ flexGrow: c[b] }} />) : null}
-        </span>
-      </th>
-      {bands.map((b) => (
-        <td key={b} className="num" data-label={BAND_LABEL[b]}>
-          {c[b] ? <Count n={c[b]} href={link?.(b)} className={`hw-cell ${b} on`} label={`${name}, ${BAND_LABEL[b].toLowerCase()}`}>{c[b]}</Count> : <span className="hw-cell-none" aria-label={`${name}, ${BAND_LABEL[b].toLowerCase()}: none`} />}
+    <>
+      <tr className={`hw-row${total ? " total" : ""}${isOpen ? " open" : ""}`}>
+        <th scope="row">
+          {canOpen
+            ? <button type="button" className="hw-type hw-open" aria-expanded={isOpen} onClick={() => d!.setOpen(isOpen ? null : itemKey)} title={isOpen ? "Close the stages" : "Show where each job is, stage by stage"}>
+                <span className="hw-chev" aria-hidden="true"><Icon name={isOpen ? "down" : "right"} size={12} /></span>{nameBits}
+              </button>
+            : <span className={`hw-type${d && !total ? " hw-type-pad" : ""}`}>{nameBits}</span>}
+        </th>
+        <td className="mixcol" aria-hidden="true">
+          <span className="hw-lenbar" style={{ width: `${Math.max(sum ? 3 : 0, width * 100)}%` }}>
+            {bands.filter((b) => c[b]).map((b) => <span key={b} className={`hw-lseg ${b}`} style={{ flexGrow: c[b] }} />)}
+          </span>
         </td>
-      ))}
-      <td className="ahead">
-        <button type="button" className="hw-ahead" onClick={onOpen} aria-label={`${name}: ${aheadLabel}. Open the breakdown`} title="Breakdown, and how far ahead to look">
-          <Icon name="chart" size={14} /><span>{aheadLabel}</span>
-        </button>
-      </td>
-    </tr>
+        {bands.map((b, i) => {
+          const label = `${name}, ${BAND_LABEL[b].toLowerCase()}`;
+          const count = c[b]
+            ? <Count n={c[b]} href={link?.(b)} className={`hw-n ${b}`} label={label}>{c[b]}</Count>
+            : <span className="hw-n none" aria-label={`${label}: none`}>–</span>;
+          return (
+            <td key={b} className="num" data-label={BAND_LABEL[b]}>
+              {c[b] && d ? <HoverJobs title={`${name} · ${BAND_LABEL[b]} · ${c[b]}`} jobs={() => d.jobsIn(itemKey, b)} href={link?.(b)} side={i < 2 ? "left" : "right"}>{count}</HoverJobs> : count}
+            </td>
+          );
+        })}
+        <td className="ahead">
+          <button type="button" className="hw-ahead2" onClick={onOpen} aria-label={`${name}: ${aheadLabel}. Open the breakdown`} title="Breakdown, and how far ahead to look">{aheadLabel}</button>
+        </td>
+      </tr>
+      {isOpen && (
+        <tr className="hw-x">
+          <td colSpan={bands.length + 3}>
+            {view && view.total
+              ? <StageStrip serviceKey={itemKey} name={name} view={view} />
+              : <p className="muted hw-strip-note">{view ? "No open jobs of this type." : "This type of work has no stages set up."}</p>}
+          </td>
+        </tr>
+      )}
+    </>
   );
 }
 

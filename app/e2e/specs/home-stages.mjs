@@ -1,0 +1,84 @@
+// Home › Work by type: a count lists its first five jobs on hover; a type's name opens its stage strip; a stage lists its jobs on
+// Deadlines. Your widgets: Stage progress (choose the types of work) and a stage card for a type, both removable and remembered.
+import { boot, url } from '../harness.mjs';
+const results = []; const check = (n, ok, x = '') => results.push(`${ok ? 'PASS' : 'FAIL'} ${n}${x ? ` — ${x}` : ''}`);
+const { b, page, errs } = await boot({ width: 1440, height: 1000 });
+const OUT = process.env.E2E_OUT || '/tmp';
+
+await page.goto(url('#/')); await page.waitForTimeout(2500);
+await page.locator('#hw-h').waitFor({ timeout: 10000 }).catch(() => {});
+check('Work by type shows', await page.locator('#hw-h').count() === 1, String(await page.getByRole('heading', { name: 'Work by type' }).count()));
+// a count with jobs behind it
+const count = page.locator('.hw-grid2 a.hw-n').first();
+check('there is a count to point at', await count.count() === 1);
+await count.hover(); await page.waitForTimeout(300);
+const pop = page.locator('.hw-pop');
+const rows = await pop.locator('.hw-pop-row').count();
+check('pointing at a count lists up to five jobs', rows >= 1 && rows <= 5, String(rows));
+check('the list ends with a link to them all', await pop.locator('.hw-pop-more').count() === 1);
+await page.mouse.move(5, 5); await page.waitForTimeout(200);
+check('the list closes when the pointer leaves', await page.locator('.hw-pop').count() === 0);
+
+// open a type with stages into its strip
+const opener = page.locator('button.hw-open').first();
+const name = (await opener.locator('.hw-type-name').innerText()).trim();
+await opener.click(); await page.waitForTimeout(300);
+check('the name opens the row', await opener.getAttribute('aria-expanded') === 'true');
+const strip = page.locator('.hw-x');
+check('the open row shows its stages or says why not', await strip.count() === 1 && ((await strip.locator('.hw-stage').count()) > 0 || /stages|open jobs/.test(await strip.innerText())), name);
+await page.screenshot({ path: `${OUT}/home-stages-1.png`, fullPage: false });
+// find a type with a strip, and follow a stage to Deadlines
+let blk = page.locator('a.hw-blk').first();
+for (let i = 0; i < 12 && await blk.count() === 0; i++) {
+  const o = page.locator('button.hw-open').nth(i);
+  if (await o.count() === 0) break;
+  await o.click(); await page.waitForTimeout(200); blk = page.locator('a.hw-blk').first();
+}
+check('a stage block with jobs is there', await blk.count() === 1);
+if (await blk.count()) {
+  const n = Number((await blk.innerText()).trim());
+  await blk.hover(); await page.waitForTimeout(250);
+  check('pointing at a stage lists its clients', await page.locator('.hw-pop .hw-pop-row').count() === Math.min(5, n));
+  await blk.click(); await page.waitForTimeout(1500);
+  const bar = page.locator('.dl-from-home');
+  const t = await bar.innerText().catch(() => '');
+  check('the stage opens Deadlines with just its jobs', /at stage \d/.test(t), t.split('\n')[0]);
+  const listed = await page.locator('.dl-from-home strong').innerText();
+  const more = /(\d+) more with no deadline/.exec(t);
+  check('the list matches the count on Home', Number(/^(\d+)/.exec(listed)[1]) + (more ? Number(more[1]) : 0) === n, `${listed} vs ${n}`);
+  await page.goto(url('#/')); await page.waitForTimeout(1500);
+}
+
+// widgets
+check('no widgets to start with', await page.locator('.hw-wid, .hw-scard').count() === 0);
+await page.getByRole('button', { name: 'Add a widget' }).click();
+await page.getByRole('button', { name: 'Add Stage progress' }).click(); await page.waitForTimeout(200);
+check('Stage progress is added', await page.locator('.hw-wid').count() === 1);
+const prows = await page.locator('.hw-prow').count();
+check('it starts with some types of work', prows >= 1 && prows <= 4, String(prows));
+await page.locator('.hw-wid-top button', { hasText: 'Choose types of work' }).click();
+const picks = page.locator('.hw-wid .hw-pick');
+const first = picks.first(); const was = await first.getAttribute('aria-pressed');
+await first.click(); await page.waitForTimeout(150);
+check('choosing a type changes the bars', (await page.locator('.hw-prow').count()) === prows + (was === 'true' ? -1 : 1));
+await page.getByRole('button', { name: 'Add a widget' }).click();
+check('Stage progress shows as already added', /Already on the page/.test(await page.locator('.hw-wid-add').innerText()));
+const cardPick = page.locator('.hw-wid-add .hw-pick').first();
+const cardName = (await cardPick.innerText()).trim();
+await cardPick.click(); await page.waitForTimeout(150);
+check('a stage card is added', await page.locator('.hw-scard').count() === 1 && (await page.locator('.hw-scard h3').innerText()).trim() === cardName, cardName);
+check('the card lists every stage, numbered', await page.locator('.hw-scard .hw-slist li').count() >= 1);
+check('a carded type is no longer offered', !(await page.locator('.hw-wid-add .hw-pick').allInnerTexts()).map((x) => x.trim()).includes(cardName));
+await page.getByRole('button', { name: 'Close the widget list' }).click();
+check('the widget list closes', await page.locator('.hw-wid-add').count() === 0);
+await page.locator('.hw-widgets').scrollIntoViewIfNeeded();
+await page.screenshot({ path: `${OUT}/home-stages-2.png`, fullPage: false });
+await page.reload(); await page.waitForTimeout(2500);
+check('widgets are remembered', await page.locator('.hw-wid').count() === 1 && await page.locator('.hw-scard').count() === 1);
+await page.getByRole('button', { name: `Remove the ${cardName} card` }).click();
+await page.getByRole('button', { name: 'Remove Stage progress' }).click(); await page.waitForTimeout(150);
+check('both can be removed', await page.locator('.hw-wid, .hw-scard').count() === 0);
+
+check('no page errors', errs.length === 0, errs.slice(0, 3).join(' | '));
+console.log(results.join('\n'));
+await b.close();
