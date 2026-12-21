@@ -114,3 +114,12 @@ a, .px-link { color: var(--p-primary); }
 .px-contact { white-space: pre-wrap; }
 .px-footer a { color: var(--p-primary); }
 .px-header .px-btn.ghost { color: var(--p-header-ink); border-color: var(--p-header-ink); }
+
+/* V45.33 the practice's own home page content */
+.px-home h2 { font-size: 1.1rem; margin: 0 0 6px; }
+.px-home p, .px-home ul { margin: 0 0 10px; }
+.px-home > :last-child { margin-bottom: 0; }
+.px-news-list { list-style: none; padding: 0; }
+.px-news-list li { padding: 6px 0; border-top: 1px solid rgba(0,0,0,.08); }
+.px-news-list li:first-child { border-top: 0; }
+.px-news-list time { font-weight: 600; margin-right: 6px; }

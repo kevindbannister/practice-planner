@@ -29,7 +29,7 @@ export const LISTS: ListDef[] = [
       t("Key", true), t("Kind"), t("Status"), t("CompanyNumber", true), t("CHAuthCode"), t("SIC"),
       t("Incorporated"), t("Engaged"), t("DateOfBirth"), t("YearEnd"),
       t("ContactTitle"), t("ContactFirst"), t("ContactPreferred"), t("ContactLast"),
-      t("Email"), t("Mobile"), t("Phone"), t("ContactPreference"),
+      t("Email"), t("Email2"), t("EmailUse"), t("CS01ByClient"), t("Mobile"), t("Phone"), t("ContactPreference"),
       note("HomeAddress"), note("TradingAddress"), note("RegisteredOffice"),
       t("Partner"), t("Manager"), t("UTR"), t("CTUTR"), t("NINumber"), t("VATNumber"), t("VATRegistered"),
       t("MTDServices"), t("PAYERef"), t("AccountsOfficeRef"), t("XeroId"), t("XamaId"), t("XamaStatus"),
@@ -97,6 +97,7 @@ export const LISTS: ListDef[] = [
       n("ActualHours"), n("RemainingHours"), n("ReadyHours"), t("ReadyNote"), n("Fee"), t("FeePeriod"), t("Source"), t("EngagerClient"), note("Notes"),
       t("HoldReason"), t("HoldUntil"), t("HeldOn"), t("HoldKind"), t("LastChased"), n("ChaseCount"), note("ChaseLog"), note("CardNote"),
       t("WaitingSince"), t("SpeakOn"), n("FinaliseHours"), t("PreparedOn"), n("PreparedHours"), n("DayOrder"), t("StartTime"), t("TimeSkipped"), t("InvoiceNeeded"), t("ChecklistStatus"), t("PracticeId", true),
+      t("SnoozeUntil"), t("SnoozeReason"),
     ],
   },
   {
@@ -113,7 +114,7 @@ export const LISTS: ListDef[] = [
       t("DueDate"), t("Status"), t("CompletedDate"), note("Notes"), t("HoldReason"), t("HoldUntil"), t("HeldOn"), t("HoldKind"), note("CardNote"),
       n("DayOrder"), note("Subtasks"), t("StartTime"), n("ActualHours"), n("RemainingHours"), n("ReadyHours"), t("ReadyNote"), t("TimeSkipped"), t("ProjectKey"), t("RoutineKey"), t("RoutineDate"), t("PracticeId", true),
       // Unified task model (lib/work/model.ts). All optional: old rows work without them.
-      note("Description"), t("Area", true), t("ParentTaskKey", true), t("JobKey", true), t("MeetingKey", true), t("OwnerType"), t("AssignedUser", true), t("AssignedContact"), t("ExternalParty"), t("InternalOwner"), t("CreatedBy"), t("Created"), t("Updated"), t("Priority"), t("InternalTargetDate"), t("ClientAgreedDate"), n("EstimateMinutes"), n("RemainingMinutes"), t("CompletedBy"), note("BlockedReason"), t("WaitingSince"), t("FollowUpDate"), t("RecurrenceRule"), t("PrivacyLevel"), t("Tags"), n("Version"), t("CaptureKey", true), t("PortalRequestId", true), t("SeriesKey", true),
+      note("Description"), t("Area", true), t("ParentTaskKey", true), t("JobKey", true), t("MeetingKey", true), t("OwnerType"), t("AssignedUser", true), t("AssignedContact"), t("ExternalParty"), t("InternalOwner"), t("CreatedBy"), t("Created"), t("Updated"), t("Priority"), t("InternalTargetDate"), t("StartDate"), t("ClientAgreedDate"), n("EstimateMinutes"), n("RemainingMinutes"), t("CompletedBy"), note("BlockedReason"), t("WaitingSince"), t("FollowUpDate"), t("RecurrenceRule"), t("PrivacyLevel"), t("Tags"), n("Version"), t("CaptureKey", true), t("PortalRequestId", true), t("SeriesKey", true),
       // a task that isn't for a client: the practice's own category for it (Admin, Marketing, Sales...; Settings > Task categories)
       t("Category"),
     ],

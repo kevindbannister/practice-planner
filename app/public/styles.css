@@ -8776,3 +8776,31 @@ a.mt-v:hover { text-decoration: underline; }
 .demo-banner span { flex: 1 1 220px; }
 .demo-banner .btn { background: #fff; color: #1b2433; }
 @media (max-width: 700px) { .demo-banner { bottom: calc(76px + env(safe-area-inset-bottom)); left: 12px; right: 12px; max-width: none; } }
+
+/* V45.33 snoozed jobs: the count in the Jobs totals (press to show them) and the snooze form */
+button.jb-stat.jb-snz { font: inherit; text-align: left; cursor: pointer; color: inherit; }
+button.jb-stat.jb-snz[aria-pressed="true"] { background: var(--blue-soft, #e6edf7); border-color: var(--blue-line, #c8d6ea); }
+.jb-qm.jb-snzf { width: 260px; gap: 8px; padding: 12px; }
+.jb-snzf .btn[aria-pressed="true"] { background: var(--blue-soft, #e6edf7); border-color: var(--blue-line, #c8d6ea); }
+
+/* V45.33 deadline calendar (Plan › Deadlines › Calendar): one month, up to three deadlines a day */
+.dl-cal-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dl-cal-head h2 { margin: 0; min-width: 170px; text-align: center; }
+.dl-cal-grid { width: 100%; min-width: 640px; border-collapse: collapse; table-layout: fixed; }
+.dl-cal-grid th { font-size: 12px; font-weight: 600; color: var(--muted); text-align: left; padding: 6px 8px; }
+.dl-cal-grid td { vertical-align: top; height: 104px; padding: 4px 6px; border: 1px solid var(--line); }
+.dl-cal-grid td.dl-out { background: var(--surface-2); }
+.dl-cal-grid td.dl-out .dl-day { color: var(--muted); }
+.dl-cal-grid td.dl-today { box-shadow: inset 0 0 0 2px var(--blue, #1f4f82); }
+.dl-cal-grid td.dl-picked { background: var(--blue-soft, #e6edf7); }
+.dl-day { display: block; margin-bottom: 4px; padding: 0 4px; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 700; color: var(--ink); cursor: pointer; border-radius: 6px; }
+.dl-day:disabled { cursor: default; font-weight: 500; color: var(--muted); }
+.dl-late .dl-day { color: var(--red-ink); }
+.dl-item { display: flex; align-items: center; gap: 5px; width: 100%; margin: 0 0 3px; padding: 2px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); font: inherit; font-size: 12px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; color: var(--ink); }
+.dl-item .svc-dot { flex: none; }
+.dl-item.stat { border-color: var(--blue-line, #c8d6ea); font-weight: 600; }
+.dl-item.held { opacity: .6; }
+.dl-more { border: 0; background: none; padding: 0 6px; font: inherit; font-size: 12px; color: var(--blue-ink, #1f4f82); cursor: pointer; }
+.dl-cal-day { border-top: 1px solid var(--line); padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
+@media print { .dl-cal-grid td { height: 90px; } }
+.svc-cat { margin: 0; padding: 10px 14px 4px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }

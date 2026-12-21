@@ -62,13 +62,13 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
         open: () => go(`/clients/${encodeURIComponent(c.Key)}`) },
         `${c.CompanyNumber || ""} ${c.ContactFirst || ""} ${c.ContactPreferred || ""} ${c.ContactLast || ""} ${c.Email || ""} ${c.Phone || ""} ${c.Mobile || ""}`);
     }
-    for (const j of idx.openJobs) {
+    for (const j of idx.allOpenJobs) {
       const name = client(j.ClientKey) || String(j.ClientName || "");
       add({ key: `j-${j.Key}`, group: "Jobs", icon: "list", title: `${name}: ${idx.serviceName.get(j.ServiceKey || "") || j.Title}`,
         sub: [j.PeriodEnd ? `period to ${fmtDate(j.PeriodEnd)}` : "", j.Deadline ? `due ${fmtDate(j.Deadline)}` : "", j.StageName].filter(Boolean).join(" · "),
         open: () => open({ kind: "job", key: j.Key }) }, `${j.Title} ${j.CardNote || ""} ${j.Notes || ""}`);
     }
-    for (const t of idx.openTasks) {
+    for (const t of idx.allOpenTasks) {
       add({ key: `t-${t.Key}`, group: "Tasks", icon: "check", title: t.Title, sub: [client(t.ClientKey), t.DueDate ? `due ${fmtDate(t.DueDate)}` : ""].filter(Boolean).join(" · "),
         open: () => open({ kind: "task", key: t.Key }) }, `${client(t.ClientKey)} ${t.Notes || ""}`);
     }

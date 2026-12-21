@@ -9,7 +9,7 @@
 // repeated sync, a retry or a page refresh can never show the same thing twice. Email bodies and
 // document contents are never held here: an event carries a title, a short summary and a link.
 import { Client } from "./domain";
-import { emailsOf, PUBLIC_DOMAINS_FOR_TIMELINE as PUBLIC } from "./emailTasks";
+import { clientEmails, emailsOf, PUBLIC_DOMAINS_FOR_TIMELINE as PUBLIC } from "./emailTasks";
 import { Row } from "./schema";
 import { SECTIONS } from "./papers";
 
@@ -303,12 +303,12 @@ export function candidateClients(m: MailMsg, clients: Client[], contacts: Row[],
   const addrs = (m.folder === "inbox" ? [m.fromAddress] : m.folder === "sent" || m.folder === "draft" ? m.to : [m.fromAddress, ...m.to]).map((a) => a.toLowerCase()).filter((a) => a.includes("@"));
   const strong = new Set<string>(), weak = new Set<string>();
   for (const a of addrs) {
-    for (const c of clients) if (emailsOf(c.Email).includes(a)) strong.add(c.Key);
+    for (const c of clients) if (clientEmails(c).includes(a)) strong.add(c.Key);
     const contact = contacts.filter((c) => text(c.Email).toLowerCase().split(/[;,\s]+/).includes(a));
     for (const ct of contact) for (const l of links) if ((l.MemberKey === ct.Key || l.ContactKey === ct.Key) && text(l.ClientKey)) strong.add(text(l.ClientKey));
     const dom = a.split("@")[1];
     if (!dom || PUBLIC.has(dom)) continue;
-    const same = clients.filter((c) => emailsOf(c.Email).some((e) => e.split("@")[1] === dom));
+    const same = clients.filter((c) => clientEmails(c).some((e) => e.split("@")[1] === dom));
     if (same.length === 1) weak.add(same[0].Key);
   }
   for (const k of strong) weak.delete(k);
@@ -352,7 +352,7 @@ export function mailActivities(clientKey: string, msgs: MailMsg[], clients: Clie
 
 /** The addresses to look for in Outlook for a client: theirs and their linked contacts'. */
 export function clientAddresses(client: Client, contacts: Row[], links: Row[]): string[] {
-  const out = new Set(emailsOf(client.Email));
+  const out = new Set(clientEmails(client));
   for (const l of links) {
     if (l.ClientKey !== client.Key) continue;
     const ct = contacts.find((c) => c.Key === l.MemberKey || c.Key === l.ContactKey);

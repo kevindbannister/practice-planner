@@ -80,7 +80,7 @@ test("filters: search, types, due, status, person, days ahead, completed", () =>
   assert.deepEqual(filterLines(ls, p({ due: "hold" }), today).map((l) => l.key), ["d"]);
   assert.deepEqual(filterLines(ls, p({ person: "tom" }), today).map((l) => l.key), ["a", "c"]);
   assert.deepEqual(filterLines(ls, p({ days: 30 }), today).map((l) => l.key), ["a", "b", "d"]);
-  assert.deepEqual(filterLines(ls, p({ status: "hold" }), today).map((l) => l.key), ["d"]);
+  assert.deepEqual(filterLines(ls, p({ status: ["hold"] }), today).map((l) => l.key), ["d"]);
 });
 
 test("the order is described with its direction and second order", () => {
@@ -146,7 +146,7 @@ test("saved preferences are read safely", () => {
   assert.equal(r.days, 365);
   assert.deepEqual(r.types, ["VAT"]);
   assert.equal(r.due, "hold");
-  assert.equal(r.status, "");
+  assert.deepEqual(r.status, []);
   assert.equal(r.ignoreHolds, false);
   assert.deepEqual(r.show, { stage: false, records: true, status: true, team: true, fee: true });
   assert.equal(readPrefs({ days: 99999 }).days, 3650);
@@ -209,7 +209,7 @@ test("menu helpers: quick filters, due this week, ready-made views, folded summa
   const q = quickFilters(p(), "Tom");
   assert.deepEqual(q.map((x) => x.label), ["My jobs", "Overdue", "Due this week", "With the client"]);
   assert.deepEqual(q[0].patch, { person: "Tom" });
-  const on = quickFilters(p({ person: "tom", due: "week", status: "client" }), "Tom");
+  const on = quickFilters(p({ person: "tom", due: "week", status: ["client"] }), "Tom");
   assert.deepEqual(on.map((x) => x.on), [true, false, true, true]);
   assert.deepEqual(on[0].patch, { person: "" });
   assert.deepEqual(on[2].patch, { due: "all" });

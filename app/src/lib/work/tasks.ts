@@ -98,12 +98,12 @@ export function parentProblems(rows: Row[], key: string, parentKey: string): str
 // ---------------------------------------------------------------- changes
 export type Spec = {
   client?: string | null; project?: string | null; job?: string | null; parent?: string | null; area?: Area; owner?: string; ownerType?: "user" | "contact" | "external"; responsible?: string;
-  due?: string | null; target?: string | null; followUp?: string | null; priority?: Priority; status?: string; title?: string; description?: string; blockedReason?: string; tags?: string[]; estimateMinutes?: number | null; repeat?: string | null;
+  due?: string | null; start?: string | null; target?: string | null; followUp?: string | null; priority?: Priority; status?: string; title?: string; description?: string; blockedReason?: string; tags?: string[]; estimateMinutes?: number | null; repeat?: string | null;
 };
 export type Ctx = { user: string; now: string };
 export type Change = { key: string; patch: Row; before: Row; error?: undefined } | { key: string; error: string };
 
-const COLS: Record<keyof Spec, string> = { client: "ClientKey", project: "ProjectKey", job: "JobKey", parent: "ParentTaskKey", area: "Area", owner: "AssignedUser", ownerType: "OwnerType", responsible: "AssignedContact", due: "DueDate", target: "InternalTargetDate", followUp: "FollowUpDate", priority: "Priority", status: "Status", title: "Title", description: "Description", blockedReason: "BlockedReason", tags: "Tags", estimateMinutes: "EstimateMinutes" , repeat: "RecurrenceRule"};
+const COLS: Record<keyof Spec, string> = { client: "ClientKey", project: "ProjectKey", job: "JobKey", parent: "ParentTaskKey", area: "Area", owner: "AssignedUser", ownerType: "OwnerType", responsible: "AssignedContact", due: "DueDate", start: "StartDate", target: "InternalTargetDate", followUp: "FollowUpDate", priority: "Priority", status: "Status", title: "Title", description: "Description", blockedReason: "BlockedReason", tags: "Tags", estimateMinutes: "EstimateMinutes" , repeat: "RecurrenceRule"};
 
 /** Work out the patch for one task. `rows` is every task (needed to check parents and open children). `expected` is the Version the screen was showing. `force` allows finishing a task with open children. */
 export function changeTask(rows: Row[], key: string, spec: Spec, ctx: Ctx, opts: { expected?: number; force?: boolean } = {}): Change {
@@ -122,7 +122,9 @@ export function changeTask(rows: Row[], key: string, spec: Spec, ctx: Ctx, opts:
   if (spec.owner !== undefined) set("owner", spec.owner);
   if (spec.ownerType !== undefined) set("ownerType", spec.ownerType);
   if (spec.responsible !== undefined) set("responsible", spec.responsible);
-  for (const k of ["due", "target", "followUp"] as const) if (spec[k] !== undefined) { const v = spec[k]; if (v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) return { key, error: "That isn't a valid date." }; set(k, v); }
+  for (const k of ["due", "start", "target", "followUp"] as const) if (spec[k] !== undefined) { const v = spec[k]; if (v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) return { key, error: "That isn't a valid date." }; set(k, v); }
+  { const start = spec.start !== undefined ? spec.start || "" : t.startDate, due = spec.due !== undefined ? spec.due || "" : t.dueDate;
+    if ((spec.start !== undefined || spec.due !== undefined) && start && due && start > due) return { key, error: "A task can't start after it's due." }; }
   if (spec.priority !== undefined) set("priority", spec.priority);
   if (spec.blockedReason !== undefined) set("blockedReason", spec.blockedReason.trim());
   if (spec.tags !== undefined) set("tags", spec.tags.map((x) => x.trim()).filter(Boolean).join(", "));

@@ -1,3 +1,4 @@
+import { sendEmail } from "../lib/emailTasks";
 // Emails to the client when a stage is finished: the offer that appears in the job panel, and where each stage's email is switched on and worded.
 import { useMemo, useState } from "react";
 import { bulkValues, emailLog, planEmails } from "../lib/bulk";
@@ -26,7 +27,7 @@ export function StageMailOffer({ job, rule, stageName, onClose }: { job: Row; ru
   const [note, setNote] = useState("");
   const [err, setErr] = useState("");
   if (!client || !mail) return null;
-  const to = String(client.Email || "").trim();
+  const to = sendEmail(client);
   const unfilled = [...new Set([...`${mail.subject}\n${mail.body}`.matchAll(/\{\{\s*[a-z0-9_.]+\s*\}\}/gi)].map((m) => m[0]))];
   const make = async () => {
     setBusy(true); setErr("");

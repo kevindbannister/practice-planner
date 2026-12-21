@@ -14,7 +14,7 @@ const DEFAULT_COLOURS = {
 // Fixed by the portal's stylesheet: text colours and the white card surface are not editable.
 const FIXED = { text: "#1b2430", muted: "#566271", surface: "#ffffff" };
 const COLOUR_LABELS = { primary: "Primary colour", secondary: "Secondary colour", accent: "Accent colour", background: "Page background", button: "Button colour", buttonInk: "Button text", headerBg: "Header background", headerInk: "Header text" };
-const TEXT_LIMITS = { practiceName: 80, welcome: 600, phone: 40, address: 300, hours: 120, supportEmail: 120, emailFooter: 300 };
+const TEXT_LIMITS = { practiceName: 80, welcome: 600, homeContent: 4000, phone: 40, address: 300, hours: 120, supportEmail: 120, emailFooter: 300 };
 const LOGO_MAX = 60000;
 
 class BrandingError extends Error {
@@ -100,7 +100,7 @@ function emailHtml({ text, branding, inlineLogo = false }) {
 
 function createBranding({ audit, store, now = () => Date.now(), practiceName = "Your accountant" }) {
   let cache = null; // { at, value }
-  const defaults = () => ({ colours: { ...DEFAULT_COLOURS }, practiceName, welcome: "", phone: "", address: "", hours: "", supportEmail: "", emailFooter: "", logo: "", loginLogo: "" });
+  const defaults = () => ({ colours: { ...DEFAULT_COLOURS }, practiceName, welcome: "", homeContent: "", phone: "", address: "", hours: "", supportEmail: "", emailFooter: "", logo: "", loginLogo: "" });
 
   async function saved() {
     const r = await store.get("settings", "branding");
@@ -120,7 +120,7 @@ function createBranding({ audit, store, now = () => Date.now(), practiceName = "
     return value;
   }
   /** What the sign-in page and portal need: no email footer, nothing else private. */
-  const publicView = (b) => ({ practiceName: b.practiceName, logo: b.logo, loginLogo: b.loginLogo || b.logo, colours: b.colours, welcome: b.welcome, contact: { phone: b.phone, address: b.address, hours: b.hours }, supportEmail: b.supportEmail });
+  const publicView = (b) => ({ practiceName: b.practiceName, logo: b.logo, loginLogo: b.loginLogo || b.logo, colours: b.colours, welcome: b.welcome, homeContent: b.homeContent, contact: { phone: b.phone, address: b.address, hours: b.hours }, supportEmail: b.supportEmail });
 
   async function overview() {
     const r = await saved();

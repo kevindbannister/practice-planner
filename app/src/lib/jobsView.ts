@@ -19,6 +19,12 @@ export const DUE_LABEL: Record<DueState, string> = { overdue: "Overdue", soon: "
 export type StatusKey = "start" | "progress" | "client" | "finalise" | "hold" | "done";
 export const STATUSES: [StatusKey, string][] = [["start", "Not started"], ["progress", "In progress"], ["client", "With the client"], ["finalise", "Ready to finalise"], ["hold", "On hold"], ["done", "Complete"]];
 export const STATUS_LABEL = Object.fromEntries(STATUSES) as Record<StatusKey, string>;
+/** The status filter: any number of statuses (an older saved copy holds just one, as a word). */
+export function readStatuses(v: unknown): StatusKey[] {
+  const keys = STATUSES.map(([k]) => k);
+  const list = Array.isArray(v) ? v : typeof v === "string" && v ? [v] : [];
+  return keys.filter((k) => list.includes(k));
+}
 
 /** The page's own groupings, or one of your own fields ("cf:<key>"). */
 export type GroupBy = BuiltGroup | FieldId;
@@ -41,7 +47,7 @@ export type Prefs = {
   search: string; days: number;
   /** Show jobs due up to a date instead of a number of days ahead: "" (use days), "xmas", "jan31" (the next one each time) or a yyyy-mm-dd date. */
   until: string;
-  types: string[]; due: DueFilter; status: StatusKey | ""; person: string;
+  types: string[]; due: DueFilter; status: StatusKey[]; person: string;
   show: { stage: boolean; records: boolean; status: boolean; team: boolean; fee: boolean };
   /** The board split into rows (by client, say) and each row into sub-rows; "none" for a plain board. Only the board uses these. */
   lane: GroupBy; sublane: GroupBy;
@@ -58,7 +64,7 @@ export type CardSize = "comfortable" | "compact";
 export const CARD_SIZES: [CardSize, string][] = [["comfortable", "Comfortable"], ["compact", "Compact"]];
 export const DEFAULT_PREFS: Prefs = {
   group: "type", order: "deadline", dateUse: "next", ignoreHolds: false, showDone: false, compact: false,
-  search: "", days: 365, until: "", types: [], due: "all", status: "", person: "",
+  search: "", days: 365, until: "", types: [], due: "all", status: [], person: "",
   show: { stage: true, records: true, status: true, team: true, fee: false },
   lane: "none", sublane: "none", cardSize: "comfortable", hideEmpty: false, order2: "", desc: false, fields: [], showEmpty: false,
 };
@@ -84,7 +90,7 @@ export function readPrefs(v: unknown): Prefs {
     days: Number.isFinite(days) && days > 0 ? Math.min(Math.round(days), 3650) : DEFAULT_PREFS.days,
     until: o.until === "xmas" || o.until === "jan31" || (typeof o.until === "string" && /^\d{4}-\d{2}-\d{2}$/.test(o.until)) ? (o.until as string) : "",
     types: Array.isArray(o.types) ? o.types.filter((t): t is string => typeof t === "string").slice(0, 100) : [],
-    due: oneOf(o.due, DUE_FILTERS, "all"), status: o.status === "" ? "" : oneOf(o.status, STATUSES, "" as StatusKey),
+    due: oneOf(o.due, DUE_FILTERS, "all"), status: readStatuses(o.status),
     person: typeof o.person === "string" ? o.person.slice(0, 100) : "",
     show: { stage: s.stage !== false, records: s.records !== false, status: s.status !== false, team: s.team !== false, fee: s.fee === true },
     lane: grp(o.lane, "none"),
@@ -118,6 +124,8 @@ export type JobLine = {
   date: string; dateKind: "Internal" | "Statutory" | "Deadline" | "Planned" | "";
   internal: string; deadline: string; planned: string;
   state: DueState; days?: number; holdText: string;
+  /** "Snoozed until 4 Mar: out for signing" while the job is snoozed and snoozed jobs are being shown. */
+  snoozed?: string;
   stageNo: number; stageCount: number; stageName: string; lastStage: string; progress: number;
   recordsIn: string; recordsExpected: string; chased: number; lastChased: string;
   status: StatusKey; urgent: boolean; owner: string; doer: string; fee: number; hours: number; completed: string;
@@ -181,6 +189,7 @@ export function lineOf(job: Row, c: Ctx, p: Pick<Prefs, "dateUse">): JobLine {
 
 /** "in 4 days", "3 days late", "today", or the hold reason when the job is on hold. */
 export function whenText(l: JobLine): string {
+  if (l.snoozed) return l.snoozed;
   if (l.state === "hold") return l.holdText.includes(":") ? l.holdText.slice(l.holdText.indexOf(":") + 1).trim() : "";
   if (l.state === "done") return l.completed ? `done ${fmtDate(l.completed, { year: false })}` : "done";
   if (l.days === undefined) return "";
@@ -249,7 +258,7 @@ export function filterLines(lines: JobLine[], p: Prefs, today: string): JobLine[
     if (p.ignoreHolds && l.state === "hold") return false;
     if (q && ![l.client, l.type, l.title].some((t) => t.toLowerCase().includes(q))) return false;
     if (p.types.length && !p.types.includes(l.serviceKey)) return false;
-    if (p.status && l.status !== p.status) return false;
+    if (p.status.length && !p.status.includes(l.status)) return false;
     if (p.person && !same(l.doer, p.person) && !same(l.owner, p.person)) return false;
     if (l.state !== "done") {
       if (p.due === "overdue" && l.state !== "overdue") return false;
@@ -351,7 +360,7 @@ export function activeFilters(p: Prefs, typeName: (k: string) => string, today: 
   if (p.search.trim()) out.push({ key: "search", label: "Search", value: p.search.trim(), clear: { search: "" } });
   if (p.due !== "all") out.push({ key: "due", label: "Due", value: DUE_FILTERS.find(([k]) => k === p.due)![1], clear: { due: "all" } });
   if (p.types.length) out.push({ key: "types", label: "Job types", value: p.types.length === 1 ? typeName(p.types[0]) : `${p.types.length} chosen`, clear: { types: [] } });
-  if (p.status) out.push({ key: "status", label: "Status", value: STATUS_LABEL[p.status], clear: { status: "" } });
+  if (p.status.length) out.push({ key: "status", label: "Status", value: p.status.map((k) => STATUS_LABEL[k]).join(", "), clear: { status: [] } });
   if (p.person) out.push({ key: "person", label: "Person", value: p.person, clear: { person: "" } });
   if (p.until) out.push({ key: "days", label: "Due by", value: rangeText(p, today).replace(/^due by /, ""), clear: { until: "" } });
   else if (p.days !== DEFAULT_PREFS.days) out.push({ key: "days", label: "Days ahead", value: String(p.days), clear: { days: DEFAULT_PREFS.days } });
@@ -361,7 +370,7 @@ export function activeFilters(p: Prefs, typeName: (k: string) => string, today: 
 }
 
 /** What the Filters heading's "Clear" and the page's "Clear all" reset: the filters, not how the jobs are arranged or shown. */
-export const CLEAR_FILTERS: Partial<Prefs> = { search: "", due: "all", types: [], status: "", person: "", days: DEFAULT_PREFS.days, until: "", showDone: false, ignoreHolds: false };
+export const CLEAR_FILTERS: Partial<Prefs> = { search: "", due: "all", types: [], status: [], person: "", days: DEFAULT_PREFS.days, until: "", showDone: false, ignoreHolds: false };
 
 /** The one-tap filters at the top of the menu. Each says whether it's on and what pressing it changes. */
 export function quickFilters(p: Prefs, me: string): { key: string; label: string; short: string; on: boolean; patch: Partial<Prefs> }[] {
@@ -370,8 +379,8 @@ export function quickFilters(p: Prefs, me: string): { key: string; label: string
   const due = (key: "overdue" | "week", label: string, short: string) => { const on = p.due === key; out.push({ key, label, short, on, patch: { due: on ? "all" : key } }); };
   due("overdue", "Overdue", "Overdue");
   due("week", "Due this week", "This week");
-  const client = p.status === "client";
-  out.push({ key: "client", label: "With the client", short: "With client", on: client, patch: { status: client ? "" : "client" } });
+  const client = p.status.length === 1 && p.status[0] === "client";
+  out.push({ key: "client", label: "With the client", short: "With client", on: client, patch: { status: client ? [] : ["client"] } });
   return out;
 }
 
@@ -381,7 +390,7 @@ export function readyViews(me: string, base: Prefs): ReadyView[] {
   const start = { ...DEFAULT_PREFS, show: base.show, ignoreHolds: base.ignoreHolds };
   const out: ReadyView[] = [];
   if (me.trim()) out.push({ name: "My week", view: "list", group: "none", prefs: { ...start, person: me.trim(), due: "week", order: "deadline" } });
-  out.push({ name: "Waiting on clients", view: "board", group: "person", prefs: { ...start, status: "client" } });
+  out.push({ name: "Waiting on clients", view: "board", group: "person", prefs: { ...start, status: ["client"] } });
   out.push({ name: "Up to 31 January", view: "list", group: "type", prefs: { ...start, until: "jan31", dateUse: "statutory" } });
   return out;
 }

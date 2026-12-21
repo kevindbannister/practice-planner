@@ -80,7 +80,7 @@ export type StaffThread = { id: string; subject: string; createdAt: string; last
 export type StaffMsg = { id: string; at: string; from: "client" | "staff"; name: string; text: string; docs: { id: string; title: string }[] };
 type Files = { fileName: string; content: string }[];
 
-export type StaffBranding = { practiceName: string; welcome: string; phone: string; address: string; hours: string; supportEmail: string; emailFooter: string; logo: string; loginLogo: string; colours: Colours };
+export type StaffBranding = { practiceName: string; welcome: string; /** the client home page's own content, in the simple markup of portal/homeContent */ homeContent?: string; phone: string; address: string; hours: string; supportEmail: string; emailFooter: string; logo: string; loginLogo: string; colours: Colours };
 export type BrandingOverview = { saved: boolean; updatedAt: string; updatedBy: string; branding: StaffBranding; defaults: StaffBranding; checks: Check[] };
 
 export class PortalAdminApi {

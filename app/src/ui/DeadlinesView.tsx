@@ -1,6 +1,7 @@
 // Deadlines: everything due in the next 30, 60 or 90 days (and anything late), by month.
 // Prints cleanly (or saves as PDF from the print dialog) and downloads as a CSV.
-import { useMemo, useState } from "react";
+import { ReactNode, useMemo, useState } from "react";
+import { monthName, monthWeeks, shiftMonth } from "../lib/monthGrid";
 import { Job, Task, fmtDate, isOnHold, jobState, todayIso } from "../lib/domain";
 import { addDays } from "../lib/planning";
 import { ElementsLink, Icon, PlanTabs, href, useRoute } from "./bits";
@@ -37,6 +38,11 @@ export function DeadlinesView() {
   const [tasks, setTasks] = useState(true);
   const [held, setHeld] = useState(false); // jobs on hold are hidden until asked for
   const [search, setSearch] = useState("");
+  // a list by month, or a calendar of one month at a time (remembered on this device)
+  const [layout, setLayoutState] = useState<"list" | "calendar">(() => { try { return localStorage.getItem("pp.deadlines.layout") === "calendar" ? "calendar" : "list"; } catch { return "list"; } });
+  const setLayout = (v: "list" | "calendar") => { setLayoutState(v); try { localStorage.setItem("pp.deadlines.layout", v); } catch { /* this visit only */ } };
+  const [month, setMonth] = useState(() => todayIso().slice(0, 7));
+  const [day, setDay] = useState("");
   // one group's clients together (remembered on this device)
   const [group, setGroupState] = useState(() => { try { return localStorage.getItem("pp.deadlines.group") || ""; } catch { return ""; } });
   const setGroup = (g: string) => {
@@ -55,7 +61,7 @@ export function DeadlinesView() {
     if (!fromHome) return undefined;
     const rules = readStartRules(readSetting(data.settings, START_KEY));
     return new Set(jobsForBand(fromHome, {
-      jobs: idx.openJobs, user: user || "", today, clientOf: (k) => idx.clientByKey.get(k), stagesFor: (k) => idx.stagesByService.get(k) || [],
+      jobs: idx.allOpenJobs, user: user || "", today, clientOf: (k) => idx.clientByKey.get(k), stagesFor: (k) => idx.stagesByService.get(k) || [],
       clientStages: data.clientStages, ruleFor: (k) => startRuleFor(rules, k), groupOf: (k) => workGroupOf(k, data.services),
     }).map((j) => String(j.Key)));
   }, [fromHome, idx, data.settings, data.clientStages, data.services, user, today]);
@@ -63,7 +69,7 @@ export function DeadlinesView() {
   const lines = useMemo(() => {
     const out: Line[] = [];
     const startRules = readStartRules(readSetting(data.settings, START_KEY));
-    for (const j of idx.openJobs) {
+    for (const j of idx.allOpenJobs) {
       if (!j.Deadline) continue;
       // work that can't be done yet: the period hasn't ended (CIS, VAT, accounts…) or it's too early before the deadline (payroll)
       const ready = readyOn(j, startRuleFor(startRules, j.ServiceKey || ""));
@@ -77,7 +83,7 @@ export function DeadlinesView() {
         wait: waitingForClient(j, idx.stagesByService.get(j.ServiceKey || "") || []) ? `With the client${j.SpeakOn ? ` · speaking ${fmtDate(j.SpeakOn as string, { year: false })}` : ""}` : inFinalise(j) ? "Ready to finalise" : "",
       });
     }
-    for (const t of idx.openTasks) {
+    for (const t of idx.allOpenTasks) {
       if (!t.DueDate) continue;
       out.push({
         key: t.Key, kind: "task", row: t, deadline: t.DueDate, client: (t.ClientKey && idx.clientByKey.get(t.ClientKey)?.Title) || "", clientKey: t.ClientKey || undefined, groupKey: (t.GroupKey as string) || undefined,
@@ -94,14 +100,16 @@ export function DeadlinesView() {
   const chosen = picked.filter((k) => types.some(([t]) => t === k));
   const typeOptions = types.map(([key, name]) => ({ key, name, count: lines.filter((l) => l.type === key).length }));
   const until = range === "all" ? "9999-12-31" : addDays(today, Number(range));
-  const shown = homeKeys ? lines.filter((l) => l.kind === "job" && homeKeys.has(l.key)) : lines.filter((l) =>
-    l.deadline <= until &&
+  const matches = (l: Line) => (
     (!chosen.length || chosen.includes(l.type)) &&
     (kind === "all" || (kind === "statutory") === l.statutory) &&
     (tasks || l.kind !== "task") &&
     (held || !l.held) &&
     (!theGroup || inGroup(l.clientKey) || l.groupKey === group) &&
     (!search || `${l.client} ${l.work}`.toLowerCase().includes(search.toLowerCase())));
+  const shown = homeKeys ? lines.filter((l) => l.kind === "job" && homeKeys.has(l.key)) : lines.filter((l) => l.deadline <= until && matches(l));
+  // the calendar shows its month whatever the "due within" range says
+  const forCalendar = homeKeys ? shown : lines.filter(matches);
   const late = shown.filter((l) => l.deadline < today);
   const dueToday = shown.filter((l) => l.deadline === today);
   const months = new Map<string, Line[]>();
@@ -196,13 +204,17 @@ export function DeadlinesView() {
         </div>
       )}
       <div className={`row-wrap no-print${fromHome ? " dl-filters-off" : ""}`}>
-        <div className="seg" role="group" aria-label="Due within">
+        <div className="seg" role="group" aria-label="Show as">
+          <button type="button" aria-pressed={layout === "list"} onClick={() => setLayout("list")}><Icon name="list" size={15} /> List</button>
+          <button type="button" aria-pressed={layout === "calendar"} onClick={() => setLayout("calendar")}><Icon name="calendar" size={15} /> Calendar</button>
+        </div>
+        {layout === "list" && <div className="seg" role="group" aria-label="Due within">
           {(["30", "60", "90", "180", "all"] as Range[]).map((r) => (
             <button key={r} type="button" aria-pressed={range === r} onClick={() => setRange(r)} aria-label={r === "all" ? "All" : `${r} days`}>
               {r === "all" ? "All" : <>{r}<span className="hide-phone">&nbsp;days</span><span className="only-phone">d</span></>}
             </button>
           ))}
-        </div>
+        </div>}
         <div className="seg" role="group" aria-label="Kind of deadline">
           {([["all", "All"], ["statutory", "Statutory"], ["other", "Other"]] as [Kind, string][]).map(([k, l]) => (
             <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)} title={k === "statutory" ? "Filing and payment dates set by law or HMRC / Companies House" : k === "other" ? "Everything else: internal targets, client-agreed dates and tasks" : "Every deadline"}>{l} <span className="muted">{kindCount[k]}</span></button>
@@ -257,6 +269,11 @@ export function DeadlinesView() {
           </p>
         </section>
       )}
+      {layout === "calendar" && !fromHome && (
+        <DeadlineCalendar lines={forCalendar} month={month} setMonth={setMonth} day={day} setDay={setDay} today={today}
+          openLine={(l) => open(l.kind === "job" ? { kind: "job", key: l.key } : { kind: "task", key: l.key })} dayTable={table} />
+      )}
+      {(layout === "list" || fromHome) && <>
       {dueToday.length > 0 ? (
         <section className="card deadline-group deadline-today" aria-labelledby="dl-today">
           <div className="card-head">
@@ -280,7 +297,8 @@ export function DeadlinesView() {
           <div className="table-wrap">{table(list)}</div>
         </section>
       ))}
-      {!shown.length && <div className="card empty">{fromHome ? "None of these jobs now. They may have been finished or moved since Home was opened." : <>Nothing due in {rangeText}{theGroup ? ` for ${theGroup.Title}` : ""}.</>}</div>}
+      </>}
+      {!shown.length && (layout === "list" || fromHome) && <div className="card empty">{fromHome ? "None of these jobs now. They may have been finished or moved since Home was opened." : <>Nothing due in {rangeText}{theGroup ? ` for ${theGroup.Title}` : ""}.</>}</div>}
     </div>
   );
 }
@@ -296,4 +314,65 @@ function status(l: Line, today: string): { text: string; tone: string }[] {
   else if (st.state === "tight") out.push({ text: `Tight · ${st.days}d`, tone: "amber" });
   else if (st.days !== undefined) out.push({ text: `${st.days}d`, tone: "" });
   return out;
+}
+
+/** One month of deadlines as a calendar: up to three on each day, and the whole day's list when you pick it. */
+function DeadlineCalendar({ lines, month, setMonth, day, setDay, today, openLine, dayTable }: {
+  lines: Line[]; month: string; setMonth: (m: string) => void; day: string; setDay: (d: string) => void; today: string;
+  openLine: (l: Line) => void; dayTable: (list: Line[]) => ReactNode;
+}) {
+  const byDay = new Map<string, Line[]>();
+  for (const l of lines) { if (!byDay.has(l.deadline)) byDay.set(l.deadline, []); byDay.get(l.deadline)!.push(l); }
+  const weeks = monthWeeks(month);
+  const inMonth = lines.filter((l) => l.deadline.startsWith(month));
+  const picked = day ? byDay.get(day) || [] : [];
+  const go = (m: string) => { setMonth(m); setDay(""); };
+  return (
+    <section className="card dl-cal" aria-label={`Deadlines in ${monthName(month)}`}>
+      <div className="card-head dl-cal-head">
+        <button type="button" className="btn icon-btn" aria-label="Previous month" onClick={() => go(shiftMonth(month, -1))}><Icon name="left" size={16} /></button>
+        <h2>{monthName(month)}</h2>
+        <button type="button" className="btn icon-btn" aria-label="Next month" onClick={() => go(shiftMonth(month, 1))}><Icon name="right" size={16} /></button>
+        {month !== today.slice(0, 7) && <button type="button" className="btn small" onClick={() => go(today.slice(0, 7))}>This month</button>}
+        <span className="muted" style={{ marginLeft: "auto", fontSize: 13 }}>{inMonth.length} deadline{inMonth.length === 1 ? "" : "s"}{inMonth.some((l) => l.statutory) ? `, ${inMonth.filter((l) => l.statutory).length} statutory` : ""}</span>
+      </div>
+      <div className="table-wrap">
+        <table className="dl-cal-grid">
+          <thead><tr>{["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => <th key={d} scope="col">{d}</th>)}</tr></thead>
+          <tbody>
+            {weeks.map((w) => (
+              <tr key={w[0]}>
+                {w.map((d) => {
+                  const items = [...(byDay.get(d) || [])].sort((a, b) => Number(b.statutory) - Number(a.statutory) || a.client.localeCompare(b.client));
+                  const out = !d.startsWith(month);
+                  return (
+                    <td key={d} className={`${out ? "dl-out" : ""}${d === today ? " dl-today" : ""}${d === day ? " dl-picked" : ""}${d < today && items.length ? " dl-late" : ""}`}>
+                      <button type="button" className="dl-day" aria-pressed={d === day} disabled={!items.length}
+                        aria-label={`${fmtDate(d, { weekday: true })}: ${items.length ? `${items.length} deadline${items.length === 1 ? "" : "s"}` : "nothing due"}`}
+                        onClick={() => setDay(d === day ? "" : d)}>{Number(d.slice(8))}</button>
+                      {items.slice(0, 3).map((l) => (
+                        <button key={l.key} type="button" className={`dl-item${l.statutory ? " stat" : ""}${l.held ? " held" : ""}`} title={`${l.client}: ${l.work}`} onClick={() => openLine(l)}>
+                          <span className={`svc-dot ${svcClass(l.type)}`} aria-hidden="true" />{l.client || l.work}
+                        </button>
+                      ))}
+                      {items.length > 3 && <button type="button" className="dl-more" onClick={() => setDay(d)}>+{items.length - 3} more</button>}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {day && picked.length > 0 && (
+        <div className="dl-cal-day">
+          <div className="row-wrap" style={{ justifyContent: "space-between" }}>
+            <h3 style={{ margin: 0, fontSize: 15 }}>{fmtDate(day, { weekday: true })} · {picked.length}</h3>
+            <button type="button" className="linkbtn" onClick={() => setDay("")}>Close</button>
+          </div>
+          <div className="table-wrap">{dayTable(picked)}</div>
+        </div>
+      )}
+    </section>
+  );
 }

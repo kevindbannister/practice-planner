@@ -2,7 +2,8 @@
 // back to SharePoint. Components read from here with useData().
 import { tooLong } from "../lib/textLimit";
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { Client, Job, Task, isOpen, readableService, setTightDays } from "../lib/domain";
+import { Client, Job, Task, isOpen, readableService, setTightDays, todayIso } from "../lib/domain";
+import { SNOOZE_SETTING, isSnoozed } from "../lib/snooze";
 import { PlannerSettings, newKey, readSettings } from "../lib/planning";
 import { changeEvents, createdEvent } from "../lib/timeline";
 import { readConfig, Answer, Template } from "../lib/checklist";
@@ -513,16 +514,22 @@ export function useIndex() {
     const serviceName = new Map(data.services.filter((s) => s.Title).map((s) => [s.Key as string, s.Title as string]));
     // a service used on a job or client but missing from the practice's list still gets a readable name, never its code
     for (const r of [...data.jobs, ...data.clientServices]) { const k = String(r.ServiceKey || ""); if (k && !serviceName.has(k)) serviceName.set(k, readableService(k)); }
-    const openJobs = data.jobs.filter(isOpen);
-    const openTasks = data.tasks.filter(isOpen);
+    // every open job; openJobs leaves out snoozed ones (when the practice uses snoozing) so they drop out of lists and the plan
+    const allOpenJobs = data.jobs.filter(isOpen);
+    const snoozeOn = readSetting<boolean>(data.settings, SNOOZE_SETTING) === true, today = todayIso();
+    const snoozedJobs = snoozeOn ? allOpenJobs.filter((j) => isSnoozed(j, today)) : [];
+    const openJobs = snoozedJobs.length ? allOpenJobs.filter((j) => !isSnoozed(j, today)) : allOpenJobs;
+    // tasks with a start date still to come stay out of today's work and the plan (allOpenTasks keeps them, for deadlines and search)
+    const allOpenTasks = data.tasks.filter(isOpen);
+    const openTasks = allOpenTasks.filter((t) => !(String(t.StartDate || "").slice(0, 10) > today));
     const jobsByClient = new Map<string, Job[]>();
-    for (const j of openJobs) {
+    for (const j of allOpenJobs) {
       if (!jobsByClient.has(j.ClientKey)) jobsByClient.set(j.ClientKey, []);
       jobsByClient.get(j.ClientKey)!.push(j);
     }
     for (const list of jobsByClient.values()) list.sort((a, b) => (a.Deadline || "9999").localeCompare(b.Deadline || "9999"));
     const tasksByClient = new Map<string, Task[]>();
-    for (const t of openTasks) {
+    for (const t of allOpenTasks) {
       if (!t.ClientKey) continue;
       if (!tasksByClient.has(t.ClientKey)) tasksByClient.set(t.ClientKey, []);
       tasksByClient.get(t.ClientKey)!.push(t);
@@ -547,7 +554,7 @@ export function useIndex() {
     // work you've stopped doing for a client: "ClientKey|ServiceKey"
     const servicesOff = new Set<string>();
     for (const s of data.clientServices) if (s.Off === true || s.Off === "true") servicesOff.add(`${s.ClientKey}|${s.ServiceKey}`);
-    for (const j of openJobs) {
+    for (const j of allOpenJobs) {
       if (!servicesByClient.has(j.ClientKey)) servicesByClient.set(j.ClientKey, new Set());
       if (j.ServiceKey) servicesByClient.get(j.ClientKey)!.add(j.ServiceKey);
     }
@@ -559,7 +566,7 @@ export function useIndex() {
     }
     for (const list of stagesByService.values()) list.sort((a, b) => (a.StageNo as number) - (b.StageNo as number));
     return {
-      clientByKey, groupByKey, serviceName, openJobs, openTasks, jobsByClient, tasksByClient,
+      clientByKey, groupByKey, serviceName, openJobs, allOpenJobs, snoozedJobs, snoozeOn, openTasks, allOpenTasks, jobsByClient, tasksByClient,
       groupsByMember, membersByGroup, servicesByClient, servicesOff, stagesByService,
     };
   }, [data]);

@@ -66,6 +66,18 @@
      "type": "text"
     },
     {
+     "name": "Email2",
+     "type": "text"
+    },
+    {
+     "name": "EmailUse",
+     "type": "text"
+    },
+    {
+     "name": "CS01ByClient",
+     "type": "text"
+    },
+    {
      "name": "Mobile",
      "type": "text"
     },
@@ -912,6 +924,14 @@
     {
      "name": "PracticeId",
      "type": "text"
+    },
+    {
+     "name": "SnoozeUntil",
+     "type": "text"
+    },
+    {
+     "name": "SnoozeReason",
+     "type": "text"
     }
    ]
   },
@@ -1141,6 +1161,10 @@
     },
     {
      "name": "InternalTargetDate",
+     "type": "text"
+    },
+    {
+     "name": "StartDate",
      "type": "text"
     },
     {

@@ -1,3 +1,4 @@
+import { sendEmail } from "../lib/emailTasks";
 // Letters and emails to clients. Write with AI (from a short brief or by voice), change with AI or by
 // hand, then make a Word letter in your letterhead (saved to OneDrive) or put an email in
 // your Outlook drafts. Every letter and email is kept on the client's record.
@@ -190,7 +191,7 @@ function fromRow(r: Row): Draft {
 function forClient(d: Draft, c: Client | undefined, prefs: CommsPrefs): Draft {
   if (!c) return d;
   const sal = salutationFor(c);
-  return { ...d, Address: addressLines(c).join("\n"), Salutation: sal, SignOff: signOffFor(sal, prefs), ToEmail: String(c.Email || "") };
+  return { ...d, Address: addressLines(c).join("\n"), Salutation: sal, SignOff: signOffFor(sal, prefs), ToEmail: sendEmail(c) };
 }
 
 type Busy = "" | "write" | "change" | "word" | "outlook" | "save";
@@ -511,7 +512,7 @@ function Composer({ commKey, initial }: { commKey?: string; initial?: { clientKe
 
   const toOutlook = async () => {
     if (!draft.Body.trim()) return setError(`Write the ${isLetter ? "letter" : "email"} first.`);
-    const to = (isLetter ? String(client?.Email || "") : draft.ToEmail).trim();
+    const to = (isLetter ? sendEmail(client) : draft.ToEmail).trim();
     setBusy("outlook");
     setError(undefined);
     setNote(undefined);
@@ -522,7 +523,7 @@ function Composer({ commKey, initial }: { commKey?: string; initial?: { clientKe
       const msg = await store.graph.post<{ id: string; webLink?: string }>("/me/messages", {
         subject: oneLine(draft.Subject) || (isLetter ? "Letter" : ""),
         body: { contentType: "HTML", content: html },
-        toRecipients: to ? to.split(/[;,]\s*/).filter(Boolean).map((address) => ({ emailAddress: { address } })) : [],
+        toRecipients: to ? to.split(/[;,]\s*/).filter(Boolean).map((address: string) => ({ emailAddress: { address } })) : [],
       });
       if (isLetter) {
         const bytes = await buildWord();

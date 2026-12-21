@@ -25,7 +25,7 @@ check('Arrange is an icon beside search, closed to start', await arrBtn.count() 
 { const r = await page.evaluate(() => { const a = document.querySelector('.rail-extra .jb-arrbtn').getBoundingClientRect(), b = document.querySelector('.rail-extra .jb-search').getBoundingClientRect(); return Math.abs(a.top - b.top) < 4 && a.left > b.left; }); check('the Arrange icon sits on the search row', r); }
 // job types: a drop-down of tick boxes
 {
-  const tp = page.locator('.rail-extra .jb-tpbtn');
+  const tp = page.locator('.rail-extra .jb-tpbtn[aria-labelledby^="jb-types"]');
   check('job types are a drop-down box', await tp.count() === 1 && (await tp.innerText()).trim() === 'All job types' && await page.locator('.rail-extra .jb-fc').count() === 0);
   await tp.click(); await page.waitForTimeout(200);
   const boxes = page.locator('.rail-extra .jb-tpl input[type=checkbox]');

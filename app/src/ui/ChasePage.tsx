@@ -1,3 +1,4 @@
+import { sendEmail } from "../lib/emailTasks";
 // Chase: clients whose records you need soon (or are late), one card per client so one
 // email covers everything. Email opens your mail app with the wording filled in and logs
 // the chase; Log a call does the same without the email; Records in ticks a job off.
@@ -129,7 +130,7 @@ function ChaseCard({ group: g, template, me, today, onLog, onRecordsIn }: {
   const { open } = useEditor();
   const [busy, setBusy] = useState(false);
   const client = idx.clientByKey.get(g.clientKey) as Client | undefined;
-  const email = client?.Email as string | undefined;
+  const email = sendEmail(client) || undefined;
   const phone = (client?.Mobile || client?.Phone) as string | undefined;
   const mail = fillTemplate(template, client, g.items, me, today);
   const act = async (work: () => Promise<void>) => {

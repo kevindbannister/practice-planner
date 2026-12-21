@@ -1,4 +1,5 @@
 // Settings, in three tabs: your working week; types of work (how each repeats, when it's
+import { SNOOZE_SETTING } from "../lib/snooze";
 import { PricingSettings } from "./Pricing";
 import { DocDesignSettings } from "./DocDesign";
 import { ClearancePointsSettings } from "./ClearancePoints";
@@ -67,7 +68,7 @@ export function SettingsPage() {
       {tab === "week" && <DayTypesCard />}
       {tab === "week" && <RoutinesCard />}
       {tab === "week" && <AppearanceCard />}
-      {tab === "work" && <TypesOfWork />}
+      {tab === "work" && <><SnoozeSetting /><TypesOfWork /></>}
       {tab === "task-categories" && <TaskCategorySettings />}
       {tab === "companies-house" && <CompaniesHouseSettings />}
       {tab === "appearance" && <AppearanceSettings />}
@@ -286,6 +287,22 @@ function ProblemsList() {
 
 // ------------------------------------------------------------------ types of work
 
+/** Whether the practice snoozes jobs: a snoozed job leaves the lists and the plan until its date. */
+function SnoozeSetting() {
+  const { data, saveSetting } = useData();
+  const on = readSetting<boolean>(data.settings, SNOOZE_SETTING) === true;
+  return (
+    <section className="card" aria-labelledby="snz-h" style={{ marginBottom: 16 }}>
+      <h2 id="snz-h" style={{ margin: 0, fontSize: 17 }}>Snoozing jobs</h2>
+      <label className="row" style={{ gap: 8, alignItems: "flex-start" }}>
+        <input type="checkbox" checked={on} onChange={(e) => void saveSetting(SNOOZE_SETTING, e.target.checked)} />
+        <span>Let people snooze a job while it's with someone else, such as accounts out for signing.
+          <span className="muted" style={{ display: "block", fontSize: 13 }}>A snoozed job leaves the job lists, the plan and the alerts until the date chosen, then comes back by itself. The Jobs page shows how many are snoozed. Deadlines still show on the deadline calendar and the client's page.</span></span>
+      </label>
+    </section>
+  );
+}
+
 function TypesOfWork() {
   const { data, create } = useData();
   const idx = useIndex();
@@ -310,7 +327,7 @@ function TypesOfWork() {
       <aside className="card" style={{ flex: "1 1 280px", maxWidth: 340 }} aria-label="Types of work">
         <ul className="type-list">
           {services.map((s) => {
-            const open = idx.openJobs.filter((j) => j.ServiceKey === s.Key).length;
+            const open = idx.allOpenJobs.filter((j) => j.ServiceKey === s.Key).length;
             return (
               <li key={s.Key as string}>
                 <a href={`#/settings/work?type=${encodeURIComponent(s.Key as string)}`} aria-current={s.Key === selectedKey ? "true" : undefined}>
@@ -377,7 +394,7 @@ function RuleCard({ service: s }: { service: Row }) {
 
   // worked example from a real open job where there is one
   const today = Date.now();
-  const sampleJob = idx.openJobs
+  const sampleJob = idx.allOpenJobs
     .filter((j) => j.ServiceKey === s.Key && j.PeriodEnd)
     .sort((a, b) => Math.abs(Date.parse(a.PeriodEnd!) - today) - Math.abs(Date.parse(b.PeriodEnd!) - today))[0];
   const samplePe = sampleJob?.PeriodEnd || (rule.repeatMonths === 1 ? "2026-10-31" : "2026-03-31");
@@ -385,11 +402,11 @@ function RuleCard({ service: s }: { service: Row }) {
     ? Math.round((Date.parse(sampleJob.Deadline) - Date.parse(sampleJob.PeriodEnd)) / 86400000) : 0;
   const sampleDeadline = rule.deadline === "gap" && sampleJob?.Deadline ? sampleJob.Deadline : deadlineByRule(rule, samplePe, sampleGap);
   const next = nextPeriod(rule, samplePe, sampleDeadline);
-  const openCount = idx.openJobs.filter((j) => j.ServiceKey === s.Key).length;
+  const openCount = idx.allOpenJobs.filter((j) => j.ServiceKey === s.Key).length;
   // open jobs of this type with no planned day, and the day the saved rule would give them
   const [planning, setPlanning] = useState(false);
   const todayStr = todayIso();
-  const toPlan = idx.openJobs.filter((j) => j.ServiceKey === s.Key && !j.PlannedDate && j.Deadline).map((j) => ({ job: j, day: planDateFor(saved, j.Deadline, todayStr) })).filter((x) => x.day);
+  const toPlan = idx.allOpenJobs.filter((j) => j.ServiceKey === s.Key && !j.PlannedDate && j.Deadline).map((j) => ({ job: j, day: planDateFor(saved, j.Deadline, todayStr) })).filter((x) => x.day);
 
   const save = async () => {
     setState("saving");
@@ -558,7 +575,7 @@ function StagesCard({ service }: { service: string }) {
   const { data, update, updateMany, create, remove } = useData();
   const idx = useIndex();
   const stages = idx.stagesByService.get(service) || [];
-  const inUse = idx.openJobs.filter((j) => j.ServiceKey === service);
+  const inUse = idx.allOpenJobs.filter((j) => j.ServiceKey === service);
   const [newName, setNewName] = useState("");
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);

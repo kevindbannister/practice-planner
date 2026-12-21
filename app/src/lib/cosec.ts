@@ -555,6 +555,9 @@ function cs01NotReady(tx: Row, snap: (Partial<Snapshot> & { fees?: import("./cos
   const m = buildCs01({ client, payload: readCs01(tx), officers: (snap.officers || []).filter((x) => x.ClientKey === tx.ClientKey), pscs: (snap.pscs || []).filter((x) => x.ClientKey === tx.ClientKey), ledger: (snap.ledger || []).map(readEntry), classes: snap.classes || [], txs: snap.txs || [], fees: snap.fees || DEFAULT_FEES, today: o.now.slice(0, 10), selfTx: str(tx.Key) });
   return m.blockers[0];
 }
+/** True when the client files their own confirmation statement: the practice keeps the records but doesn't prepare or chase it. */
+export const cs01ByClient = (client: object | undefined) => !!client && /^(yes|true|1)$/i.test(String((client as { CS01ByClient?: unknown }).CS01ByClient ?? "").trim());
+
 /** Start a confirmation statement draft for a company, made up to a date. Nothing is filed. A draft already open for the same date is reused. */
 export function prepareCs01(company: Row, madeUpTo: string, snap: Snapshot, can: boolean, o: Ctx): Prepared | { error: string } {
   if (!can) return { error: "You can't prepare filings." };

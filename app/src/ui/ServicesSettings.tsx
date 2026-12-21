@@ -63,8 +63,10 @@ export function ServicesSettings() {
     <>
       <div className="cols">
         <aside className="card" style={{ flex: "1 1 280px", maxWidth: 340 }} aria-label="Services">
+          {groupByCategory(items).map(([cat, list]) => (<section key={cat || "-"} aria-label={cat || "No category"}>
+          {(cat || groupByCategory(items).length > 1) && <h3 className="svc-cat">{cat || "No category"}<span className="muted"> · {list.length}</span></h3>}
           <ul className="type-list">
-            {items.map((x) => (
+            {list.map((x) => (
               <li key={x.key}>
                 <a href={`#/settings/services?service=${encodeURIComponent(x.key)}`} aria-current={x.key === selectedKey ? "true" : undefined}>
                   <span style={{ fontWeight: 600 }}>{x.name}</span>
@@ -73,6 +75,7 @@ export function ServicesSettings() {
               </li>
             ))}
           </ul>
+          </section>))}
           <div className="row-wrap" style={{ padding: 12, borderTop: "1px solid var(--line)" }}>
             <label style={{ flex: "1 1 160px" }}><span className="sr-only">New service</span><input className="input" placeholder="New service name" value={adding} onChange={(e) => setAdding(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} /></label>
             <button type="button" className="btn" onClick={add} disabled={!adding.trim()}>Add</button>
@@ -91,7 +94,7 @@ export function ServicesSettings() {
               <label className="doc-field"><span>Service name</span><input className="input" value={f.name} onChange={(e) => set("name", e.target.value)} /></label>
               <label className="doc-field"><span>Internal code</span><input className="input" value={f.code} onChange={(e) => set("code", e.target.value)} /></label>
               <label className="doc-field" title="Decides whether a client's job of this type is shown under Statutory work or Other services on the Work tab"><span>Statutory deadline</span><select className="input" value={f.statutory || ""} onChange={(e) => set("statutory", (e.target.value || undefined) as "yes" | "no" | undefined)}><option value="">Decide automatically</option><option value="yes">Yes: statutory work</option><option value="no">No: other service</option></select></label>
-              <label className="doc-field"><span>Category</span><input className="input" value={f.category} placeholder="e.g. Compliance" onChange={(e) => set("category", e.target.value)} /></label>
+              <label className="doc-field"><span>Category</span><input className="input" list="svc-cats" value={f.category} placeholder="e.g. Compliance" onChange={(e) => set("category", e.target.value)} /><datalist id="svc-cats">{[...new Set(items.map((x) => x.category.trim()).filter(Boolean))].sort().map((c) => <option key={c} value={c} />)}</datalist></label>
               <label className="doc-field"><span>Default price (£, excluding VAT)</span><input className="input" inputMode="decimal" value={String(f.price)} onChange={(e) => set("price", Number(e.target.value) || 0)} /></label>
               <label className="doc-field"><span>Charged</span><select className="input" value={f.frequency} onChange={(e) => set("frequency", e.target.value as Freq)}>{FREQS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
               <label className="doc-field"><span>VAT</span><select className="input" value={f.vat} onChange={(e) => set("vat", e.target.value as Vat)}>{VATS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
@@ -185,3 +188,10 @@ function ProposalSettings() {
   );
 }
 
+
+/** Services under their categories (A to Z), with those that have none last. */
+export function groupByCategory<T extends { category: string }>(items: T[]): [string, T[]][] {
+  const map = new Map<string, T[]>();
+  for (const x of items) { const c = x.category.trim(); if (!map.has(c)) map.set(c, []); map.get(c)!.push(x); }
+  return [...map.entries()].sort(([a], [b]) => (!a ? 1 : !b ? -1 : a.localeCompare(b)));
+}

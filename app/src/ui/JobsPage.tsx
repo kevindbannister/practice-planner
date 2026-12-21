@@ -1,6 +1,7 @@
 // Jobs: every open job in one place, as a list (comfortable, or compact with every column), a board or a workload grid. The views, saved views,
 // arrangement and filters live in the secondary menu (or a fold-out panel when that menu is folded away or on a phone);
 // the page keeps the same header, totals, actions and filter chips in every view, and a job reads the same everywhere.
+import { snoozeChoices, snoozePatch, snoozeText, wakePatch } from "../lib/snooze";
 import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Row } from "../lib/schema";
@@ -10,7 +11,7 @@ import { assigneeOf, ownerOf } from "../lib/jobBands";
 import { isStatutory } from "../lib/workGroups";
 import { inFinalise, waitingForClient } from "../lib/waiting";
 import {
-  CARD_SIZES, DATE_USE, DEFAULT_PREFS, GROUP_BY, dirWords, fixPrefs, ORDER_BY, STATUSES, STATUS_LABEL, VIEWS, VIEW_GROUP,
+  CARD_SIZES, DATE_USE, DEFAULT_PREFS, GROUP_BY, dirWords, fixPrefs, ORDER_BY, STATUSES, STATUS_LABEL, type StatusKey, VIEWS, VIEW_GROUP,
   Ctx, GroupBy, JobLine, Prefs, ViewKey, activeFilters, arrangeText, chipKind, csvTable, filterLines, groupLines,
   lineOf, viewOf, jobLanes, ROW_BY, sumFee, picksFor, CLEAR_FILTERS, arrangeShort, quickFilters, readyViews, rangeText, untilDate, poundsWhole, readPrefs, recordsText, sortLines, totals, whenText, workload,
 } from "../lib/jobsView";
@@ -95,8 +96,14 @@ export function JobsPage() {
 
   const ctx = useJobCtx();
 
-  const all = useMemo(() => (prefs.showDone ? (data.jobs as Row[]) : (idx.openJobs as Row[])).map((j) => lineOf(j, ctx, prefs)),
-    [data.jobs, idx.openJobs, ctx, prefs.showDone, prefs.dateUse]); // eslint-disable-line react-hooks/exhaustive-deps
+  // snoozed jobs (when the practice uses snoozing) stay out of the list unless you ask to see them
+  const [showSnoozed, setShowSnoozed] = useState(false);
+  const snoozedKeys = useMemo(() => new Set(idx.snoozedJobs.map((j) => j.Key)), [idx.snoozedJobs]);
+  const all = useMemo(() => {
+    const src = (prefs.showDone ? (data.jobs as Row[]) : showSnoozed ? (idx.allOpenJobs as Row[]) : (idx.openJobs as Row[]))
+      .filter((j) => showSnoozed || !snoozedKeys.has(String(j.Key)));
+    return src.map((j) => { const l = lineOf(j, ctx, prefs); return snoozedKeys.has(l.key) ? { ...l, snoozed: snoozeText(j) } : l; });
+  }, [data.jobs, idx.openJobs, idx.allOpenJobs, snoozedKeys, showSnoozed, ctx, prefs.showDone, prefs.dateUse]); // eslint-disable-line react-hooks/exhaustive-deps
   const lines = useMemo(() => sortLines(filterLines(all, p, today), p.order, p.order2, p.desc, defs), [all, p.search, p.days, p.until, p.types, p.due, p.status, p.person, p.showDone, p.ignoreHolds, p.order, p.order2, p.desc, today, defs]); // eslint-disable-line react-hooks/exhaustive-deps
   const laned = useMemo(() => (view === "board" ? jobLanes(lines, p, today, defs) : []), [view, lines, p.group, p.lane, p.sublane, today, defs]); // eslint-disable-line react-hooks/exhaustive-deps
   const t = totals(lines);
@@ -166,6 +173,8 @@ export function JobsPage() {
           <div className="jb-stat"><b>{t.soon}</b><span>due in {settings.tightDays} days</span></div>
           <div className="jb-stat"><b className={t.hold ? "purple" : ""}>{t.hold}</b><span>on hold</span></div>
           {t.fee > 0 && <div className="jb-stat"><b>{poundsWhole(t.fee)}</b><span>in fees</span></div>}
+          {snoozedKeys.size > 0 && <button type="button" className="jb-stat jb-snz" aria-pressed={showSnoozed} onClick={() => setShowSnoozed(!showSnoozed)}
+            title={showSnoozed ? "Hide snoozed jobs again" : "Show the snoozed jobs in the list"}><b>{snoozedKeys.size}</b><span>{showSnoozed ? "snoozed, shown" : "snoozed"}</span></button>}
         </div>
         <div className="jb-actions">
           <button type="button" className="btn icon-btn" aria-label="Refresh" title="Refresh" onClick={() => void reload()}><Icon name="refresh" size={16} /></button>
@@ -302,7 +311,7 @@ function JobsControls(props: {
               </div>
               <small className="muted jb-help">{DATE_HELP[p.dateUse]}</small>
             </div>
-            <Switch label="Ignore on-hold jobs" on={p.ignoreHolds} set={(v) => setPrefs(v && p.status === "hold" ? { ignoreHolds: v, status: "" } : { ignoreHolds: v })} />
+            <Switch label="Ignore on-hold jobs" on={p.ignoreHolds} set={(v) => setPrefs(v && p.status.includes("hold") ? { ignoreHolds: v, status: p.status.filter((x) => x !== "hold") } : { ignoreHolds: v })} />
             {view === "list" && <Switch label="Compact rows, every column" on={p.compact} set={(v) => setPrefs({ compact: v })} />}
             {view !== "workload" && <Switch label="Show completed jobs" on={p.showDone} set={(v) => setPrefs({ showDone: v })} />}
             {view !== "workload" && (
@@ -375,11 +384,9 @@ function JobsControls(props: {
           {typeOptions.length > 1 && (
             <TypePicker options={typeOptions} chosen={p.types} toggle={toggleType} clear={() => setPrefs({ types: [] })} />
           )}
-          <label className="jb-field"><span>Status</span>
-            <select className="input" aria-label="Status" value={p.status} onChange={(e) => setPrefs({ status: e.target.value as Prefs["status"] })}>
-              <option value="">Any</option>{STATUSES.filter(([k]) => (k !== "done" || p.showDone) && (k !== "hold" || !p.ignoreHolds)).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-            </select>
-          </label>
+          <TypePicker label="Status" id="jb-status" all="Any status" many="statuses"
+            options={STATUSES.filter(([k]) => (k !== "done" || p.showDone) && (k !== "hold" || !p.ignoreHolds))}
+            chosen={p.status} toggle={(k) => setPrefs({ status: p.status.includes(k as StatusKey) ? p.status.filter((x) => x !== k) : [...p.status, k as StatusKey] })} clear={() => setPrefs({ status: [] })} />
           <label className="jb-field"><span>Someone else's jobs</span>
             <select className="input" aria-label="Person" value={p.person} onChange={(e) => setPrefs({ person: e.target.value })}>
               <option value="">Anyone</option>
@@ -411,22 +418,22 @@ export function useDismiss(ref: { current: HTMLElement | null }, open: boolean, 
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
-/** Job types as a drop-down box: tick the ones you want, none ticked means all. */
-function TypePicker({ options, chosen, toggle, clear }: { options: [string, string][]; chosen: string[]; toggle: (k: string) => void; clear: () => void }) {
+/** A drop-down box of tick boxes (job types, statuses): none ticked means all. */
+function TypePicker({ options, chosen, toggle, clear, label = "Job types", id = "jb-types", all = "All job types", many = "job types" }: { options: [string, string][]; chosen: string[]; toggle: (k: string) => void; clear: () => void; label?: string; id?: string; all?: string; many?: string }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useDismiss(ref, open, () => setOpen(false));
   const names = options.filter(([k]) => chosen.includes(k)).map(([, l]) => l);
-  const text = !names.length ? "All job types" : names.length === 1 ? names[0] : `${names.length} job types`;
+  const text = !names.length ? all : names.length === 1 ? names[0] : `${names.length} ${many}`;
   return (
-    <div className="jb-field jb-tp" ref={ref}><span id="jb-types-l">Job types</span>
-      <button type="button" className="input jb-tpbtn" aria-haspopup="true" aria-expanded={open} aria-labelledby="jb-types-l jb-types-v" onClick={() => setOpen(!open)}>
-        <span id="jb-types-v">{text}</span><Icon name="down" size={12} />
+    <div className="jb-field jb-tp" ref={ref}><span id={`${id}-l`}>{label}</span>
+      <button type="button" className="input jb-tpbtn" aria-haspopup="true" aria-expanded={open} aria-labelledby={`${id}-l ${id}-v`} onClick={() => setOpen(!open)}>
+        <span id={`${id}-v`}>{text}</span><Icon name="down" size={12} />
       </button>
       {open && (
-        <div className="jb-tpl" role="group" aria-label="Job types">
+        <div className="jb-tpl" role="group" aria-label={label}>
           {options.map(([k, l]) => <label key={k}><input type="checkbox" checked={chosen.includes(k)} onChange={() => toggle(k)} /><span>{l}</span></label>)}
-          {chosen.length > 0 && <button type="button" className="jb-clear jb-tpc" onClick={clear}>Show all job types</button>}
+          {chosen.length > 0 && <button type="button" className="jb-clear jb-tpc" onClick={clear}>Show {all.replace(/^All /, "all ")}</button>}
         </div>
       )}
     </div>
@@ -486,6 +493,8 @@ function JobActions({ l, children, label, className }: { l: JobLine; children: R
   }, [shown]);
   useEffect(() => { if (shown) ref.current?.querySelector<HTMLElement>(".jb-qm [role=menuitem]")?.focus(); }, [shown]);
   const save = async (patch: Row) => { setBusy(true); try { await update("Jobs", l.job, patch); } finally { setBusy(false); setShown(false); } };
+  const { snoozeOn } = useIndex();
+  const [snoozing, setSnoozing] = useState(false);
   const openIt = () => { setShown(false); open({ kind: "job", key: l.key }); };
   const chase = `#/comms/new?kind=email&client=${encodeURIComponent(l.clientKey)}&job=${encodeURIComponent(l.key)}&brief=${encodeURIComponent(`Chase the records for ${l.title}${l.periodEnd ? `, period to ${fmtDate(l.periodEnd)}` : ""}`)}`;
   const done = l.state === "done";
@@ -497,6 +506,9 @@ function JobActions({ l, children, label, className }: { l: JobLine; children: R
           <button type="button" role="menuitem" onClick={openIt}><Icon name="edit" size={14} /><span>Open job</span></button>
           {!done && l.status === "hold" && <button type="button" role="menuitem" disabled={busy} onClick={() => void save(resumePatch(l.job as Parameters<typeof resumePatch>[0], today))}><Icon name="refresh" size={14} /><span>Take off hold</span></button>}
           {!done && l.status !== "hold" && <button type="button" role="menuitem" onClick={openIt}><Icon name="clock" size={14} /><span>Put on hold…<small>Opens the job to give a reason</small></span></button>}
+          {!done && snoozeOn && (l.snoozed
+            ? <button type="button" role="menuitem" disabled={busy} onClick={() => void save(wakePatch(l.job as Row, today))}><Icon name="refresh" size={14} /><span>Wake up now<small>{l.snoozed}</small></span></button>
+            : <button type="button" role="menuitem" onClick={() => { setShown(false); setSnoozing(true); }}><Icon name="clock" size={14} /><span>Snooze…<small>Hide it until a date</small></span></button>)}
           {!done && !l.recordsIn && <button type="button" role="menuitem" disabled={busy} onClick={() => void save({ RecordsReceived: today })}><Icon name="box" size={14} /><span>Records received today</span></button>}
           {!done && !l.recordsIn && <a role="menuitem" href={chase}><Icon name="mail" size={14} /><span>Chase records{l.lastChased ? <small>Last chased {fmtDate(l.lastChased, { year: false })}</small> : null}</span></a>}
           {!done && <button type="button" role="menuitem" disabled={busy} onClick={() => void save({ Priority: l.urgent ? "" : "urgent" })}><Icon name="flag" size={14} /><span>{l.urgent ? "Not urgent" : "Mark as urgent"}</span></button>}
@@ -504,6 +516,30 @@ function JobActions({ l, children, label, className }: { l: JobLine; children: R
           <a role="menuitem" href={href("clients", l.clientKey, "work")}><Icon name="user" size={14} /><span>Client's work</span></a>
         </span>
       )}
+      {snoozing && <SnoozeForm l={l} close={() => setSnoozing(false)} save={save} />}
+    </span>
+  );
+}
+
+/** Snoozing a job: until when, and why (shown while it's snoozed and kept in its notes when it wakes). */
+function SnoozeForm({ l, close, save }: { l: JobLine; close: () => void; save: (patch: Row) => Promise<void> }) {
+  const today = todayIso();
+  const choices = snoozeChoices(today);
+  const [until, setUntil] = useState(choices[0][1]);
+  const [reason, setReason] = useState("");
+  const patch = snoozePatch(until, reason, today);
+  return (
+    <span className="jb-qm jb-snzf" role="dialog" aria-label={`Snooze ${l.client}: ${l.type}`} onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } }}>
+      <strong>Snooze until</strong>
+      <span className="row-wrap" style={{ gap: 6 }}>{choices.map(([lab, d]) => <button key={d} type="button" className="btn small" aria-pressed={until === d} onClick={() => setUntil(d)}>{lab}</button>)}</span>
+      <input className="input" type="date" aria-label="Snooze until" min={today} value={until} onChange={(e) => setUntil(e.target.value)} />
+      <input className="input" aria-label="Why it's snoozed" placeholder="Why (e.g. out for signing)" maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} />
+      <span className="row-wrap" style={{ gap: 6 }}>
+        <button type="button" className="btn small primary" disabled={!patch} onClick={() => { if (patch) void save(patch).then(close); }}>Snooze</button>
+        <button type="button" className="btn small" onClick={close}>Cancel</button>
+      </span>
+      {l.deadline && <small className="muted">The deadline ({fmtDate(l.deadline)}) still shows on the deadline calendar.</small>}
     </span>
   );
 }

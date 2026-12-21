@@ -37,7 +37,7 @@ export function BrandingTab() {
   const push = () => {
     if (!draft || !frame.current?.contentWindow || screen === "email") return;
     const b = draft;
-    frame.current.contentWindow.postMessage({ type: "px-brand-preview", screen, branding: { practiceName: b.practiceName, logo: b.logo, loginLogo: b.loginLogo || b.logo, colours: b.colours, welcome: b.welcome, contact: { phone: b.phone, address: b.address, hours: b.hours }, supportEmail: b.supportEmail } }, window.location.origin);
+    frame.current.contentWindow.postMessage({ type: "px-brand-preview", screen, branding: { practiceName: b.practiceName, logo: b.logo, loginLogo: b.loginLogo || b.logo, colours: b.colours, welcome: b.welcome, homeContent: b.homeContent || "", contact: { phone: b.phone, address: b.address, hours: b.hours }, supportEmail: b.supportEmail } }, window.location.origin);
   };
   useEffect(() => { push(); }, [draft, screen, device]);
   useEffect(() => {
@@ -106,6 +106,11 @@ export function BrandingTab() {
           {logoBox("logo", "Practice logo", "Shown in the portal header and in emails. PNG, JPEG, WebP or SVG; it is shrunk to fit.")}
           {logoBox("loginLogo", "Sign-in page logo (optional)", "Leave empty to use the practice logo.")}
           {text("welcome", "Welcome message", { rows: 3, max: 600, hint: "Shown on the sign-in page and at the top of each client's home page. Plain text." })}
+          <label className="stack" style={{ gap: 4 }}>
+            <span style={{ fontWeight: 600 }}>Home page content</span>
+            <textarea className="input mono" rows={8} maxLength={4000} value={draft.homeContent || ""} onChange={(e) => set({ homeContent: e.target.value })} aria-describedby="bd-home-hint" />
+            <span id="bd-home-hint" className="muted" style={{ fontSize: 13 }}>Shown on every client's home page, under the welcome. Start a line with "## " for a heading, "- " for a bullet point, or "News 2026-12-01: " for a dated news item (newest first). Web links starting https:// become clickable. Nothing else is formatted, and no HTML is used.</span>
+          </label>
         </section>
         <section className="card pad stack" aria-labelledby="bc-h">
           <h2 id="bc-h" style={{ margin: 0, fontSize: 17 }}>Colours</h2>

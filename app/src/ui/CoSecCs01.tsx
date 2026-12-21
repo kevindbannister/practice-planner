@@ -4,7 +4,7 @@
 import { useMemo, useState } from "react";
 import { fmtDate, todayIso } from "../lib/domain";
 import { DECLARATIONS, Cs01Model, Cs01Payload, buildCs01, readCs01 } from "../lib/cosecCs01";
-import { act, isOpenTx, prepareCs01, txStatus } from "../lib/cosec";
+import { act, cs01ByClient, isOpenTx, prepareCs01, txStatus } from "../lib/cosec";
 import { money, readFees } from "../lib/cosecFees";
 import { readEntry } from "../lib/shareLedger";
 import { Row } from "../lib/schema";
@@ -55,7 +55,8 @@ export function Cs01Tab({ client }: { client: Row }) {
   const past = drafts.filter((t) => !isOpenTx(t));
   return (
     <div className="stack" style={{ gap: 14 }}>
-      {open ? <Draft client={client} tx={open} /> : <Start client={client} />}
+      <WhoFiles client={client} />
+      {open ? <Draft client={client} tx={open} /> : cs01ByClient(client) ? null : <Start client={client} />}
       {past.length > 0 && (
         <section className="card pad stack" aria-label="Earlier confirmation statements">
           <h3 style={{ margin: 0 }}>Earlier statements</h3>
@@ -63,6 +64,21 @@ export function Cs01Tab({ client }: { client: Row }) {
         </section>
       )}
     </div>
+  );
+}
+
+/** Who files the statement. When the client does, the practice doesn't prepare one here; Companies House's dates still show. */
+function WhoFiles({ client }: { client: Row }) {
+  const k = useCoSec();
+  const { update } = useData();
+  const [busy, setBusy] = useState(false);
+  const byClient = cs01ByClient(client);
+  const set = async (v: boolean) => { setBusy(true); try { await update("Clients", client, { CS01ByClient: v ? "yes" : "" }); } finally { setBusy(false); } };
+  return (
+    <section className="card pad stack" aria-label="Who files the confirmation statement" data-card="cs01-who" style={{ gap: 6 }}>
+      <label className="row-wrap" style={{ fontSize: 14 }}><input type="checkbox" checked={byClient} disabled={busy || !k.can("edit")} onChange={(e) => void set(e.target.checked)} /> The client files their own confirmation statement</label>
+      {byClient && <p className="muted" style={{ margin: 0, fontSize: 13 }}>The practice doesn't prepare it. The due date from Companies House still shows in the portfolio, marked "Client files". Untick this to prepare one here.</p>}
+    </section>
   );
 }
 

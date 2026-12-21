@@ -5,7 +5,7 @@
 // and marking mail uses the Outlook permission the app already asks for (Mail.ReadWrite).
 import { Client } from "./domain";
 import { Graph } from "./graph";
-import { Mail, clientOf, emailsOf, matchClient } from "./emailTasks";
+import { Mail, clientEmails, clientOf, emailsOf, matchClient } from "./emailTasks";
 import { Row } from "./schema";
 
 export type MailFolder = { id: string; name: string; total: number; unread: number; depth: number; parentId?: string };
@@ -157,7 +157,7 @@ export function originOf(m: MailItem, outgoing: boolean, clients: Client[], cont
     const key = clientOf(a, clients, contacts, links);
     if (!key) continue;
     const c = clients.find((x) => x.Key === key);
-    if (c && emailsOf(c.Email).includes(a)) return { clientKey: key, by: "address" };
+    if (c && clientEmails(c).includes(a)) return { clientKey: key, by: "address" };
     const dom = matchClient(a, clients);
     return { clientKey: key, by: dom && dom.by === "domain" && dom.key === key ? "domain" : "contact" };
   }

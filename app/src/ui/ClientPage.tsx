@@ -438,7 +438,7 @@ function ClientCards({ client: c, jobs, ids }: { client: Client; jobs: Job[]; id
       client={c}
       fields={[
         ["ContactFirst", "First name"], ["ContactLast", "Last name"], ["ContactPreferred", "Preferred name"],
-        ["Email", "Email"], ["Mobile", "Mobile"], ["Phone", "Phone"], ["ContactPreference", "Prefers"],
+        ["Email", "Email"], ["Email2", "Other email"], ["Mobile", "Mobile"], ["Phone", "Phone"], ["ContactPreference", "Prefers"],
       ]}
       render={() => (
         <>
@@ -449,6 +449,7 @@ function ClientCards({ client: c, jobs, ids }: { client: Client; jobs: Job[]; id
             </div>
           ) : <div className="kv"><span>Name</span><span><AddEmpty client={c} fields={[["ContactFirst", "First name"], ["ContactLast", "Last name"]]} label="contact name" /></span></div>}
           <div className="kv"><span>Email</span><span>{c.Email ? <a href={`mailto:${c.Email}`}>{c.Email}</a> : <AddEmpty client={c} fields={[["Email", "Email"]]} label="email" kind="email" />}</span></div>
+          {c.Email2 && <OtherEmailRow client={c} />}
           <div className="kv"><span>Mobile</span><span className="mono">{(c.Mobile as string) || <AddEmpty client={c} fields={[["Mobile", "Mobile"]]} label="mobile" kind="tel" />}</span></div>
           {c.Phone && <div className="kv"><span>Phone</span><span className="mono">{c.Phone as string}</span></div>}
           {company && <RefRow client={c} field="UTR" label="Their UTR" sensitive />}
@@ -615,6 +616,26 @@ function AddressesCard({ client: c }: { client: Client }) {
 }
 
 /** A sidebar card that shows values and switches to a form; Save writes straight to SharePoint. */
+/** The client's second email, and which of the two emails to them go to. Choosing only
+ *  changes the address new emails are addressed to; nothing is sent from here. */
+function OtherEmailRow({ client }: { client: Client }) {
+  const { update } = useData();
+  const [busy, setBusy] = useState(false);
+  const useOther = client.EmailUse === "other";
+  const pick = async (v: string) => { setBusy(true); try { await update("Clients", client, { EmailUse: v }); } finally { setBusy(false); } };
+  return (
+    <div className="kv" data-row="email2">
+      <span>Other email</span>
+      <span>
+        <a href={`mailto:${client.Email2}`}>{String(client.Email2)}</a>{" "}
+        <label className="muted" style={{ fontSize: 13, marginLeft: 6 }}>
+          <input type="checkbox" checked={useOther} disabled={busy} onChange={(e) => pick(e.target.checked ? "other" : "")} /> Send emails here
+        </label>
+      </span>
+    </div>
+  );
+}
+
 function EditableCard({
   title, client, fields, render, address,
 }: {

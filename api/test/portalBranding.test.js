@@ -137,3 +137,12 @@ test("the email preview shows a draft without saving it", async () => {
   assert.match(r.body.html, /#14532d/);
   assert.equal((await config(h)).branding.colours.primary, DEFAULT_COLOURS.primary, "not saved");
 });
+
+test("home page content is saved, length-limited and shown on the public config", async () => {
+  const h = setup();
+  const r = await save(h, good({ homeContent: "## News\n" + "x".repeat(5000) }));
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const c = await config(h);
+  assert.ok(c.branding.homeContent.startsWith("## News\n"));
+  assert.equal(c.branding.homeContent.length, 4000);
+});

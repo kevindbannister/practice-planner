@@ -162,7 +162,7 @@ function Portfolio() {
             <td>{pill(r.ct, true)}</td>
             <td>{pill(r.ctPay, true)}</td>
             
-            <td title={r.csDate ? `Made up to ${dmy(r.csDate)}` : undefined}>{pill(r.cs, true)}</td>
+            <td title={r.csDate ? `Made up to ${dmy(r.csDate)}` : undefined}>{pill(r.cs, true)}{r.csByClient && <span className="chip" style={{ marginTop: 3, display: "inline-block" }}>Client files</span>}</td>
             <td>{pill(r.vat, true)}</td>
             
             <td>{pill(r.payroll, true)}</td>

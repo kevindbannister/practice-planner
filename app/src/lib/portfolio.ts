@@ -13,7 +13,7 @@ export type Pill = { text: string; tone: Tone; days: number };
 export type Cell = { date: string; pill?: Pill; from: "ch" | "app" | "" };
 export type PortfolioRow = {
   key: string; name: string; number: string; ard: string;
-  accounts: Cell; ct: Cell; ctPay: Cell; payroll: Cell; cis: Cell; other: { label: string; cell: Cell }[]; cs: Cell; csDate: string; vat: Cell; vatNumber: string; status: string; checkedAt: string; openFilings: number;
+  accounts: Cell; ct: Cell; ctPay: Cell; payroll: Cell; cis: Cell; other: { label: string; cell: Cell }[]; cs: Cell; csDate: string; /** the client files their own confirmation statement */ csByClient?: boolean; vat: Cell; vatNumber: string; status: string; checkedAt: string; openFilings: number;
 };
 
 const s = (v: unknown) => (v === undefined || v === null ? "" : String(v));
@@ -68,6 +68,7 @@ export function portfolioRows(clients: Row[], jobs: Row[], clientServices: Row[]
       accounts: cell(s(v.accDue), s(acc?.CHDeadline) || s(acc?.Deadline)),
       cs: cell(s(v.csDue), s(cs?.CHDeadline) || s(cs?.Deadline)),
       csDate: validDate(s(v.csTo)) ? s(v.csTo) : s(cs?.PeriodEnd),
+      csByClient: /^(yes|true|1)$/i.test(s(c.CS01ByClient)),
       ct: cell("", s(ct?.Deadline) || s(next("CT600")?.NextDeadline)),
       vat: cell("", s(vat?.Deadline) || s(next("VAT")?.NextDeadline)),
       ctPay: cell("", ctPayDate), payroll: cell("", s(pay?.Deadline) || s(next("PAYROLL")?.NextDeadline)), cis: cell("", s(cis?.Deadline) || s(next("CIS")?.NextDeadline)), other,

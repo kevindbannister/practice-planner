@@ -66,6 +66,11 @@ const PUBLIC_DOMAINS = new Set([
 ]);
 export const PUBLIC_DOMAINS_FOR_TIMELINE: ReadonlySet<string> = PUBLIC_DOMAINS;
 export const emailsOf = (v: unknown) => String(v || "").toLowerCase().split(/[;,\s]+/).filter((x) => x.includes("@"));
+/** Every address a client is known by: their email and their second email. */
+export const clientEmails = (c: { Email?: unknown; Email2?: unknown }) => [...new Set([...emailsOf(c.Email), ...emailsOf(c.Email2)])];
+/** The address emails to the client go to: their second email when they've chosen it ("other"), otherwise their email. */
+export const sendEmail = (c: { Email?: unknown; Email2?: unknown; EmailUse?: unknown } | undefined): string =>
+  !c ? "" : String((c.EmailUse === "other" && String(c.Email2 || "").trim() ? c.Email2 : c.Email) || "").trim();
 const domainOf = (a: string) => a.slice(a.lastIndexOf("@") + 1);
 
 /**
@@ -75,11 +80,11 @@ const domainOf = (a: string) => a.slice(a.lastIndexOf("@") + 1);
 export function matchClient(address: string, clients: Client[]): { key: string; by: "address" | "domain" } | undefined {
   const a = address.toLowerCase();
   if (!a.includes("@")) return undefined;
-  const direct = clients.find((c) => emailsOf(c.Email).includes(a));
+  const direct = clients.find((c) => clientEmails(c).includes(a));
   if (direct) return { key: direct.Key, by: "address" };
   const dom = domainOf(a);
   if (PUBLIC_DOMAINS.has(dom)) return undefined;
-  const same = clients.filter((c) => emailsOf(c.Email).some((e) => domainOf(e) === dom));
+  const same = clients.filter((c) => clientEmails(c).some((e) => domainOf(e) === dom));
   return same.length === 1 ? { key: same[0].Key, by: "domain" } : undefined;
 }
 
@@ -87,7 +92,7 @@ export function matchClient(address: string, clients: Client[]): { key: string; 
 export function clientOf(address: string, clients: Client[], contacts: Row[], links: Row[] = []): string | undefined {
   const a = address.toLowerCase();
   if (!a) return undefined;
-  const direct = clients.find((c) => emailsOf(c.Email).includes(a));
+  const direct = clients.find((c) => clientEmails(c).includes(a));
   if (direct) return direct.Key;
   const contact = contacts.find((c) => String(c.Email || "").toLowerCase().split(/[;,\s]+/).includes(a));
   if (contact) {

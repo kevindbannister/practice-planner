@@ -59,6 +59,8 @@ export type WorkTask = {
   status: string; priority: Priority;
   /** The separate dates. Statutory deadlines live on the job; a task has its own due date and an internal target. Planned work is in PlanSessions, never here. */
   dueDate: string; internalTarget: string; clientAgreed: string; legacyPlanned: string;
+  /** The day work can start. Until then the task stays out of today's work and the plan, and shows "Starts …". */
+  startDate: string;
   estimateMinutes?: number; remainingMinutes?: number; completedAt: string; completedBy: string;
   blockedReason: string; waitingSince: string; followUpDate: string; recurrence: string;
   privacy: Privacy; tags: string[]; version: number;
@@ -91,7 +93,7 @@ export function readTask(r: Row): WorkTask {
     ownerType: OWNER_TYPES.includes(ot) ? ot : "user", owner: s(r.AssignedUser) || s(r.InternalOwner), responsible: s(r.AssignedContact) || s(r.ExternalParty),
     createdBy: s(r.CreatedBy), created: s(r.Created), updated: s(r.Updated),
     status: s(r.Status) || "Open", priority: pr === "high" || pr === "medium" || pr === "low" ? pr : "",
-    dueDate: s(r.DueDate).slice(0, 10), internalTarget: s(r.InternalTargetDate).slice(0, 10), clientAgreed: s(r.ClientAgreedDate).slice(0, 10), legacyPlanned: s(r.PlannedDate).slice(0, 10),
+    dueDate: s(r.DueDate).slice(0, 10), startDate: s(r.StartDate).slice(0, 10), internalTarget: s(r.InternalTargetDate).slice(0, 10), clientAgreed: s(r.ClientAgreedDate).slice(0, 10), legacyPlanned: s(r.PlannedDate).slice(0, 10),
     estimateMinutes: estMin, remainingMinutes: remMin, completedAt: s(r.CompletedDate), completedBy: s(r.CompletedBy),
     blockedReason: s(r.BlockedReason), waitingSince: s(r.WaitingSince).slice(0, 10), followUpDate: s(r.FollowUpDate).slice(0, 10), recurrence: s(r.RecurrenceRule),
     privacy: area === "personal" || s(r.PrivacyLevel) === "private" ? "private" : "shared",

@@ -1,3 +1,4 @@
+import { HomeContent } from "./HomeContent";
 import { useEffect, useState } from "react";
 import { BusinessInfo, ChangeRequest, IdItem, InfoRequest, Notice, PortalDoc, SignRequest } from "./api";
 import { readable } from "./format";
@@ -47,6 +48,7 @@ export function Dashboard({ ctx }: { ctx: Ctx }) {
     <div className="px-stack">
       <h1>Welcome, {first}</h1>
       {ctx.cfg.branding?.welcome && <p className="px-welcome" style={{ margin: 0 }}>{ctx.cfg.branding.welcome}</p>}
+      <HomeContent source={ctx.cfg.branding?.homeContent} />
       <section className="px-card" aria-labelledby="d-biz">
         <h2 id="d-biz">{biz.name}</h2>
         <p className="px-muted">You have {biz.levelLabel.toLowerCase()} access to this business.</p>

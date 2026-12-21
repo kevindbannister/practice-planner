@@ -61,13 +61,13 @@ export function tasksByDay(tasks: WorkTask[]): Map<string, WorkTask[]> {
 /* ---------- timeline ---------- */
 
 export type TimelineRow = { task: WorkTask; from: string; to: string };
-/** A task's bar runs from when it was created (or its internal target, if that's earlier) to its due date. Tasks with no due date go in `undated`. */
+/** A task's bar runs from its start date (or, without one, when it was created or its internal target, if that's earlier) to its due date. Tasks with no due date go in `undated`. */
 export function timelineRows(tasks: WorkTask[]): { rows: TimelineRow[]; undated: WorkTask[] } {
   const rows: TimelineRow[] = [], undated: WorkTask[] = [];
   for (const task of tasks) {
     if (!isDate(task.dueDate)) { undated.push(task); continue; }
     const to = day(task.dueDate);
-    const starts = [task.created, task.internalTarget].filter(isDate).map(day).filter((d) => d <= to);
+    const starts = (isDate(task.startDate) && day(task.startDate) <= to ? [task.startDate] : [task.created, task.internalTarget]).filter(isDate).map(day).filter((d) => d <= to);
     rows.push({ task, from: starts.length ? starts.sort()[0] : to, to });
   }
   rows.sort((a, b) => a.to.localeCompare(b.to) || a.from.localeCompare(b.from) || a.task.title.localeCompare(b.task.title));

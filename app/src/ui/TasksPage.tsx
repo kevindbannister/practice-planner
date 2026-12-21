@@ -136,7 +136,7 @@ export function TasksPage() {
   const change = (key: string, spec: Parameters<typeof k.one>[1], label: string) => void k.one(key, spec, label);
   const board = { sortBy: sortIt, hideEmpty: p.hideEmpty, small: p.cardSize === "compact", extra: fields.length ? (x: WorkTask) => <FieldChips fields={fields} values={f.values(x.key)} showEmpty={p.showEmpty} /> : undefined };
   const common = { tasks: items, change, toggle: (x: WorkTask) => void k.toggle(x), jobTitle };
-  const jobLine = (x: WorkTask) => [x.jobKey ? `Job: ${jobTitle(x.jobKey)}` : "", fields.length ? fieldText(x) : "", x.followUpDate ? `Follow up ${x.followUpDate}` : "", x.blockedReason ? `Blocked: ${x.blockedReason}` : ""].filter(Boolean).join(" · ");
+  const jobLine = (x: WorkTask) => [x.jobKey ? `Job: ${jobTitle(x.jobKey)}` : "", fields.length ? fieldText(x) : "", x.startDate && x.startDate > todayIso() ? `Starts ${fmtDate(x.startDate, { year: false })}` : "", x.followUpDate ? `Follow up ${x.followUpDate}` : "", x.blockedReason ? `Blocked: ${x.blockedReason}` : ""].filter(Boolean).join(" · ");
   const nest = p.group === "none" && p.subtasks === "nested";
   const groups = groupTaskList(nest ? items.filter((x) => !x.parentKey || !items.some((q) => q.key === x.parentKey)) : items, p.group, gi, f).map((g) => ({ ...g, tasks: sortIt(g.tasks) }));
   const kids = (key: string) => sortIt(items.filter((x) => x.parentKey === key));

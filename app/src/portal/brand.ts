@@ -2,7 +2,7 @@
 // checks and stores them (api/portal/lib/branding.js); this applies them in the browser and mirrors
 // the contrast arithmetic so the staff preview can show what the server will accept.
 export type Colours = { primary: string; secondary: string; accent: string; background: string; button: string; buttonInk: string; headerBg: string; headerInk: string };
-export type PortalBranding = { practiceName: string; logo: string; loginLogo: string; colours: Colours; welcome: string; contact: { phone: string; address: string; hours: string }; supportEmail: string };
+export type PortalBranding = { practiceName: string; logo: string; loginLogo: string; colours: Colours; welcome: string; homeContent?: string; contact: { phone: string; address: string; hours: string }; supportEmail: string };
 
 export const DEFAULT_COLOURS: Colours = { primary: "#0f4c81", secondary: "#3b6ea5", accent: "#c2410c", background: "#f4f6f9", button: "#0f4c81", buttonInk: "#ffffff", headerBg: "#ffffff", headerInk: "#1b2430" };
 export const COLOUR_LABELS: Record<keyof Colours, string> = { primary: "Primary colour", secondary: "Secondary colour", accent: "Accent colour", background: "Page background", button: "Button colour", buttonInk: "Button text", headerBg: "Header background", headerInk: "Header text" };

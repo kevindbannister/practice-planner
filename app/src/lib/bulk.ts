@@ -1,6 +1,7 @@
 // Sending one email, or one form, to many clients at once. Pure logic: it works out what each client would get and
 // who is left out (no email address, already sent, already has the form open), so the screen can show the numbers
 // before anything is made and a second press does nothing.
+import { sendEmail } from "./emailTasks";
 import { Branding } from "./docBranding";
 import { TOKEN, resolveValues, tokensIn } from "./docFields";
 import { emailGreeting } from "./comms";
@@ -49,7 +50,7 @@ export function planEmails(clients: Client[], subject: string, body: string, bra
   const noEmail: Client[] = [];
   const already: Client[] = [];
   for (const c of clients) {
-    const to = s(c.Email);
+    const to = sendEmail(c);
     if (!to) { noEmail.push(c); continue; }
     if (done.has(c.Key)) { already.push(c); continue; }
     const values = bulkValues(c, branding, today, custom(c.Key));
