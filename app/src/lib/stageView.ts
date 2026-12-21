@@ -86,6 +86,7 @@ export const SECTION_WIDGETS = [
   ["week", "This week", "Hours planned each day against the time you have."],
   ["months", "Next 6 months", "Work due each month against the time you have."],
   ["types", "Open work by type", "How many open jobs of each type, with how many are late or due within 30 days."],
+  ["feed", "From your clients", "What clients have done since the last working day, and records still to come in."],
   ["checklists", "Checklists", "Checklists in progress."],
   ["time", "Time to log", "Days with time still to record."],
   ["projects", "Business projects to look at", "Your own business projects that need attention."],

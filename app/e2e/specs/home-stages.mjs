@@ -5,11 +5,30 @@ const results = []; const check = (n, ok, x = '') => results.push(`${ok ? 'PASS'
 const { b, page, errs } = await boot({ width: 1440, height: 1000 });
 const OUT = process.env.E2E_OUT || '/tmp';
 
-await page.goto(url('#/')); await page.waitForTimeout(2500);
+// a client finished a form today and signed a letter yesterday, for From your clients
+await page.goto(url('#/')); await page.waitForTimeout(2000);
+const feedClient = await page.evaluate(() => {
+  const list = (n) => window.__fakeGraph.state.lists.find((x) => x.displayName === n);
+  const c = list('PP Clients').items.map((i) => i.fields).find((f) => f.Status !== 'Archived');
+  const add = (n, f) => { const l = list(n); l.items.push({ id: String(l.nextItem++), fields: f }); };
+  const now = new Date(); const y = new Date(now.getTime() - 86400000);
+  add('PP Form Requests', { Key: 'FR-T1', ClientKey: c.Key, Title: 'Tax return questionnaire', Status: 'complete', CompletedOn: now.toISOString(), Created: now.toISOString() });
+  add('PP Engagements', { Key: 'EN-T1', ClientKey: c.Key, Status: 'signed', SignedAt: y.toISOString(), Created: y.toISOString() });
+  localStorage.setItem('pp.demo', JSON.stringify(window.__fakeGraph.state));
+  return c.Title;
+});
+await page.reload(); await page.waitForTimeout(2500);
 // Today is the first tab
 check('Home opens on the Today tab', (await page.locator('.home-tabs [aria-current=page]').innerText()).trim() === 'Today');
 check('Today has its three tiles', (await page.locator('.home-tile2 .t-label').allInnerTexts()).map((x) => x.trim()).join('|') === 'Late|Due in 7 days|Waiting on clients', (await page.locator('.home-tile2 .t-label').allInnerTexts()).join('|'));
 check('Today shows This week, Today and Needs a decision', await page.locator('#week-h').count() === 1 && await page.locator('#today-h').count() === 1 && await page.locator('#att-h').count() === 1);
+const feed = page.locator('.home-feed');
+const feedText = await feed.innerText().catch(() => '');
+check('From your clients shows on the Today tab', await page.locator('#feed-h').count() === 1);
+check('it lists the form the client finished', feedText.includes(`${feedClient} finished Tax return questionnaire`), feedText.slice(0, 200));
+check('and the letter they signed', feedText.includes('signed the engagement letter'));
+check('newest first', feedText.indexOf('finished Tax return') < feedText.indexOf('signed the engagement letter'));
+check('each has one thing to do, as a link', await feed.locator('li a.btn').count() >= 2);
 check('Work by type is not on the Today tab', await page.locator('#hw-h').count() === 0);
 await page.screenshot({ path: `${OUT}/home-today.png`, fullPage: false });
 check('the Overview tab links to Overview', await page.locator('.home-tabs a', { hasText: 'Overview' }).getAttribute('href') === '#/home/overview');

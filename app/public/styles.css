@@ -8969,3 +8969,12 @@ a.hw-scount:hover, .hw-hl:focus-within .hw-scount { background: color-mix(in srg
 .home-col-main { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
 .home-col-side { flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
 .home-col-side:empty { display: none; }
+/* V45.39: From your clients, on Home's Today tab */
+.home-feed { list-style: none; margin: 0; padding: 4px 16px 8px; }
+.home-feed li { display: flex; align-items: flex-start; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--sep); }
+.home-feed li:last-child { border-bottom: 0; }
+.feed-dot { flex: none; width: 8px; height: 8px; border-radius: 4px; margin-top: 7px; background: var(--navy); }
+.feed-dot.done { background: var(--band-ok); } .feed-dot.chase { background: var(--band-verysoon); }
+.feed-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.feed-text .muted { font-size: 13px; }
+.feed-more { font-size: 13px; }

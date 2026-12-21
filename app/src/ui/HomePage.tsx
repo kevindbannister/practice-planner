@@ -7,6 +7,9 @@ import { SECTION_WIDGETS, SectionWidget } from "../lib/stageView";
 import { lastOwed, useHomeWidgets } from "./homeWidgetStore";
 import { gbp0, unbilled } from "../lib/homeMoney";
 import { useSales } from "./salesKit";
+import { usePortal } from "./portalKit";
+import { chaseItems, groupByClient } from "../lib/chase";
+import { clientFeed, whenText } from "../lib/clientFeed";
 import { Job, Task, fmtDate, fmtHours, holdAlert, isOnHold, jobState, todayIso } from "../lib/domain";
 import { forecast } from "../lib/forecast";
 import { addDays, mondayOf } from "../lib/planning";
@@ -124,6 +127,12 @@ export function HomePage() {
   // two tabs, as in the mock-up: Today (the day's work) and Overview (the state of the practice)
   const { parts } = useRoute();
   const tab: "today" | "overview" = parts[0] === "home" && parts[1] === "overview" ? "overview" : "today";
+  const portal = usePortal();
+  const chase = useMemo(() => groupByClient(chaseItems(idx.openJobs, data.services, today, data.stageTemplates)), [idx.openJobs, data.services, today, data.stageTemplates]);
+  const feed = useMemo(() => clientFeed({
+    today, clientName: (k) => String(idx.clientByKey.get(k)?.Title || k || "A client"), attention: portal.overview?.attention || [],
+    formRequests: data.formRequests, engagements: data.engagements, proposals: data.proposals, proposalVersions: data.proposalVersions, chase,
+  }), [today, idx, portal.overview, data.formRequests, data.engagements, data.proposals, data.proposalVersions, chase]);
   const chasePassed = withClient.filter((w) => waitState(w.row, today) === "passed").length;
   const sales = useSales();
   const money = sales.can("view");
@@ -323,6 +332,29 @@ export function HomePage() {
               </div>
             </section>
       );
+      case "feed": return (
+            <section className="card" aria-labelledby="feed-h">
+              <div className="card-head">
+                <h2 className="with-icon" id="feed-h">From your clients</h2>
+                <span className="muted" style={{ fontSize: 13 }}>Since {feed.since === addDays(today, -1) ? "yesterday" : new Date(`${feed.since}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" })}</span>
+              </div>
+              {feed.items.length ? (
+                <ul className="home-feed">
+                  {feed.items.map((i, n) => (
+                    <li key={n}>
+                      <span className={`feed-dot ${i.tone}`} aria-hidden="true" />
+                      <span className="feed-text">
+                        <span>{i.client ? <><strong>{i.client}</strong> {i.what}</> : i.what}</span>
+                        <span className="muted">{whenText(i, today)}</span>
+                      </span>
+                      <a className="btn small" href={i.link} aria-label={`${i.action}: ${i.client ? `${i.client} ${i.what}` : i.what}`}>{i.action}</a>
+                    </li>
+                  ))}
+                  {feed.more > 0 && <li className="muted feed-more">{feed.more} more: see <a href="#/portal">the portal</a> and <a href="#/chase">records to chase</a></li>}
+                </ul>
+              ) : <p className="muted" style={{ margin: 0, padding: 16 }}>Nothing from clients since then, and no records overdue.</p>}
+            </section>
+      );
       case "checklists": return <ChecklistsHomeCard />;
       case "time": return <TimeToLog />;
       case "projects": return <ProjectsToLookAt />;
@@ -395,7 +427,7 @@ export function HomePage() {
           {section("week")}
           <div className="home-cols">
             <div className="home-col-main">{section("today")}{section("decide")}</div>
-            <div className="home-col-side">{section("time")}</div>
+            <div className="home-col-side">{section("feed")}{section("time")}</div>
           </div>
         </>
       ) : (
