@@ -49,8 +49,13 @@ if (await blk.count()) {
   await page.goto(url('#/')); await page.waitForTimeout(1500);
 }
 
+// the four tiles at the top, as in the mock-up
+check('four tiles at the top', (await page.locator('.home-tile2 .t-label').allInnerTexts()).map((x) => x.trim()).join('|') === 'Late|Due in 30 days, not planned|Work not yet billed|Owed over 60 days', (await page.locator('.home-tile2 .t-label').allInnerTexts()).join('|'));
+check('owed over 60 days waits for a read of Xero', /Open Billing to read Xero|from Xero/.test(await page.locator('.home-tile2').nth(3).innerText()));
+await page.evaluate(() => window.scrollTo(0, 0)); await page.screenshot({ path: `${OUT}/home-top.png`, fullPage: false });
+
 // widgets
-check('no widgets to start with', await page.locator('.hw-wid, .hw-scard').count() === 0);
+check('no stage widgets to start with', await page.locator('.hw-wid, .hw-scard').count() === 0);
 await page.getByRole('button', { name: 'Add a widget' }).click();
 await page.getByRole('button', { name: 'Add Stage progress' }).click(); await page.waitForTimeout(200);
 check('Stage progress is added', await page.locator('.hw-wid').count() === 1);
@@ -80,7 +85,10 @@ await page.getByRole('button', { name: 'Remove Stage progress' }).click(); await
 check('both can be removed', await page.locator('.hw-wid, .hw-scard').count() === 0);
 
 // the other Home sections are widgets now: none until added, then each can be removed
-check('Today and the other sections are not on Home until added', await page.locator('#today-h, #att-h, #soon-h, #week-h, #mon-h, #type-h').count() === 0);
+check('Home starts with Today and Needs a decision', (await page.locator('.home-wid h2').allInnerTexts()).map((x) => x.trim()).join('|') === 'Today|Needs a decision');
+check('the other sections are not on Home until added', await page.locator('#soon-h, #week-h, #mon-h, #type-h').count() === 0);
+await page.getByRole('button', { name: 'Remove Needs a decision' }).click();
+await page.getByRole('button', { name: 'Remove Today' }).click(); await page.waitForTimeout(150);
 await page.getByRole('button', { name: 'Add a widget' }).click();
 await page.getByRole('button', { name: 'Add This week' }).click();
 await page.getByRole('button', { name: 'Add Today' }).click(); await page.waitForTimeout(200);

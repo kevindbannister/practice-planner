@@ -4,12 +4,13 @@ import { ChecklistsHomeCard } from "./Checklists";
 import { HomeWork } from "./HomeWork";
 import React, { useMemo } from "react";
 import { SECTION_WIDGETS, SectionWidget } from "../lib/stageView";
-import { useHomeWidgets } from "./homeWidgetStore";
-import { chaseItems, groupByClient } from "../lib/chase";
+import { lastOwed, useHomeWidgets } from "./homeWidgetStore";
+import { gbp0, unbilled } from "../lib/homeMoney";
+import { useSales } from "./salesKit";
 import { Job, Task, fmtDate, fmtHours, holdAlert, isOnHold, jobState, todayIso } from "../lib/domain";
 import { forecast } from "../lib/forecast";
-import { addDays, mondayOf, weekday } from "../lib/planning";
-import { clientHoursOn, dayHours } from "../lib/dayTypes";
+import { addDays, mondayOf } from "../lib/planning";
+import { clientHoursOn } from "../lib/dayTypes";
 import { isBusinessTask } from "../lib/projects";
 import { TimeToLog } from "./TimeSpent";
 import { ProjectsToLookAt } from "./ProjectsView";
@@ -23,7 +24,7 @@ import { fmtWhen, useCompaniesHouse } from "./CompaniesHouse";
 import { useData, useIndex } from "./data";
 import { taskAsJob, useEditor } from "./Editors";
 import { svcClass } from "../lib/serviceColour";
-import { Icon, IconName } from "./bits";
+import { Icon } from "./bits";
 import { PlanCard, usePlanItems } from "./PlanTray";
 import { useCardFields } from "./CardOptions";
 
@@ -69,9 +70,7 @@ export function HomePage() {
   const activeAll = work.filter((w) => !w.held);
   const active = activeAll.filter((w) => !w.business);
   const late = active.filter((w) => w.deadline && w.deadline < today).sort((a, b) => a.deadline!.localeCompare(b.deadline!));
-  const next7 = active.filter((w) => w.deadline && w.deadline >= today && w.deadline <= addDays(today, 7));
   // work with the client is off the plan on purpose, so it isn't counted as "not planned"
-  const next7Unplanned = next7.filter((w) => !w.waiting && (!w.planned || w.planned < today));
   const due30Unplanned = active.filter((w) => !w.waiting && w.deadline && w.deadline <= addDays(today, 30) && (!w.planned || w.planned < today));
   const withClient = active.filter((w) => w.waiting);
   const speakNow = withClient
@@ -83,11 +82,6 @@ export function HomePage() {
   const { items: planItems } = usePlanItems();
   const [cardFields] = useCardFields();
   const planItemByKey = useMemo(() => new Map(planItems.map((i) => [i.key, i])), [planItems]);
-  const todayHours = todays.filter((w) => !w.business).reduce((t, w) => t + w.hours, 0);
-  const todayBiz = todays.filter((w) => w.business).reduce((t, w) => t + w.hours, 0);
-  const todayBizCap = dayHours(today, settings).business;
-  const todayCap = weekday(today) >= 1 && weekday(today) <= 5 ? capacity(today) : 0;
-  const chase = useMemo(() => groupByClient(chaseItems(idx.openJobs, data.services, today, data.stageTemplates)).filter((g) => g.status !== "chased"), [idx.openJobs, data.services, today, data.stageTemplates]);
   const heldAlerts = work.filter((w) => w.held && holdAlert(w.row, w.deadline, today));
   const missed = active.filter((w) => w.planned && w.planned < today);
   const reminders = usePaymentReminderCount();
@@ -123,20 +117,17 @@ export function HomePage() {
     return [...m.values()].sort((a, b) => b.late - a.late || b.soon - a.soon || b.open - a.open);
   }, [active, idx.serviceName, today]);
 
-  const doneThisWeek = data.jobs.filter((j) => j.Status === "Complete" && j.CompletedDate && j.CompletedDate >= monday).length +
-    data.tasks.filter((t) => t.Status === "Done" && t.CompletedDate && t.CompletedDate >= monday).length;
 
   const [widgets, saveWidgets] = useHomeWidgets(user || "");
+  const sales = useSales();
+  const money = sales.can("view");
+  const toBill = useMemo(() => unbilled(data.feeCharges, today), [data.feeCharges, today]);
+  const owed = useMemo(() => lastOwed(), []);
   const first = (user || "").split(" ")[0];
   const openWork = (w: Work) => open(w.kind === "job" ? { kind: "job", key: w.key } : { kind: "task", key: w.key });
   const weekLoad = (d: string) => active.filter((w) => w.planned === d).reduce((t, w) => t + w.hours, 0);
   const weekMax = Math.max(1, ...week.map((d) => Math.max(weekLoad(d), capacity(d))));
 
-  const summary = [
-    late.length ? `${late.length} late` : "nothing late",
-    `${next7.length} due in the next 7 days${next7Unplanned.length ? ` (${next7Unplanned.length} not planned)` : ""}`,
-    todayCap ? `${fmtHours(todayHours) || "nothing"} planned today` : "",
-  ].filter(Boolean).join(" · ");
 
   // the sections below Work by type are widgets: each shows only once this person has added it (Add a widget, under Work by type)
   const section = (k: SectionWidget): React.ReactNode => {
@@ -334,47 +325,38 @@ export function HomePage() {
 
   return (
     <div className="page home">
-      <section className="home-hero" aria-label="Summary">
+      <section className="home-hero home-hero2" aria-label="Summary">
         <div className="hero-top">
           <div>
             <div className="hero-date">{fmtDate(today, { weekday: true })}</div>
             <h1>{greeting(new Date().getHours())}{first ? `, ${first}` : ""}</h1>
-            <p className="hero-sum">{summary}</p>
-          </div>
-          <div className="hero-side">
-            {todayCap > 0 ? (
-              <div className="hero-hours">
-                <span className="hero-big mono">{fmtHours(todayHours) || "0h"}</span>
-                <div className="hero-hours-tx">
-                  <span>
-                    of {fmtHours(todayCap)} today
-                    {cal.meetingsOn(today) ? ` · meetings ${fmtHours(cal.meetingsOn(today))}` : ""}
-                    {todayBiz || todayBizCap ? ` · business ${fmtHours(todayBiz) || "0h"} of ${fmtHours(todayBizCap) || "0h"}` : ""}
-                  </span>
-                  <div className="meter" role="img" aria-label={`${fmtHours(todayHours) || "0h"} planned of ${fmtHours(todayCap)} available today`}>
-                    <span className={todayHours > todayCap ? "over" : ""} style={{ width: `${Math.min(100, (todayHours / todayCap) * 100)}%` }} />
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="hero-hours is-off"><div className="hero-hours-tx"><span>Not a working day{todayBizCap ? ` · business ${fmtHours(todayBiz) || "0h"} of ${fmtHours(todayBizCap)}` : ""}</span></div></div>
-            )}
-            <div className="row-wrap">
-              <a className="btn" href="#/practice">Practice view</a>
-              <a className="btn" href="#/payroll">Payroll</a>
-              <a className="btn" href="#/plan/deadlines">Deadlines</a>
-              <a className="btn primary" href="#/plan">Open the plan</a>
-            </div>
           </div>
         </div>
-
-        <div className="home-tiles">
-          <Tile href="#/plan/deadlines" tone={late.length ? "red" : ""} label="Late" icon="alert" hue="hue-red" value={String(late.length)} sub={late.length ? `${fmtHours(late.reduce((t, w) => t + w.hours, 0))} of work` : "All on time"} />
-          <Tile href="#/plan/deadlines" tone={next7Unplanned.length ? "amber" : ""} label="Due in 7 days" icon="plan" hue="hue-blue" value={String(next7.length)} sub={next7Unplanned.length ? `${next7Unplanned.length} not planned` : next7.length ? "All planned" : "Nothing due"} />
-          <Tile href="#/plan" tone={due30Unplanned.length ? "amber" : ""} label="Due in 30 days, not planned" icon="clock" hue="hue-amber" value={String(due30Unplanned.length)} sub={`${fmtHours(due30Unplanned.reduce((t, w) => t + w.hours, 0)) || "0h"} to fit in`} />
-          <Tile href="#/chase" tone={chase.some((g) => g.status === "late") ? "amber" : ""} label="Records to chase" icon="mail" hue="hue-pink" value={String(chase.length)} sub={chase.length ? `${chase.filter((g) => g.status === "late").length} late` : "Nobody to chase"} />
-          <Tile href="#/settings/companies-house" tone={ch.openFlags.length ? "amber" : ""} label="Checks" icon="building" hue="hue-aqua" value={String(ch.openFlags.length)} sub={ch.openFlags.length ? "to review" : "Nothing to review"} />
-          <Tile href="#/plan" tone={doneThisWeek ? "green" : ""} label="Done this week" icon="check" hue="hue-green" value={String(doneThisWeek)} sub="jobs and tasks completed" />
+        <div className="home-tiles2">
+          <a className={`home-tile2${late.length ? " late" : ""}`} href="#/plan/deadlines">
+            <span className="t-label">Late</span>
+            <span className="t-value">{late.length}</span>
+            <span className="t-sub">{late.length ? `${fmtHours(late.reduce((t, w) => t + w.hours, 0))} of work` : "All on time"}</span>
+          </a>
+          <a className="home-tile2" href="#/plan">
+            <span className="t-label">Due in 30 days, not planned</span>
+            <span className="t-value">{due30Unplanned.length}</span>
+            <span className={`t-sub${due30Unplanned.length ? " warn" : ""}`}>{due30Unplanned.length ? `${fmtHours(due30Unplanned.reduce((t, w) => t + w.hours, 0)) || "0h"} to fit in` : "Everything is planned"}</span>
+          </a>
+          {money && (
+            <a className="home-tile2" href="#/sales/billing/invoice">
+              <span className="t-label">Work not yet billed</span>
+              <span className="t-value">{gbp0(toBill.total)}</span>
+              <span className={`t-sub${toBill.oldTotal ? " warn" : ""}`}>{toBill.oldTotal ? `${gbp0(toBill.oldTotal)} agreed over 60 days ago` : toBill.count ? `${toBill.count} agreed charge${toBill.count === 1 ? "" : "s"} to invoice` : "Nothing waiting"}</span>
+            </a>
+          )}
+          {money && (
+            <a className="home-tile2" href="#/sales/billing/collect">
+              <span className="t-label">Owed over 60 days</span>
+              <span className="t-value">{owed ? gbp0(owed.total) : "–"}</span>
+              <span className={`t-sub${owed?.clients ? " bad" : ""}`}>{owed ? `${owed.clients ? `${owed.clients} client${owed.clients === 1 ? "" : "s"}` : "Nobody"} · from Xero ${fmtWhen(owed.at)}` : "Open Billing to read Xero"}</span>
+            </a>
+          )}
         </div>
       </section>
 
@@ -395,17 +377,6 @@ export function HomePage() {
         {cal.prefs.enabled ? ` · Calendar synced ${cal.state.at ? cal.state.at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "soon"}` : ""}
       </p>
     </div>
-  );
-}
-
-function Tile({ href: to, tone, label, value, sub, icon, hue }: { href: string; tone: string; label: string; value: string; sub: string; icon: IconName; hue: string }) {
-  return (
-    <a className={`tile home-tile${tone ? ` ${tone}` : ""}`} href={to}>
-      <span className={`h-icon ${hue}`} aria-hidden="true"><Icon name={icon} size={16} /></span>
-      <span className="label">{label}</span>
-      <span className="value">{value}</span>
-      <span className="sub">{sub}</span>
-    </a>
   );
 }
 

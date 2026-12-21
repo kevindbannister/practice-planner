@@ -2,10 +2,15 @@
 // it, so adding a widget in one shows it in the other at once.
 import { useEffect, useState } from "react";
 import { HomeWidgets, readWidgets } from "../lib/stageView";
+import { OwedSummary, readOwed } from "../lib/homeMoney";
 
 const STORE = "pp.home.widgets";
 const EVENT = "pp-home-widgets";
-const readMine = (user: string): HomeWidgets => { try { return readWidgets(JSON.parse(localStorage.getItem(`${STORE}:${user}`) || "null")); } catch { return readWidgets(null); } };
+// someone who has never chosen starts with Today and Needs a decision
+const FIRST: HomeWidgets = { bars: { on: false, services: [] }, cards: [], sections: ["today", "decide"] };
+const readMine = (user: string): HomeWidgets => {
+  try { const v = localStorage.getItem(`${STORE}:${user}`); return v === null ? FIRST : readWidgets(JSON.parse(v)); } catch { return FIRST; }
+};
 
 export function useHomeWidgets(user: string): [HomeWidgets, (next: HomeWidgets) => void] {
   const [w, setW] = useState<HomeWidgets>(() => readMine(user));
@@ -22,3 +27,8 @@ export function useHomeWidgets(user: string): [HomeWidgets, (next: HomeWidgets) 
   };
   return [w, save];
 }
+
+/* the last "owed over 60 days" read from Xero on the Billing page: totals only, for Home's tile */
+const OWED = "pp.home.owed";
+export const keepOwed = (o: OwedSummary) => { try { localStorage.setItem(OWED, JSON.stringify(o)); } catch { /* this visit only */ } };
+export const lastOwed = (): OwedSummary | undefined => { try { return readOwed(JSON.parse(localStorage.getItem(OWED) || "null")); } catch { return undefined; } };

@@ -8943,3 +8943,19 @@ a.hw-scount:hover, .hw-hl:focus-within .hw-scount { background: color-mix(in srg
 .home-wid .card-head, .home-wid > .card.pad > div:first-child, .home-wid > section > div:first-child { padding-right: 56px !important; }
 .home-wid:has(> .home-wid-x:only-child) { display: none; }
 @media (max-width: 900px) { .home-wids { grid-template-columns: 1fr; } }
+/* V45.37: Home's top, as in the mock-up: the date and greeting, then four plain tiles (Late tinted red when there is any) */
+.home-hero2 { display: flex; flex-direction: column; gap: 18px; }
+.home-tiles2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 12px; }
+.home-tile2 { display: flex; flex-direction: column; gap: 6px; padding: 16px; border-radius: 12px; background: var(--surface); border: 1px solid var(--sep); color: var(--ink); text-decoration: none; }
+.home-tile2:hover { border-color: var(--line-strong); box-shadow: 0 1px 4px var(--shadow); color: var(--ink); }
+.home-tile2 .t-label { font-size: 13px; color: var(--muted); }
+.home-tile2 .t-value { font-size: 26px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.home-tile2 .t-sub { font-size: 13px; color: var(--muted); }
+.home-tile2 .t-sub.warn { color: #7a4206; }
+.home-tile2 .t-sub.bad { color: var(--band-overdue); }
+.home-tile2.late { background: color-mix(in srgb, var(--band-overdue) 12%, var(--surface)); border-color: color-mix(in srgb, var(--band-overdue) 30%, var(--surface)); }
+.home-tile2.late .t-label { font-weight: 600; }
+.home-tile2.late .t-label, .home-tile2.late .t-value, .home-tile2.late .t-sub { color: var(--band-overdue); }
+:root[data-theme="dark"] .home-tile2 .t-sub.warn { color: #f0b070; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .home-tile2 .t-sub.warn { color: #f0b070; } }
+@media (max-width: 720px) { .home-tiles2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .home-tile2 .t-value { font-size: 22px; } }

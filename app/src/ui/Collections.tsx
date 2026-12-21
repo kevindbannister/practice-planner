@@ -11,6 +11,8 @@ import {
 import { readCharge } from "../lib/fees";
 import { Row } from "../lib/schema";
 import { InvoiceRow } from "../lib/xeroInvoices";
+import { owedOver } from "../lib/homeMoney";
+import { keepOwed } from "./homeWidgetStore";
 import { BillingPage as RecurringBilling, useAdfin, useAdfinConnected, useAdfinSettings, useCustomerLinks } from "./Billing";
 import { Icon, href, useRoute } from "./bits";
 import { JbMenu } from "./JbMenu";
@@ -135,6 +137,8 @@ export function BillingPage() {
   const books = useMemo(() => clientBooks(debts, today), [debts, today]);
   const bookBy = useMemo(() => new Map(books.map((b) => [b.clientKey, b])), [books]);
   const age = useMemo(() => ageing(debts, today), [debts, today]);
+  // Home's "Owed over 60 days" tile shows the figure from the last read here (totals only)
+  useEffect(() => { if (ledger.rows) keepOwed(owedOver(debts, today, new Date().toISOString())); }, [ledger.rows, debts, today]);
   const states = useMemo(() => books.map((b) => ({ b, st: chaseState(b, data.billingChases.filter((r) => str(r.ClientKey) === b.clientKey), today) })), [books, data.billingChases, today]);
   const toChase = states.filter((x) => x.st.state === "chase");
   const waiting = toInvoice(data.feeCharges);
