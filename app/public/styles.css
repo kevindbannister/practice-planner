@@ -8978,3 +8978,6 @@ a.hw-scount:hover, .hw-hl:focus-within .hw-scount { background: color-mix(in srg
 .feed-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
 .feed-text .muted { font-size: 13px; }
 .feed-more { font-size: 13px; }
+/* V45.40: today's jobs on Home use the Jobs section's own card, laid out side by side */
+.home-today-cards:has(> .jb-card) { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; align-items: start; }
+.home-today-cards > .jb-card { margin: 0; }

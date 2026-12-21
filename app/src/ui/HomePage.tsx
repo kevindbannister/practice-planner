@@ -8,6 +8,11 @@ import { lastOwed, useHomeWidgets } from "./homeWidgetStore";
 import { gbp0, unbilled } from "../lib/homeMoney";
 import { useSales } from "./salesKit";
 import { usePortal } from "./portalKit";
+import { JobCard, useJobCtx } from "./JobsPage";
+import { DEFAULT_PREFS, Prefs, lineOf, readPrefs } from "../lib/jobsView";
+import { shownFields } from "../lib/customView";
+import { useCustomDefs } from "./CustomFields";
+import type { Row } from "../lib/schema";
 import { chaseItems, groupByClient } from "../lib/chase";
 import { clientFeed, whenText } from "../lib/clientFeed";
 import { Job, Task, fmtDate, fmtHours, holdAlert, isOnHold, jobState, todayIso } from "../lib/domain";
@@ -128,6 +133,10 @@ export function HomePage() {
   const { parts } = useRoute();
   const tab: "today" | "overview" = parts[0] === "home" && parts[1] === "overview" ? "overview" : "today";
   const portal = usePortal();
+  const jobCtx = useJobCtx();
+  const fieldDefs = useCustomDefs();
+  const jobPrefs: Prefs = useMemo(() => { try { return readPrefs(JSON.parse(localStorage.getItem("pp.jobs.prefs") || "null")); } catch { return DEFAULT_PREFS; } }, []);
+  const jobFields = useMemo(() => shownFields(fieldDefs, "job", jobPrefs.fields), [fieldDefs, jobPrefs]);
   const chase = useMemo(() => groupByClient(chaseItems(idx.openJobs, data.services, today, data.stageTemplates)), [idx.openJobs, data.services, today, data.stageTemplates]);
   const feed = useMemo(() => clientFeed({
     today, clientName: (k) => String(idx.clientByKey.get(k)?.Title || k || "A client"), attention: portal.overview?.attention || [],
@@ -157,6 +166,8 @@ export function HomePage() {
                 <div className="home-today-cards">
                   {todays.map((w) => {
                     const item = planItemByKey.get(w.key);
+                    // jobs look as they do in Jobs (with the fields chosen there); tasks keep the planner's card
+                    if (w.kind === "job") return <JobCard key={w.key} l={lineOf(w.row as Row, jobCtx, jobPrefs)} p={jobPrefs} onOpen={() => openWork(w)} fields={jobFields} />;
                     return item
                       ? <PlanCard key={w.key} item={item} today={today} fields={cardFields} dragging={false} onOpen={() => openWork(w)} onDay />
                       : <ul key={w.key} className="home-list"><WorkRow w={w} today={today} onOpen={() => openWork(w)} show="deadline" /></ul>;
