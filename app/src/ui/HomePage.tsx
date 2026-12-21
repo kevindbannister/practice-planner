@@ -24,7 +24,7 @@ import { fmtWhen, useCompaniesHouse } from "./CompaniesHouse";
 import { useData, useIndex } from "./data";
 import { taskAsJob, useEditor } from "./Editors";
 import { svcClass } from "../lib/serviceColour";
-import { Icon } from "./bits";
+import { Icon, useRoute } from "./bits";
 import { PlanCard, usePlanItems } from "./PlanTray";
 import { useCardFields } from "./CardOptions";
 
@@ -70,7 +70,9 @@ export function HomePage() {
   const activeAll = work.filter((w) => !w.held);
   const active = activeAll.filter((w) => !w.business);
   const late = active.filter((w) => w.deadline && w.deadline < today).sort((a, b) => a.deadline!.localeCompare(b.deadline!));
+  const next7 = active.filter((w) => w.deadline && w.deadline >= today && w.deadline <= addDays(today, 7));
   // work with the client is off the plan on purpose, so it isn't counted as "not planned"
+  const next7Unplanned = next7.filter((w) => !w.waiting && (!w.planned || w.planned < today));
   const due30Unplanned = active.filter((w) => !w.waiting && w.deadline && w.deadline <= addDays(today, 30) && (!w.planned || w.planned < today));
   const withClient = active.filter((w) => w.waiting);
   const speakNow = withClient
@@ -119,6 +121,10 @@ export function HomePage() {
 
 
   const [widgets, saveWidgets] = useHomeWidgets(user || "");
+  // two tabs, as in the mock-up: Today (the day's work) and Overview (the state of the practice)
+  const { parts } = useRoute();
+  const tab: "today" | "overview" = parts[0] === "home" && parts[1] === "overview" ? "overview" : "today";
+  const chasePassed = withClient.filter((w) => waitState(w.row, today) === "passed").length;
   const sales = useSales();
   const money = sales.can("view");
   const toBill = useMemo(() => unbilled(data.feeCharges, today), [data.feeCharges, today]);
@@ -329,48 +335,82 @@ export function HomePage() {
         <div className="hero-top">
           <div>
             <div className="hero-date">{fmtDate(today, { weekday: true })}</div>
-            <h1>{greeting(new Date().getHours())}{first ? `, ${first}` : ""}</h1>
+            <h1>{tab === "overview" ? "Overview" : `${greeting(new Date().getHours())}${first ? `, ${first}` : ""}`}</h1>
           </div>
+          <nav className="home-tabs" aria-label="Home">
+            {tab === "today" ? <span aria-current="page">Today</span> : <a href="#/home">Today</a>}
+            {tab === "overview" ? <span aria-current="page">Overview</span> : <a href="#/home/overview">Overview</a>}
+          </nav>
         </div>
+        {tab === "today" ? (
         <div className="home-tiles2">
           <a className={`home-tile2${late.length ? " late" : ""}`} href="#/plan/deadlines">
             <span className="t-label">Late</span>
             <span className="t-value">{late.length}</span>
             <span className="t-sub">{late.length ? `${fmtHours(late.reduce((t, w) => t + w.hours, 0))} of work` : "All on time"}</span>
           </a>
-          <a className="home-tile2" href="#/plan">
-            <span className="t-label">Due in 30 days, not planned</span>
-            <span className="t-value">{due30Unplanned.length}</span>
-            <span className={`t-sub${due30Unplanned.length ? " warn" : ""}`}>{due30Unplanned.length ? `${fmtHours(due30Unplanned.reduce((t, w) => t + w.hours, 0)) || "0h"} to fit in` : "Everything is planned"}</span>
+          <a className="home-tile2" href="#/plan/deadlines">
+            <span className="t-label">Due in 7 days</span>
+            <span className="t-value">{next7.length}</span>
+            <span className={`t-sub${next7Unplanned.length ? " warn" : ""}`}>{next7Unplanned.length ? `${next7Unplanned.length} not planned` : next7.length ? "All planned" : "Nothing due"}</span>
           </a>
-          {money && (
-            <a className="home-tile2" href="#/sales/billing/invoice">
-              <span className="t-label">Work not yet billed</span>
-              <span className="t-value">{gbp0(toBill.total)}</span>
-              <span className={`t-sub${toBill.oldTotal ? " warn" : ""}`}>{toBill.oldTotal ? `${gbp0(toBill.oldTotal)} agreed over 60 days ago` : toBill.count ? `${toBill.count} agreed charge${toBill.count === 1 ? "" : "s"} to invoice` : "Nothing waiting"}</span>
-            </a>
-          )}
-          {money && (
-            <a className="home-tile2" href="#/sales/billing/collect">
-              <span className="t-label">Owed over 60 days</span>
-              <span className="t-value">{owed ? gbp0(owed.total) : "–"}</span>
-              <span className={`t-sub${owed?.clients ? " bad" : ""}`}>{owed ? `${owed.clients ? `${owed.clients} client${owed.clients === 1 ? "" : "s"}` : "Nobody"} · from Xero ${fmtWhen(owed.at)}` : "Open Billing to read Xero"}</span>
-            </a>
-          )}
+          <a className="home-tile2" href="#/chase">
+            <span className="t-label">Waiting on clients</span>
+            <span className="t-value">{withClient.length}</span>
+            <span className={`t-sub${chasePassed ? " warn" : ""}`}>{chasePassed ? `${chasePassed} past the chase date` : withClient.length ? "None past the chase date" : "Nothing with clients"}</span>
+          </a>
         </div>
+        ) : (
+          <div className="home-tiles2">
+            <a className={`home-tile2${late.length ? " late" : ""}`} href="#/plan/deadlines">
+              <span className="t-label">Late</span>
+              <span className="t-value">{late.length}</span>
+              <span className="t-sub">{late.length ? `${fmtHours(late.reduce((t, w) => t + w.hours, 0))} of work` : "All on time"}</span>
+            </a>
+            <a className="home-tile2" href="#/plan">
+              <span className="t-label">Due in 30 days, not planned</span>
+              <span className="t-value">{due30Unplanned.length}</span>
+              <span className={`t-sub${due30Unplanned.length ? " warn" : ""}`}>{due30Unplanned.length ? `${fmtHours(due30Unplanned.reduce((t, w) => t + w.hours, 0)) || "0h"} to fit in` : "Everything is planned"}</span>
+            </a>
+            {money && (
+              <a className="home-tile2" href="#/sales/billing/invoice">
+                <span className="t-label">Work not yet billed</span>
+                <span className="t-value">{gbp0(toBill.total)}</span>
+                <span className={`t-sub${toBill.oldTotal ? " warn" : ""}`}>{toBill.oldTotal ? `${gbp0(toBill.oldTotal)} agreed over 60 days ago` : toBill.count ? `${toBill.count} agreed charge${toBill.count === 1 ? "" : "s"} to invoice` : "Nothing waiting"}</span>
+              </a>
+            )}
+            {money && (
+              <a className="home-tile2" href="#/sales/billing/collect">
+                <span className="t-label">Owed over 60 days</span>
+                <span className="t-value">{owed ? gbp0(owed.total) : "–"}</span>
+                <span className={`t-sub${owed?.clients ? " bad" : ""}`}>{owed ? `${owed.clients ? `${owed.clients} client${owed.clients === 1 ? "" : "s"}` : "Nobody"} · from Xero ${fmtWhen(owed.at)}` : "Open Billing to read Xero"}</span>
+              </a>
+            )}
+          </div>
+        )}
       </section>
 
-      <HomeWork sections={widgets.sections.length ? (
-        <div className="home-wids">
-          {widgets.sections.map((k) => (
-            <div key={k} className={`home-wid${k === "today" || k === "soon" ? " wide" : ""}`}>
-              <button type="button" className="iconbtn small home-wid-x" aria-label={`Remove ${SECTION_WIDGETS.find(([x]) => x === k)![1]}`} title="Remove"
-                onClick={() => saveWidgets({ ...widgets, sections: widgets.sections.filter((x) => x !== k) })}><Icon name="close" size={14} /></button>
-              {section(k)}
-            </div>
-          ))}
-        </div>
-      ) : null} />
+      {tab === "today" ? (
+        <>
+          {section("week")}
+          <div className="home-cols">
+            <div className="home-col-main">{section("today")}{section("decide")}</div>
+            <div className="home-col-side">{section("time")}</div>
+          </div>
+        </>
+      ) : (
+        <HomeWork sections={widgets.sections.length ? (
+          <div className="home-wids">
+            {widgets.sections.map((k) => (
+              <div key={k} className={`home-wid${k === "today" || k === "soon" ? " wide" : ""}`}>
+                <button type="button" className="iconbtn small home-wid-x" aria-label={`Remove ${SECTION_WIDGETS.find(([x]) => x === k)![1]}`} title="Remove"
+                  onClick={() => saveWidgets({ ...widgets, sections: widgets.sections.filter((x) => x !== k) })}><Icon name="close" size={14} /></button>
+                {section(k)}
+              </div>
+            ))}
+          </div>
+        ) : null} />
+      )}
 
       <p className="muted home-foot">
         Companies House checked {fmtWhen(ch.lastRun?.at)} · Backup {backup.last ? fmtWhen(backup.last.at) : "not yet"}

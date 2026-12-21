@@ -8959,3 +8959,13 @@ a.hw-scount:hover, .hw-hl:focus-within .hw-scount { background: color-mix(in srg
 :root[data-theme="dark"] .home-tile2 .t-sub.warn { color: #f0b070; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .home-tile2 .t-sub.warn { color: #f0b070; } }
 @media (max-width: 720px) { .home-tiles2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .home-tile2 .t-value { font-size: 22px; } }
+/* V45.38: Home has two tabs, as in the mock-up: Today and Overview */
+.home-hero2 .hero-top { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; justify-content: space-between; }
+.home-tabs { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: color-mix(in srgb, var(--navy) 10%, var(--surface)); }
+.home-tabs a, .home-tabs span { font-size: 14px; text-decoration: none; padding: 8px 18px; border-radius: 8px; color: var(--ink-2, var(--ink)); }
+.home-tabs a:hover { background: color-mix(in srgb, var(--surface) 60%, transparent); }
+.home-tabs span[aria-current] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.home-cols { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+.home-col-main { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+.home-col-side { flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+.home-col-side:empty { display: none; }

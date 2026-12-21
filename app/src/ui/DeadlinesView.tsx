@@ -202,7 +202,7 @@ export function DeadlinesView() {
             <span className="muted"> · as counted on Home{homeKeys && homeKeys.size > shown.length ? ` · ${homeKeys.size - shown.length} more with no deadline, not listed here` : ""}</span>
           </span>
           <span className="row-wrap" style={{ gap: 8 }}>
-            <a className="btn small" href="#/"><Icon name="left" size={14} /> Back to Home</a>
+            <a className="btn small" href="#/home/overview"><Icon name="left" size={14} /> Back to Home</a>
             <a className="btn small" href="#/plan/deadlines">Show all deadlines</a>
           </span>
         </div>
@@ -217,7 +217,7 @@ export function DeadlinesView() {
             <span className="muted"> · as counted on Home</span>
           </span>
           <span className="row-wrap" style={{ gap: 8 }}>
-            <a className="btn small" href="#/"><Icon name="left" size={14} /> Back to Home</a>
+            <a className="btn small" href="#/home/overview"><Icon name="left" size={14} /> Back to Home</a>
             <a className="btn small" href="#/plan/deadlines">Show all deadlines</a>
           </span>
         </div>

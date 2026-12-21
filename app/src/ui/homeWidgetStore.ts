@@ -6,8 +6,8 @@ import { OwedSummary, readOwed } from "../lib/homeMoney";
 
 const STORE = "pp.home.widgets";
 const EVENT = "pp-home-widgets";
-// someone who has never chosen starts with Today and Needs a decision
-const FIRST: HomeWidgets = { bars: { on: false, services: [] }, cards: [], sections: ["today", "decide"] };
+// Today and Needs a decision are on the Today tab, so Overview starts with no widgets until someone adds one
+const FIRST: HomeWidgets = { bars: { on: false, services: [] }, cards: [], sections: [] };
 const readMine = (user: string): HomeWidgets => {
   try { const v = localStorage.getItem(`${STORE}:${user}`); return v === null ? FIRST : readWidgets(JSON.parse(v)); } catch { return FIRST; }
 };

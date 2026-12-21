@@ -6,6 +6,15 @@ const { b, page, errs } = await boot({ width: 1440, height: 1000 });
 const OUT = process.env.E2E_OUT || '/tmp';
 
 await page.goto(url('#/')); await page.waitForTimeout(2500);
+// Today is the first tab
+check('Home opens on the Today tab', (await page.locator('.home-tabs [aria-current=page]').innerText()).trim() === 'Today');
+check('Today has its three tiles', (await page.locator('.home-tile2 .t-label').allInnerTexts()).map((x) => x.trim()).join('|') === 'Late|Due in 7 days|Waiting on clients', (await page.locator('.home-tile2 .t-label').allInnerTexts()).join('|'));
+check('Today shows This week, Today and Needs a decision', await page.locator('#week-h').count() === 1 && await page.locator('#today-h').count() === 1 && await page.locator('#att-h').count() === 1);
+check('Work by type is not on the Today tab', await page.locator('#hw-h').count() === 0);
+await page.screenshot({ path: `${OUT}/home-today.png`, fullPage: false });
+check('the Overview tab links to Overview', await page.locator('.home-tabs a', { hasText: 'Overview' }).getAttribute('href') === '#/home/overview');
+await page.locator('.home-tabs a', { hasText: 'Overview' }).click(); await page.waitForTimeout(1500);
+check('the Overview tab opens', /#\/home\/overview/.test(page.url()) && (await page.locator('.home-tabs [aria-current=page]').innerText()).trim() === 'Overview');
 await page.locator('#hw-h').waitFor({ timeout: 10000 }).catch(() => {});
 check('Work by type shows', await page.locator('#hw-h').count() === 1, String(await page.getByRole('heading', { name: 'Work by type' }).count()));
 // a count with jobs behind it
@@ -46,7 +55,8 @@ if (await blk.count()) {
   const listed = await page.locator('.dl-from-home strong').innerText();
   const more = /(\d+) more with no deadline/.exec(t);
   check('the list matches the count on Home', Number(/^(\d+)/.exec(listed)[1]) + (more ? Number(more[1]) : 0) === n, `${listed} vs ${n}`);
-  await page.goto(url('#/')); await page.waitForTimeout(1500);
+  check('Back to Home returns to Overview', /home\/overview/.test(await page.locator('.dl-from-home a', { hasText: 'Back to Home' }).getAttribute('href')));
+  await page.goto(url('#/home/overview')); await page.waitForTimeout(1500);
 }
 
 // the four tiles at the top, as in the mock-up
@@ -85,10 +95,7 @@ await page.getByRole('button', { name: 'Remove Stage progress' }).click(); await
 check('both can be removed', await page.locator('.hw-wid, .hw-scard').count() === 0);
 
 // the other Home sections are widgets now: none until added, then each can be removed
-check('Home starts with Today and Needs a decision', (await page.locator('.home-wid h2').allInnerTexts()).map((x) => x.trim()).join('|') === 'Today|Needs a decision');
-check('the other sections are not on Home until added', await page.locator('#soon-h, #week-h, #mon-h, #type-h').count() === 0);
-await page.getByRole('button', { name: 'Remove Needs a decision' }).click();
-await page.getByRole('button', { name: 'Remove Today' }).click(); await page.waitForTimeout(150);
+check('Overview has no section widgets until added', await page.locator('.home-wid').count() === 0);
 await page.getByRole('button', { name: 'Add a widget' }).click();
 await page.getByRole('button', { name: 'Add This week' }).click();
 await page.getByRole('button', { name: 'Add Today' }).click(); await page.waitForTimeout(200);
