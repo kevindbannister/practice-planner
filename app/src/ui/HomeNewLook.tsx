@@ -2,7 +2,7 @@
 // replaces the Today tab. Home works out every figure and list and passes them in; this only lays them out. Sections are a heading
 // and a rule rather than a box, the figures sit in one strip, Needs a decision is a table, and colour is kept for late (red) and
 // waiting (amber). Today's jobs and tasks are the same cards as on the Today tab, drawn flatter here.
-import React from "react";
+import React, { useState } from "react";
 import { fmtHours } from "../lib/domain";
 import { svcClass } from "../lib/serviceColour";
 import type { IconName } from "./bits";
@@ -11,6 +11,10 @@ import type { FeedItem } from "../lib/clientFeed";
 export type NewLookDecision = { key: string; client: string; serviceKey?: string; what: string; why: string; tone?: "late" | "wait"; action: string; href?: string; onOpen?: () => void };
 export type NewLookDay = { iso: string; label: string; planned: number; meetings: number; capacity: number; today: boolean };
 export type NewLookLog = { key: string; client: string; title: string; done: string; onOpen: () => void };
+
+type Look = "bold" | "print";
+const LOOK_KEY = "pp.home.newlook";
+const LOOKS: [Look, string][] = [["bold", "Bold"], ["print", "Printed"]];
 
 /** A section heading: an icon, the name, a count, and a link on the right. */
 const Head = ({ id, icon, title, n, plain, children }: { id: string; icon: IconName; title: string; n?: number; plain?: boolean; children?: React.ReactNode }) => (
@@ -30,18 +34,27 @@ export function HomeNewLook(p: {
   week: NewLookDay[]; cards: React.ReactNode[]; decisions: NewLookDecision[]; feed: { items: FeedItem[]; sinceText: string; more: number; when: (i: FeedItem) => string };
   toLog: NewLookLog[]; tabs: React.ReactNode; foot: React.ReactNode;
 }) {
+  // two styles to compare; the choice is kept in this browser only
+  const [look, setLook] = useState<Look>(() => { try { return (localStorage.getItem(LOOK_KEY) as Look) === "print" ? "print" : "bold"; } catch { return "bold"; } });
+  const pick = (l: Look) => { setLook(l); try { localStorage.setItem(LOOK_KEY, l); } catch { /* private window: not kept */ } };
   const sub = p.capacityToday
     ? `${fmtHours(p.plannedToday) || "Nothing"} planned of ${fmtHours(p.capacityToday)} today${p.meetingsToday ? ` · ${fmtHours(p.meetingsToday)} of meetings` : ""}`
     : "Not a working day";
   return (
-    <div className="hn">
+    <div className={`hn look-${look}`}>
       <div className="hn-band">
       <div className="hn-top">
         <div>
           <h1 className="hn-title">{p.dateTitle}</h1>
           <div className="hn-sub">{sub}</div>
         </div>
-        {p.tabs}
+        <div className="hn-right">
+          {p.tabs}
+          <div className="hn-looks" role="group" aria-label="Style">
+            <span className="hn-mut">Style</span>
+            {LOOKS.map(([k, name]) => <button key={k} type="button" aria-pressed={look === k} onClick={() => pick(k)}>{name}</button>)}
+          </div>
+        </div>
       </div>
 
       <div className="hn-strip" role="list" aria-label="Summary">

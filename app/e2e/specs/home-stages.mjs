@@ -150,7 +150,14 @@ check('the old boxes are not on it', await page.locator('.hn .home-tile2, .hn .c
 await page.getByRole('navigation', { name: 'Home' }).getByRole('link', { name: 'Today' }).click(); await page.waitForTimeout(800);
 check('Today goes back to the current look', await page.locator('.hn').count() === 0 && await page.locator('.home-tabs').count() === 1);
 await page.goto(url('#/home/new')); await page.waitForTimeout(1500);
+check('the new look opens in the Bold style', await page.locator('.hn.look-bold').count() === 1);
 await page.screenshot({ path: `${OUT}/home-new.png`, fullPage: true });
+await page.getByRole('group', { name: 'Style' }).getByRole('button', { name: 'Printed' }).click(); await page.waitForTimeout(200);
+check('the style can be switched to Printed', await page.locator('.hn.look-print').count() === 1);
+await page.screenshot({ path: `${OUT}/home-new-print.png`, fullPage: false });
+await page.reload(); await page.waitForTimeout(1500);
+check('the chosen style is remembered', await page.locator('.hn.look-print').count() === 1);
+await page.getByRole('group', { name: 'Style' }).getByRole('button', { name: 'Bold' }).click(); await page.waitForTimeout(200);
 await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(400);
 check('no sideways scroll on a phone', await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
 await page.screenshot({ path: `${OUT}/home-new-phone.png`, fullPage: false });
