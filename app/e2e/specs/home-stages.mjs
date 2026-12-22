@@ -168,6 +168,7 @@ await page.goto(url('#/home/new2')); await page.waitForTimeout(1500);
 check('version 2 opens in the cards style', await page.locator('.hn.hn2').count() === 1);
 check('version 2 shows pills on the figures', await page.locator('.hn2 .hn-strip .hn-pill').count() >= 4);
 check('version 2 puts the sections on cards', await page.locator('.hn2 .hn-sec').count() >= 4);
+check('version 2 cards look as on the Today tab (no restyle)', await page.locator('.hn2 .jb-card').first().evaluate((e) => getComputedStyle(e).fontFamily.includes('Geist')) === false);
 check('version 2 titles link', await page.locator('.hn2 .hn-ht').count() >= 2);
 check('version 1 keeps the pills hidden', await page.goto(url('#/home/new')).then(() => page.waitForTimeout(1200)).then(() => page.locator('.hn-strip .hn-fp').first().isVisible()) === false);
 await page.goto(url('#/home/new2')); await page.waitForTimeout(1200);

@@ -9047,19 +9047,19 @@ a.hw-scount:hover, .hw-hl:focus-within .hw-scount { background: color-mix(in srg
 .hn-main, .hn-side { display: flex; flex-direction: column; gap: 36px; min-width: 0; }
 /* today's cards: the Jobs cards, softened */
 .hn-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; align-items: start; }
-.hn .jb-card { margin: 0; box-shadow: none !important; border: 1px solid var(--hn-hair); border-radius: 12px; background: var(--surface); font-family: "Geist", var(--sans); transition: border-color .12s; }
-.hn .jb-card:hover { border-color: color-mix(in srgb, var(--ink) 35%, var(--surface)); }
-.hn .jb-card .jb-cn { font-weight: 600; letter-spacing: -0.01em; }
-.hn .jb-card .jb-dl { background: var(--hn-fill); border: 0; border-radius: 6px; font-size: 12px; font-weight: 500; color: var(--ink-2); }
-.hn .jb-card .jb-dl.overdue { background: var(--red-soft); color: var(--red-ink); }
-.hn .jb-card .jb-dl .jb-dk { font-size: 11px; letter-spacing: 0; text-transform: none; font-weight: 500; }
-.hn .jb-card .jb-bar { height: 4px; border-radius: 99px; background: var(--hn-fill); }
-.hn .jb-card .jb-bar i { border-radius: 99px; background: var(--svc, var(--ink)); }
-.hn .jb-card .jb-av { border-radius: 6px; background: var(--hn-fill); border: 0; color: var(--ink-2); font-weight: 500; }
+.hn:not(.hn2) .jb-card { margin: 0; box-shadow: none !important; border: 1px solid var(--hn-hair); border-radius: 12px; background: var(--surface); font-family: "Geist", var(--sans); transition: border-color .12s; }
+.hn:not(.hn2) .jb-card:hover { border-color: color-mix(in srgb, var(--ink) 35%, var(--surface)); }
+.hn:not(.hn2) .jb-card .jb-cn { font-weight: 600; letter-spacing: -0.01em; }
+.hn:not(.hn2) .jb-card .jb-dl { background: var(--hn-fill); border: 0; border-radius: 6px; font-size: 12px; font-weight: 500; color: var(--ink-2); }
+.hn:not(.hn2) .jb-card .jb-dl.overdue { background: var(--red-soft); color: var(--red-ink); }
+.hn:not(.hn2) .jb-card .jb-dl .jb-dk { font-size: 11px; letter-spacing: 0; text-transform: none; font-weight: 500; }
+.hn:not(.hn2) .jb-card .jb-bar { height: 4px; border-radius: 99px; background: var(--hn-fill); }
+.hn:not(.hn2) .jb-card .jb-bar i { border-radius: 99px; background: var(--svc, var(--ink)); }
+.hn:not(.hn2) .jb-card .jb-av { border-radius: 6px; background: var(--hn-fill); border: 0; color: var(--ink-2); font-weight: 500; }
 .hn .hn-cw { display: flex; }
 .hn .hn-cw > .jb-card { flex: 1; }
-.hn .hn-cw .jb-jl::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; background: var(--svc, var(--muted)); vertical-align: 0; }
-.hn .hn-cw.task .jb-jl::before { background: color-mix(in srgb, var(--ink) 30%, var(--surface)); }
+.hn:not(.hn2) .hn-cw .jb-jl::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; background: var(--svc, var(--muted)); vertical-align: 0; }
+.hn:not(.hn2) .hn-cw.task .jb-jl::before { background: color-mix(in srgb, var(--ink) 30%, var(--surface)); }
 /* needs a decision */
 .hn-list { border: 1px solid var(--hn-hair); border-radius: 12px; overflow: hidden; }
 .hn-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
@@ -9141,10 +9141,10 @@ a.hw-scount:hover, .hw-hl:focus-within .hw-scount { background: color-mix(in srg
 .hn2 .hn-cnt { background: var(--hn-fill); }
 .hn2 .hn-list { border: 0; border-radius: 8px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 8%, transparent); }
 .hn2 .hn-chip { border-radius: 999px; padding: 2px 10px; }
-.hn2 .jb-card { box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 9%, transparent) !important; border: 0; border-radius: 10px; }
-.hn2 .jb-card:hover { box-shadow: 0 2px 6px rgba(16,24,40,.09), 0 0 0 1px color-mix(in srgb, var(--ink) 14%, transparent) !important; }
-.hn2 .jb-card .jb-dl { border-radius: 999px; padding: 2px 10px; }
 .hn2 .hn-feed li.hn-fe { margin: 0 -8px; padding: 8px; }
 .hn2 .hn-foot { text-align: center; }
 @media (max-width: 900px) { .hn2 { gap: 12px; } .hn2 .hn-strip { gap: 8px; } .hn2 .hn-dsum { display: none; } }
 .hn2 .hn-fp .hn-pill { font-size: 12px; padding: 2px 8px; } .hn2 .hn-fp { gap: 5px; } .hn2 .hn-fig { padding: 14px 14px !important; column-gap: 10px !important; }
+/* V45.49: version 2 shows today's jobs and tasks on the Jobs section's card exactly as the Today tab does */
+.hn2 .jb-card { margin: 0; font-family: var(--sans); }
+.hn2 .hn-cards { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
