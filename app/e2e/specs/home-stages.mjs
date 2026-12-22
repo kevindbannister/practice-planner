@@ -137,6 +137,24 @@ await page.getByRole('button', { name: 'Remove Today' }).click();
 await page.getByRole('button', { name: 'Remove This week' }).click(); await page.waitForTimeout(150);
 check('sections can be removed', await page.locator('.home-wid').count() === 0);
 
+// the test page for the quieter look
+check('the Today tab links to the new look', await page.goto(url('#/home')).then(() => page.waitForTimeout(1500)).then(() => page.getByRole('link', { name: 'Try the new look' }).count()) === 1);
+await page.getByRole('link', { name: 'Try the new look' }).click(); await page.waitForTimeout(1500);
+check('the new look shows the date as its title', /^[A-Z][a-z]+day \d+ [A-Z][a-z]+$/.test((await page.locator('.hn-title').innerText()).trim()));
+check('figures are one strip of four', await page.locator('.hn-strip > a').count() === 4);
+check('today has the same job and task cards', await page.locator('.hn-cards .jb-card').count() >= 2 && await page.locator('.hn-cards .jb-task').count() >= 1);
+check('the week is five days', await page.locator('.hn-day').count() === 5);
+check('needs a decision is a table', await page.locator('.hn-table tbody tr').count() >= 1);
+check('from your clients shows', await page.locator('#hn-feed-h').count() === 1);
+check('the old boxes are not on it', await page.locator('.hn .home-tile2, .hn .card-head').count() === 0);
+await page.getByRole('navigation', { name: 'Home' }).getByRole('link', { name: 'Today' }).click(); await page.waitForTimeout(800);
+check('Today goes back to the current look', await page.locator('.hn').count() === 0 && await page.locator('.home-tabs').count() === 1);
+await page.goto(url('#/home/new')); await page.waitForTimeout(1500);
+await page.screenshot({ path: `${OUT}/home-new.png`, fullPage: true });
+await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(400);
+check('no sideways scroll on a phone', await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+await page.screenshot({ path: `${OUT}/home-new-phone.png`, fullPage: false });
+
 check('no page errors', errs.length === 0, errs.slice(0, 3).join(' | '));
 console.log(results.join('\n'));
 await b.close();

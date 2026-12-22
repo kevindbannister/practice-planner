@@ -13,12 +13,15 @@ import { progress as subtaskProgress, readSubtasks } from "../lib/subtasks";
 import { DEFAULT_PREFS, Prefs, lineOf, readPrefs } from "../lib/jobsView";
 import { shownFields } from "../lib/customView";
 import { useCustomDefs } from "./CustomFields";
+import { HomeNewLook, NewLookDecision } from "./HomeNewLook";
+import { actualHours, readEntry } from "../lib/timesheet";
+import { CATCH_UP_DAYS, Finished, finishedWithoutTime } from "../lib/timeSpent";
 import type { Row } from "../lib/schema";
 import { chaseItems, groupByClient } from "../lib/chase";
 import { clientFeed, whenText } from "../lib/clientFeed";
-import { Job, Task, fmtDate, fmtHours, holdAlert, isOnHold, jobState, todayIso } from "../lib/domain";
+import { Job, Task, daysBetween, fmtDate, fmtHours, holdAlert, isOnHold, jobState, todayIso } from "../lib/domain";
 import { forecast } from "../lib/forecast";
-import { addDays, mondayOf } from "../lib/planning";
+import { addDays, mondayOf, weekday } from "../lib/planning";
 import { clientHoursOn } from "../lib/dayTypes";
 import { isBusinessTask } from "../lib/projects";
 import { TimeToLog } from "./TimeSpent";
@@ -127,7 +130,7 @@ export function HomePage() {
   const [widgets, saveWidgets] = useHomeWidgets(user || "");
   // two tabs, as in the mock-up: Today (the day's work) and Overview (the state of the practice)
   const { parts } = useRoute();
-  const tab: "today" | "overview" = parts[0] === "home" && parts[1] === "overview" ? "overview" : "today";
+  const tab: "today" | "overview" | "new" = parts[0] === "home" && (parts[1] === "overview" || parts[1] === "new") ? parts[1] : "today";
   const portal = usePortal();
   const jobCtx = useJobCtx();
   const fieldDefs = useCustomDefs();
@@ -149,6 +152,14 @@ export function HomePage() {
   const weekMax = Math.max(1, ...week.map((d) => Math.max(weekLoad(d), capacity(d))));
 
 
+  // jobs look as they do in Jobs (with the fields chosen there); tasks get a card in the same style
+  const todayCard = (w: Work) => {
+    if (w.kind === "job") return <JobCard key={w.key} l={lineOf(w.row as Row, jobCtx, jobPrefs)} p={jobPrefs} onOpen={() => openWork(w)} fields={jobFields} />;
+    const t = w.row as Task;
+    return <TaskCard key={w.key} l={lineOf(taskAsJob(t) as unknown as Row, jobCtx, { dateUse: "statutory" })} name={w.client || "Practice task"}
+      assigned={String(t.AssignedUser || t.InternalOwner || "")} subtasks={subtaskProgress(readSubtasks(t.Subtasks))} hours={fmtHours(w.hours)} onOpen={() => openWork(w)} />;
+  };
+
   // the sections below Work by type are widgets: each shows only once this person has added it (Add a widget, under Work by type)
   const section = (k: SectionWidget): React.ReactNode => {
     switch (k) {
@@ -160,13 +171,7 @@ export function HomePage() {
               </div>
               {todays.length ? (
                 <div className="home-today-cards">
-                  {todays.map((w) => {
-                    // jobs look as they do in Jobs (with the fields chosen there); tasks get a card in the same style
-                    if (w.kind === "job") return <JobCard key={w.key} l={lineOf(w.row as Row, jobCtx, jobPrefs)} p={jobPrefs} onOpen={() => openWork(w)} fields={jobFields} />;
-                    const t = w.row as Task;
-                    return <TaskCard key={w.key} l={lineOf(taskAsJob(t) as unknown as Row, jobCtx, { dateUse: "statutory" })} name={w.client || "Practice task"}
-                      assigned={String(t.AssignedUser || t.InternalOwner || "")} subtasks={subtaskProgress(readSubtasks(t.Subtasks))} hours={fmtHours(w.hours)} onOpen={() => openWork(w)} />;
-                  })}
+                  {todays.map(todayCard)}
                 </div>
               ) : (
                 <div className="home-empty">
@@ -367,6 +372,47 @@ export function HomePage() {
     }
   };
 
+  const foot = (
+    <>
+      Companies House checked {fmtWhen(ch.lastRun?.at)} · Backup {backup.last ? fmtWhen(backup.last.at) : "not yet"}
+      {cal.prefs.enabled ? ` · Calendar synced ${cal.state.at ? cal.state.at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "soon"}` : ""}
+    </>
+  );
+
+  // the test page for a quieter Today (#/home/new): the same work, laid out as in the "Today, quieter" mock-up
+  if (tab === "new") {
+    const cap = (d: string) => (weekday(d) >= 1 && weekday(d) <= 5 ? capacity(d) : 0);
+    const decisions: NewLookDecision[] = [
+      ...late.slice(0, 6).map((w) => ({ key: w.key, client: w.client, what: w.title, why: `${daysBetween(w.deadline!, today)} day${daysBetween(w.deadline!, today) === 1 ? "" : "s"} late`, tone: "late" as const, action: "Open", onOpen: () => openWork(w) })),
+      ...(late.length > 6 ? [{ key: "late-more", client: "", what: `${late.length - 6} more late`, why: "", tone: "late" as const, action: "Deadlines", href: "#/plan/deadlines" }] : []),
+      ...heldAlerts.map((w) => ({ key: `h-${w.key}`, client: w.client, what: w.title, why: holdAlert(w.row, w.deadline, today)!.text, tone: "wait" as const, action: "Open", onOpen: () => openWork(w) })),
+      ...speakNow.slice(0, 4).map((w) => ({ key: `s-${w.key}`, client: w.client, what: w.title, why: waitState(w.row, today) === "today" ? "Speaking to them today" : `Spoke ${fmtDate(w.row.SpeakOn as string, { year: false })}: approved, or a new date?`, tone: "wait" as const, action: "Open", onOpen: () => openWork(w) })),
+      ...meetingsToday.map((m) => ({ key: `m-${m.Key}`, client: String(idx.clientByKey.get(String(m.ClientKey))?.Title || ""), what: `${templateFor(String(m.Template)).name} at ${String(m.When).slice(11, 16)}`, why: "Meeting today", action: "Agenda", href: `#/comms/meetings/${encodeURIComponent(String(m.Key))}` })),
+      ...(ch.openFlags.length ? [{ key: "ch", client: "", what: `${ch.openFlags.length} Companies House check${ch.openFlags.length === 1 ? "" : "s"}`, why: "Apply or ignore each one", action: "Review", href: "#/settings/companies-house" }] : []),
+      ...(noSpeakDate.length ? [{ key: "nsd", client: "", what: `${noSpeakDate.length} with the client`, why: "No date to speak to them", tone: "wait" as const, action: "Plan", href: "#/plan" }] : []),
+      ...(reminders ? [{ key: "rem", client: "", what: `${reminders} tax payment reminder${reminders === 1 ? "" : "s"}`, why: "Payments due in the next 30 days", action: "Send", href: "#/comms/payments" }] : []),
+      ...(missed.length ? [{ key: "missed", client: "", what: `${missed.length} planned on an earlier day`, why: "Not finished", tone: "wait" as const, action: "Plan", href: "#/plan" }] : []),
+    ];
+    const entries = data.jobTime.map(readEntry);
+    const toLog = finishedWithoutTime(data.jobs as never, data.tasks as never, data.services, { since: addDays(today, -CATCH_UP_DAYS), tracked: (k, key) => actualHours(entries, k, key) })
+      .map((f: Finished) => ({ key: f.key, client: String((f.clientKey && idx.clientByKey.get(f.clientKey)?.Title) || (f.row as { ClientName?: string }).ClientName || ""), title: f.title,
+        done: fmtDate(f.done, { weekday: true, year: false }).split(" ").slice(0, 2).join(" "), onOpen: () => open(f.kind === "job" ? { kind: "job", key: f.key } : { kind: "task", key: f.key }) }));
+    return (
+      <div className="page home">
+        <HomeNewLook
+          dateTitle={new Date(`${today}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })}
+          plannedToday={weekLoad(today)} capacityToday={cap(today)} meetingsToday={cal.meetingsOn(today)}
+          late={{ count: late.length, hours: late.reduce((t, w) => t + w.hours, 0) }} due7={{ count: next7.length, unplanned: next7Unplanned.length }}
+          withClient={{ count: withClient.length, passed: chasePassed }}
+          week={week.map((d) => ({ iso: d, label: fmtDate(d, { weekday: true, year: false }).split(" ").slice(0, 2).join(" "), planned: weekLoad(d), meetings: cal.meetingsOn(d), capacity: cap(d), today: d === today }))}
+          cards={todays.map(todayCard)} decisions={decisions} feed={{ items: feed.items, more: feed.more, when: (i) => whenText(i, today), sinceText: `since ${feed.since === addDays(today, -1) ? "yesterday" : new Date(`${feed.since}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" })}` }} toLog={toLog}
+          tabs={<nav className="hn-tabs" aria-label="Home"><a href="#/home">Today</a><a href="#/home/overview">Overview</a><span aria-current="page">New look <span className="hn-mut">(test)</span></span></nav>}
+          foot={foot}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="page home">
       <section className="home-hero home-hero2" aria-label="Summary">
@@ -379,6 +425,7 @@ export function HomePage() {
             {tab === "today" ? <span aria-current="page">Today</span> : <a href="#/home">Today</a>}
             {tab === "overview" ? <span aria-current="page">Overview</span> : <a href="#/home/overview">Overview</a>}
           </nav>
+          <a className="home-try" href="#/home/new">Try the new look</a>
         </div>
         {tab === "today" ? (
         <div className="home-tiles2">
