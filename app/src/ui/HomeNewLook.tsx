@@ -3,9 +3,9 @@
 // and a rule rather than a box, the figures sit in one strip, Needs a decision is a table, and colour is kept for late (red) and
 // waiting (amber). Today's jobs and tasks are the same cards as on the Today tab, drawn flatter here.
 import React from "react";
-import { fmtHours, initials } from "../lib/domain";
+import { fmtHours } from "../lib/domain";
 import { svcClass } from "../lib/serviceColour";
-import { Icon, IconName } from "./bits";
+import type { IconName } from "./bits";
 import type { FeedItem } from "../lib/clientFeed";
 
 export type NewLookDecision = { key: string; client: string; serviceKey?: string; what: string; why: string; tone?: "late" | "wait"; action: string; href?: string; onOpen?: () => void };
@@ -14,13 +14,12 @@ export type NewLookLog = { key: string; client: string; title: string; done: str
 
 /** A section heading: an icon, the name, a count, and a link on the right. */
 const Head = ({ id, icon, title, n, plain, children }: { id: string; icon: IconName; title: string; n?: number; plain?: boolean; children?: React.ReactNode }) => (
-  <div className={`hn-hd${plain ? " plain" : ""}`}><h2 id={id}><span className="hn-hi"><Icon name={icon} size={15} /></span>{title}{n !== undefined && <span className="hn-n">{n}</span>}</h2>{children}</div>
+  <div className={`hn-hd${plain ? " plain" : ""}`} data-icon={icon}><h2 id={id}>{title}{n !== undefined && <span className="hn-n">{n}</span>}</h2>{children}</div>
 );
 
 /** One figure in the strip: the number, what it counts, and a note in the colour that says how much it matters. */
-const Figure = ({ href, icon, n, label, note, tone }: { href: string; icon: IconName; n: number; label: string; note?: string; tone?: "late" | "wait" }) => (
+const Figure = ({ href, n, label, note, tone }: { href: string; icon?: IconName; n: number; label: string; note?: string; tone?: "late" | "wait" }) => (
   <a role="listitem" href={href} className={`hn-fig${n && tone ? ` ${tone}` : ""}`}>
-    <span className="hn-fi"><Icon name={icon} size={16} /></span>
     <span className="hn-fv"><b>{n}</b><span className="hn-fl">{label}</span>{note ? <span className="hn-fn">{note}</span> : null}</span>
   </a>
 );
@@ -105,8 +104,7 @@ export function HomeNewLook(p: {
             {p.feed.items.length ? (
               <ul className="hn-feed">
                 {p.feed.items.map((i, n) => (
-                  <li key={n} className="hn-fe">
-                    <span className={`hn-av ${i.tone}`} aria-hidden="true">{initials(i.client || "?")}</span>
+                  <li key={n} className={`hn-fe ${i.tone}`}>
                     <span><span>{i.client ? <><b>{i.client}</b> {i.what}</> : i.what}</span><span className="hn-when">{p.feed.when(i)}</span></span>
                     <a href={i.link}>{i.action}</a>
                   </li>
