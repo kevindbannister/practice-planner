@@ -138,7 +138,7 @@ await page.getByRole('button', { name: 'Remove This week' }).click(); await page
 check('sections can be removed', await page.locator('.home-wid').count() === 0);
 
 // the test page for the quieter look
-check('the Today tab links to both new looks', await page.goto(url('#/home')).then(() => page.waitForTimeout(1500)).then(() => page.locator('.home-try a').count()) === 2);
+check('the Today tab links to the new looks', await page.goto(url('#/home')).then(() => page.waitForTimeout(1500)).then(() => page.locator('.home-try a').count()) === 3);
 await page.locator('.home-try').getByRole('link', { name: 'version 1' }).click(); await page.waitForTimeout(1500);
 check('the new look shows the date as its title', /^[A-Z][a-z]+day \d+ [A-Z][a-z]+$/.test((await page.locator('.hn-title').innerText()).trim()));
 check('figures are one strip of four', await page.locator('.hn-strip > a').count() === 4);
@@ -173,6 +173,14 @@ check('version 2 titles link', await page.locator('.hn2 .hn-ht').count() >= 2);
 check('version 1 keeps the pills hidden', await page.goto(url('#/home/new')).then(() => page.waitForTimeout(1200)).then(() => page.locator('.hn-strip .hn-fp').first().isVisible()) === false);
 await page.goto(url('#/home/new2')); await page.waitForTimeout(1200);
 await page.screenshot({ path: `${OUT}/home-new2.png`, fullPage: true });
+
+// version 3: every box on the job card
+await page.goto(url('#/home/new3')); await page.waitForTimeout(1500);
+check('version 3 opens', await page.locator('.hn.hn3').count() === 1);
+const frame = (sel) => page.locator(sel).first().evaluate((e) => { const c = getComputedStyle(e); return [c.borderRadius, c.boxShadow].join('|'); });
+check('version 3 boxes share the job card frame', await frame('.hn3 .hn-sec') === await frame('.hn3 .jb-card') && await frame('.hn3 .hn-fig') === await frame('.hn3 .jb-card'));
+check('version 3 figures have a title and a line under it', (await page.locator('.hn3 .hn-fs').first().innerText()).length > 0);
+await page.screenshot({ path: `${OUT}/home-new3.png`, fullPage: true });
 
 check('no page errors', errs.length === 0, errs.slice(0, 3).join(' | '));
 console.log(results.join('\n'));

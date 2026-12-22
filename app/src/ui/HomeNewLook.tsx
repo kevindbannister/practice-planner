@@ -34,10 +34,10 @@ type PillTone = "red" | "amb" | "yel" | "grn" | "gry";
 const Pill = ({ tone, children }: { tone: PillTone; children: React.ReactNode }) => <span className={`hn-pill ${tone}`}>{children}</span>;
 
 /** One figure in the strip: the number, what it counts, and a note in the colour that says how much it matters. */
-const Figure = ({ href, n, label, note, tone, icon, pills }: { href: string; n: number; label: string; note: string; tone?: "late" | "due" | "wait"; icon: IconName; pills: [PillTone, string][] }) => (
+const Figure = ({ href, n, label, sub, note, tone, icon, pills }: { href: string; n: number; label: string; sub: string; note: string; tone?: "late" | "due" | "wait"; icon: IconName; pills: [PillTone, string][] }) => (
   <a role="listitem" href={href} className={`hn-fig${n ? (tone ? ` ${tone}` : "") : " zero"}`}>
     <span className="hn-fi" aria-hidden="true"><Icon name={icon} size={20} /></span>
-    <span className="hn-fl">{label}</span><b>{n}</b><span className="hn-fn">{note}</span>
+    <span className="hn-fl">{label}</span><span className="hn-fs">{sub}</span><b>{n}</b><span className="hn-fn">{note}</span>
     <span className="hn-fp">{pills.map(([t, text]) => <Pill key={text} tone={t}>{text}</Pill>)}</span>
   </a>
 );
@@ -60,7 +60,7 @@ export function HomeNewLook(p: {
   week: NewLookDay[]; cards: React.ReactNode[]; decisions: NewLookDecision[]; feed: { items: FeedItem[]; sinceText: string; more: number; when: (i: FeedItem) => string };
   toLog: NewLookLog[]; tabs: React.ReactNode; foot: React.ReactNode;
   /** "cards" (version 2): a grey page with each part on a white card, line icons, linked titles and soft pill counts. */
-  variant?: "cards";
+  variant?: "cards" | "jobcard";
 }) {
   const free = Math.max(0, p.capacityToday - p.plannedToday - p.meetingsToday);
   const sub = p.capacityToday
@@ -74,7 +74,7 @@ export function HomeNewLook(p: {
   for (const g of p.week.flatMap((d) => d.segs)) if (!weekKey.some((k) => k.key === g.key)) weekKey.push(g);
   if (p.week.some((d) => d.meetings > 0)) weekKey.push({ key: "meet", name: "Meetings", cls: "meet" });
   return (
-    <div className={`hn${p.variant === "cards" ? " hn2" : ""}`}>
+    <div className={`hn${p.variant ? " hn2" : ""}${p.variant === "jobcard" ? " hn3" : ""}`}>
       <div className="hn-top">
         <div>
           <h1 className="hn-title">{p.dateTitle}</h1>
@@ -84,13 +84,13 @@ export function HomeNewLook(p: {
       </div>
 
       <div className="hn-strip" role="list" aria-label="Summary">
-        <Figure href="#/plan/deadlines" n={p.late.count} label="Late" note={p.late.count ? `${fmtHours(p.late.hours)} of work` : "Nothing late"} tone="late" icon="clock"
+        <Figure href="#/plan/deadlines" n={p.late.count} label="Late" sub="Past their deadline" note={p.late.count ? `${fmtHours(p.late.hours)} of work` : "Nothing late"} tone="late" icon="clock"
           pills={p.late.count ? [["red", `${p.late.count} overdue`], ["gry", `${fmtHours(p.late.hours)} of work`]] : [["grn", "Nothing late"]]} />
-        <Figure href="#/plan/deadlines" n={p.due7.count} label="Due in 7 days" note={p.due7.unplanned ? `${p.due7.unplanned} not planned` : p.due7.count ? "All planned" : "Nothing due"} tone="due" icon="calendar"
+        <Figure href="#/plan/deadlines" n={p.due7.count} label="Due in 7 days" sub="Deadlines this week" note={p.due7.unplanned ? `${p.due7.unplanned} not planned` : p.due7.count ? "All planned" : "Nothing due"} tone="due" icon="calendar"
           pills={p.due7.count ? [["amb", `${p.due7.count} due`], ...(p.due7.unplanned ? [["yel", `${p.due7.unplanned} not planned`] as [PillTone, string]] : [])] : [["grn", "Nothing due"]]} />
-        <Figure href="#/chase" n={p.withClient.count} label="With clients" note={p.withClient.passed ? `${p.withClient.passed} past the chase date` : p.withClient.count ? "None overdue" : "Nothing waiting"} tone={p.withClient.passed ? "wait" : undefined} icon="mail"
+        <Figure href="#/chase" n={p.withClient.count} label="With clients" sub="Waiting on records or approval" note={p.withClient.passed ? `${p.withClient.passed} past the chase date` : p.withClient.count ? "None overdue" : "Nothing waiting"} tone={p.withClient.passed ? "wait" : undefined} icon="mail"
           pills={p.withClient.count ? [["amb", `${p.withClient.count} waiting`], ...(p.withClient.passed ? [["red", `${p.withClient.passed} past the chase date`] as [PillTone, string]] : [])] : [["grn", "Nothing waiting"]]} />
-        <Figure href="#/plan/done" n={p.toLog.length} label="To log" note={p.toLog.length ? "Finished without time" : "All logged"} icon="clock"
+        <Figure href="#/plan/done" n={p.toLog.length} label="To log" sub="Finished without time" note={p.toLog.length ? "Finished without time" : "All logged"} icon="clock"
           pills={p.toLog.length ? [["amb", `${p.toLog.length} to log`]] : [["grn", "All logged"]]} />
       </div>
 
