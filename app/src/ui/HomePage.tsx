@@ -383,10 +383,10 @@ export function HomePage() {
   if (tab === "new") {
     const cap = (d: string) => (weekday(d) >= 1 && weekday(d) <= 5 ? capacity(d) : 0);
     const decisions: NewLookDecision[] = [
-      ...late.slice(0, 6).map((w) => ({ key: w.key, client: w.client, what: w.title, why: `${daysBetween(w.deadline!, today)} day${daysBetween(w.deadline!, today) === 1 ? "" : "s"} late`, tone: "late" as const, action: "Open", onOpen: () => openWork(w) })),
+      ...late.slice(0, 6).map((w) => ({ key: w.key, client: w.client, serviceKey: w.kind === "job" ? w.serviceKey : undefined, what: w.title, why: `${daysBetween(w.deadline!, today)} day${daysBetween(w.deadline!, today) === 1 ? "" : "s"} late`, tone: "late" as const, action: "Open", onOpen: () => openWork(w) })),
       ...(late.length > 6 ? [{ key: "late-more", client: "", what: `${late.length - 6} more late`, why: "", tone: "late" as const, action: "Deadlines", href: "#/plan/deadlines" }] : []),
-      ...heldAlerts.map((w) => ({ key: `h-${w.key}`, client: w.client, what: w.title, why: holdAlert(w.row, w.deadline, today)!.text, tone: "wait" as const, action: "Open", onOpen: () => openWork(w) })),
-      ...speakNow.slice(0, 4).map((w) => ({ key: `s-${w.key}`, client: w.client, what: w.title, why: waitState(w.row, today) === "today" ? "Speaking to them today" : `Spoke ${fmtDate(w.row.SpeakOn as string, { year: false })}: approved, or a new date?`, tone: "wait" as const, action: "Open", onOpen: () => openWork(w) })),
+      ...heldAlerts.map((w) => ({ key: `h-${w.key}`, client: w.client, serviceKey: w.kind === "job" ? w.serviceKey : undefined, what: w.title, why: holdAlert(w.row, w.deadline, today)!.text, tone: "wait" as const, action: "Open", onOpen: () => openWork(w) })),
+      ...speakNow.slice(0, 4).map((w) => ({ key: `s-${w.key}`, client: w.client, serviceKey: w.kind === "job" ? w.serviceKey : undefined, what: w.title, why: waitState(w.row, today) === "today" ? "Speaking to them today" : `Spoke ${fmtDate(w.row.SpeakOn as string, { year: false })}: approved, or a new date?`, tone: "wait" as const, action: "Open", onOpen: () => openWork(w) })),
       ...meetingsToday.map((m) => ({ key: `m-${m.Key}`, client: String(idx.clientByKey.get(String(m.ClientKey))?.Title || ""), what: `${templateFor(String(m.Template)).name} at ${String(m.When).slice(11, 16)}`, why: "Meeting today", action: "Agenda", href: `#/comms/meetings/${encodeURIComponent(String(m.Key))}` })),
       ...(ch.openFlags.length ? [{ key: "ch", client: "", what: `${ch.openFlags.length} Companies House check${ch.openFlags.length === 1 ? "" : "s"}`, why: "Apply or ignore each one", action: "Review", href: "#/settings/companies-house" }] : []),
       ...(noSpeakDate.length ? [{ key: "nsd", client: "", what: `${noSpeakDate.length} with the client`, why: "No date to speak to them", tone: "wait" as const, action: "Plan", href: "#/plan" }] : []),
@@ -405,7 +405,7 @@ export function HomePage() {
           late={{ count: late.length, hours: late.reduce((t, w) => t + w.hours, 0) }} due7={{ count: next7.length, unplanned: next7Unplanned.length }}
           withClient={{ count: withClient.length, passed: chasePassed }}
           week={week.map((d) => ({ iso: d, label: fmtDate(d, { weekday: true, year: false }).split(" ").slice(0, 2).join(" "), planned: weekLoad(d), meetings: cal.meetingsOn(d), capacity: cap(d), today: d === today }))}
-          cards={todays.map(todayCard)} decisions={decisions} feed={{ items: feed.items, more: feed.more, when: (i) => whenText(i, today), sinceText: `since ${feed.since === addDays(today, -1) ? "yesterday" : new Date(`${feed.since}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" })}` }} toLog={toLog}
+          cards={todays.map((w) => <div key={w.key} className={`hn-cw ${w.kind === "job" ? svcClass(w.serviceKey) : "task"}`}>{todayCard(w)}</div>)} decisions={decisions} feed={{ items: feed.items, more: feed.more, when: (i) => whenText(i, today), sinceText: `since ${feed.since === addDays(today, -1) ? "yesterday" : new Date(`${feed.since}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" })}` }} toLog={toLog}
           tabs={<nav className="hn-tabs" aria-label="Home"><a href="#/home">Today</a><a href="#/home/overview">Overview</a><span aria-current="page">New look <span className="hn-mut">(test)</span></span></nav>}
           foot={foot}
         />

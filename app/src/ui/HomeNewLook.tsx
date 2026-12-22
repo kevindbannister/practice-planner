@@ -3,12 +3,27 @@
 // and a rule rather than a box, the figures sit in one strip, Needs a decision is a table, and colour is kept for late (red) and
 // waiting (amber). Today's jobs and tasks are the same cards as on the Today tab, drawn flatter here.
 import React from "react";
-import { fmtHours } from "../lib/domain";
+import { fmtHours, initials } from "../lib/domain";
+import { svcClass } from "../lib/serviceColour";
+import { Icon, IconName } from "./bits";
 import type { FeedItem } from "../lib/clientFeed";
 
-export type NewLookDecision = { key: string; client: string; what: string; why: string; tone?: "late" | "wait"; action: string; href?: string; onOpen?: () => void };
+export type NewLookDecision = { key: string; client: string; serviceKey?: string; what: string; why: string; tone?: "late" | "wait"; action: string; href?: string; onOpen?: () => void };
 export type NewLookDay = { iso: string; label: string; planned: number; meetings: number; capacity: number; today: boolean };
 export type NewLookLog = { key: string; client: string; title: string; done: string; onOpen: () => void };
+
+/** A section heading: an icon, the name, a count, and a link on the right. */
+const Head = ({ id, icon, title, n, plain, children }: { id: string; icon: IconName; title: string; n?: number; plain?: boolean; children?: React.ReactNode }) => (
+  <div className={`hn-hd${plain ? " plain" : ""}`}><h2 id={id}><span className="hn-hi"><Icon name={icon} size={15} /></span>{title}{n !== undefined && <span className="hn-n">{n}</span>}</h2>{children}</div>
+);
+
+/** One figure in the strip: the number, what it counts, and a note in the colour that says how much it matters. */
+const Figure = ({ href, icon, n, label, note, tone }: { href: string; icon: IconName; n: number; label: string; note?: string; tone?: "late" | "wait" }) => (
+  <a role="listitem" href={href} className={`hn-fig${n && tone ? ` ${tone}` : ""}`}>
+    <span className="hn-fi"><Icon name={icon} size={16} /></span>
+    <span className="hn-fv"><b>{n}</b><span className="hn-fl">{label}</span>{note ? <span className="hn-fn">{note}</span> : null}</span>
+  </a>
+);
 
 export function HomeNewLook(p: {
   dateTitle: string; plannedToday: number; capacityToday: number; meetingsToday: number;
@@ -21,6 +36,7 @@ export function HomeNewLook(p: {
     : "Not a working day";
   return (
     <div className="hn">
+      <div className="hn-band">
       <div className="hn-top">
         <div>
           <h1 className="hn-title">{p.dateTitle}</h1>
@@ -30,14 +46,15 @@ export function HomeNewLook(p: {
       </div>
 
       <div className="hn-strip" role="list" aria-label="Summary">
-        <a role="listitem" href="#/plan/deadlines"><b className={p.late.count ? "hn-red" : ""}>{p.late.count}</b>late{p.late.count ? <span className="hn-mut"> · {fmtHours(p.late.hours)} of work</span> : null}</a>
-        <a role="listitem" href="#/plan/deadlines"><b>{p.due7.count}</b>due in 7 days{p.due7.unplanned ? <span className="hn-amb"> · {p.due7.unplanned} not planned</span> : null}</a>
-        <a role="listitem" href="#/chase"><b>{p.withClient.count}</b>with clients{p.withClient.passed ? <span className="hn-amb"> · {p.withClient.passed} past the chase date</span> : null}</a>
-        <a role="listitem" href="#/plan/done"><b>{p.toLog.length}</b>to log{p.toLog.length ? <span className="hn-mut"> · finished without time</span> : null}</a>
+        <Figure href="#/plan/deadlines" icon="alert" n={p.late.count} label="late" note={p.late.count ? `${fmtHours(p.late.hours)} of work` : "Nothing late"} tone="late" />
+        <Figure href="#/plan/deadlines" icon="calendar" n={p.due7.count} label="due in 7 days" note={p.due7.unplanned ? `${p.due7.unplanned} not planned` : p.due7.count ? "All planned" : ""} tone={p.due7.unplanned ? "wait" : undefined} />
+        <Figure href="#/chase" icon="clients" n={p.withClient.count} label="with clients" note={p.withClient.passed ? `${p.withClient.passed} past the chase date` : ""} tone={p.withClient.passed ? "wait" : undefined} />
+        <Figure href="#/plan/done" icon="clock" n={p.toLog.length} label="to log" note={p.toLog.length ? "finished without time" : "All logged"} />
+      </div>
       </div>
 
       <section aria-labelledby="hn-week-h">
-        <div className="hn-hd plain"><h2 id="hn-week-h">This week</h2><a href="#/plan">Open the plan</a></div>
+        <Head id="hn-week-h" icon="plan" title="This week" plain><a href="#/plan">Open the plan</a></Head>
         <div className="hn-week">
           {p.week.map((d) => {
             const used = d.planned + d.meetings;
@@ -58,12 +75,12 @@ export function HomeNewLook(p: {
       <div className="hn-cols">
         <div className="hn-main">
           <section aria-labelledby="hn-today-h">
-            <div className="hn-hd"><h2 id="hn-today-h">Today<span className="hn-n">{p.cards.length}</span></h2><a href="#/plan/today">Start my day</a></div>
+            <Head id="hn-today-h" icon="sun" title="Today" n={p.cards.length}><a href="#/plan/today">Start my day</a></Head>
             {p.cards.length ? <div className="hn-cards">{p.cards}</div> : <p className="hn-empty">Nothing planned for today. <a href="#/plan">Plan the week</a>, or use Suggest a plan.</p>}
           </section>
 
           <section aria-labelledby="hn-dec-h">
-            <div className="hn-hd"><h2 id="hn-dec-h">Needs a decision<span className="hn-n">{p.decisions.length}</span></h2></div>
+            <Head id="hn-dec-h" icon="flag" title="Needs a decision" n={p.decisions.length} />
             {p.decisions.length ? (
               <table className="hn-table">
                 <thead><tr><th scope="col">Client</th><th scope="col">What</th><th scope="col">Why</th><th scope="col"><span className="sr-only">Action</span></th></tr></thead>
@@ -71,7 +88,7 @@ export function HomeNewLook(p: {
                   {p.decisions.map((d) => (
                     <tr key={d.key}>
                       <td className="hn-cl">{d.client}</td>
-                      <td>{d.what}</td>
+                      <td><span className="hn-what">{d.serviceKey ? <span className={`svc-dot ${svcClass(d.serviceKey)}`} aria-hidden="true" /> : <span className="hn-nodot" aria-hidden="true" />}{d.what}</span></td>
                       <td className={d.tone === "late" ? "hn-red" : d.tone === "wait" ? "hn-amb" : ""}>{d.why}</td>
                       <td className="r">{d.href ? <a href={d.href}>{d.action}</a> : <button type="button" className="hn-link" onClick={d.onOpen}>{d.action}</button>}</td>
                     </tr>
@@ -84,13 +101,13 @@ export function HomeNewLook(p: {
 
         <aside className="hn-side">
           <section aria-labelledby="hn-feed-h">
-            <div className="hn-hd"><h2 id="hn-feed-h">From your clients</h2><span className="hn-mut">{p.feed.sinceText}</span></div>
+            <Head id="hn-feed-h" icon="mail" title="From your clients"><span className="hn-mut">{p.feed.sinceText}</span></Head>
             {p.feed.items.length ? (
               <ul className="hn-feed">
                 {p.feed.items.map((i, n) => (
-                  <li key={n}>
-                    <span className="hn-when">{p.feed.when(i)}</span>
-                    <span>{i.client ? <><b>{i.client}</b> {i.what}</> : i.what}</span>
+                  <li key={n} className="hn-fe">
+                    <span className={`hn-av ${i.tone}`} aria-hidden="true">{initials(i.client || "?")}</span>
+                    <span><span>{i.client ? <><b>{i.client}</b> {i.what}</> : i.what}</span><span className="hn-when">{p.feed.when(i)}</span></span>
                     <a href={i.link}>{i.action}</a>
                   </li>
                 ))}
@@ -100,7 +117,7 @@ export function HomeNewLook(p: {
           </section>
           {p.toLog.length > 0 && (
             <section aria-labelledby="hn-log-h">
-              <div className="hn-hd"><h2 id="hn-log-h">Time to log</h2><a href="#/plan/done">All completed work</a></div>
+              <Head id="hn-log-h" icon="clock" title="Time to log"><a href="#/plan/done">All completed work</a></Head>
               <ul className="hn-feed">
                 {p.toLog.slice(0, 5).map((l) => (
                   <li key={l.key}>
