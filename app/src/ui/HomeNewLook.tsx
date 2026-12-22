@@ -10,23 +10,25 @@ import type { FeedItem } from "../lib/clientFeed";
 
 export type DecisionGroup = "Late" | "On hold" | "With clients" | "Today" | "To check";
 export type NewLookDecision = {
-  key: string; group: DecisionGroup; client: string; serviceKey?: string; what: string; why: string; tone?: "late" | "wait";
+  key: string; group: DecisionGroup; client: string; serviceKey?: string; service?: string; what: string; why: string; tone?: "late" | "wait";
   action: string; href?: string; onOpen?: () => void;
 };
-export type NewLookDay = { iso: string; label: string; planned: number; meetings: number; capacity: number; today: boolean };
+/** The hours planned on a day for one kind of work: a service (in its colour) or tasks. */
+export type DaySeg = { key: string; name: string; hours: number; cls: string };
+export type NewLookDay = { iso: string; label: string; planned: number; meetings: number; capacity: number; today: boolean; segs: DaySeg[] };
 export type NewLookLog = { key: string; client: string; title: string; done: string; onOpen: () => void };
 
 const GROUPS: DecisionGroup[] = ["Late", "On hold", "With clients", "Today", "To check"];
 
 /** A section heading: the name, a count, and a link on the right. */
 const Head = ({ id, title, n, plain, children }: { id: string; title: string; n?: number; plain?: boolean; children?: React.ReactNode }) => (
-  <div className={`hn-hd${plain ? " plain" : ""}`}><h2 id={id}>{title}{n !== undefined && <span className="hn-n">{n}</span>}</h2>{children}</div>
+  <div className={`hn-hd${plain ? " plain" : ""}`}><h2 id={id}>{title}{n !== undefined && <span className="hn-cnt">{n}</span>}</h2>{children}</div>
 );
 
 /** One figure in the strip: the number, what it counts, and a note in the colour that says how much it matters. */
-const Figure = ({ href, n, label, note, tone }: { href: string; n: number; label: string; note?: string; tone?: "late" | "wait" }) => (
-  <a role="listitem" href={href} className={`hn-fig${n && tone ? ` ${tone}` : ""}`}>
-    <b>{n}</b><span className="hn-fl">{label}</span>{note ? <span className="hn-fn">{note}</span> : null}
+const Figure = ({ href, n, label, note, tone }: { href: string; n: number; label: string; note: string; tone?: "late" | "due" | "wait" }) => (
+  <a role="listitem" href={href} className={`hn-fig${n ? (tone ? ` ${tone}` : "") : " zero"}`}>
+    <span className="hn-fl">{label}</span><b>{n}</b><span className="hn-fn">{note}</span>
   </a>
 );
 
@@ -55,6 +57,10 @@ export function HomeNewLook(p: {
     : "Not a working day";
   const groups = GROUPS.map((g) => ({ g, rows: p.decisions.filter((d) => d.group === g) })).filter((x) => x.rows.length);
   const feed = feedGroups(p.feed.items, p.today);
+  // the key under the week: each kind of work planned this week, once, plus meetings if there are any
+  const weekKey: { key: string; name: string; cls: string }[] = [];
+  for (const g of p.week.flatMap((d) => d.segs)) if (!weekKey.some((k) => k.key === g.key)) weekKey.push(g);
+  if (p.week.some((d) => d.meetings > 0)) weekKey.push({ key: "meet", name: "Meetings", cls: "meet" });
   return (
     <div className="hn">
       <div className="hn-top">
@@ -66,14 +72,14 @@ export function HomeNewLook(p: {
       </div>
 
       <div className="hn-strip" role="list" aria-label="Summary">
-        <Figure href="#/plan/deadlines" n={p.late.count} label="late" note={p.late.count ? `${fmtHours(p.late.hours)} of work` : ""} tone="late" />
-        <Figure href="#/plan/deadlines" n={p.due7.count} label="due in 7 days" note={p.due7.unplanned ? `${p.due7.unplanned} not planned` : ""} tone={p.due7.unplanned ? "wait" : undefined} />
-        <Figure href="#/chase" n={p.withClient.count} label="with clients" note={p.withClient.passed ? `${p.withClient.passed} past the chase date` : ""} tone={p.withClient.passed ? "wait" : undefined} />
-        <Figure href="#/plan/done" n={p.toLog.length} label="to log" note={p.toLog.length ? "finished without time" : ""} />
+        <Figure href="#/plan/deadlines" n={p.late.count} label="Late" note={p.late.count ? `${fmtHours(p.late.hours)} of work` : "Nothing late"} tone="late" />
+        <Figure href="#/plan/deadlines" n={p.due7.count} label="Due in 7 days" note={p.due7.unplanned ? `${p.due7.unplanned} not planned` : p.due7.count ? "All planned" : "Nothing due"} tone="due" />
+        <Figure href="#/chase" n={p.withClient.count} label="With clients" note={p.withClient.passed ? `${p.withClient.passed} past the chase date` : p.withClient.count ? "None overdue" : "Nothing waiting"} tone={p.withClient.passed ? "wait" : undefined} />
+        <Figure href="#/plan/done" n={p.toLog.length} label="To log" note={p.toLog.length ? "Finished without time" : "All logged"} />
       </div>
 
       <section aria-labelledby="hn-week-h">
-        <Head id="hn-week-h" title="This week" plain><a href="#/plan">Open the plan</a></Head>
+        <Head id="hn-week-h" title="This week" plain><a href="#/plan" className="hn-hl">Open the plan →</a></Head>
         <div className="hn-week">
           {p.week.map((d) => {
             const used = d.planned + d.meetings;
@@ -81,42 +87,50 @@ export function HomeNewLook(p: {
             return (
               <div key={d.iso} className={`hn-day${d.today ? " now" : ""}`} title={label} aria-label={label}>
                 <span className="hn-day-t"><span>{d.label}</span><span className="hn-mut">{d.capacity ? <>{fmtHours(used) || "0h"}<span className="hn-of"> of {fmtHours(d.capacity)}</span></> : "Closed"}</span></span>
-                <span className="hn-bar">
-                  {d.capacity > 0 && <i className="m" style={{ width: `${Math.min(100, (used / d.capacity) * 100)}%` }} />}
-                  {d.capacity > 0 && <i className={used > d.capacity ? "over" : ""} style={{ width: `${Math.min(100, (d.planned / d.capacity) * 100)}%` }} />}
+                <span className={`hn-bar${used > d.capacity ? " over" : ""}`}>
+                  {d.capacity > 0 && d.segs.map((g) => <s key={g.key} className={g.cls} style={{ width: `${(g.hours / Math.max(d.capacity, used)) * 100}%` }} title={`${g.name}: ${fmtHours(g.hours)}`} />)}
+                  {d.capacity > 0 && d.meetings > 0 && <s className="meet" style={{ width: `${(d.meetings / Math.max(d.capacity, used)) * 100}%` }} title={`Meetings: ${fmtHours(d.meetings)}`} />}
                 </span>
               </div>
             );
           })}
         </div>
+        {weekKey.length > 0 && (
+          <div className="hn-key" aria-label="Key">
+            {weekKey.map((g) => <span key={g.key}><i className={g.cls} aria-hidden="true" />{g.name}</span>)}
+          </div>
+        )}
       </section>
 
       <div className="hn-cols">
         <div className="hn-main">
           <section aria-labelledby="hn-today-h">
-            <Head id="hn-today-h" title="Today" n={p.cards.length}><a href="#/plan/today">Start my day</a></Head>
+            <Head id="hn-today-h" title="Today" n={p.cards.length}><a href="#/plan/today" className="hn-hl">Start my day →</a></Head>
             {p.cards.length ? <div className="hn-cards">{p.cards}</div> : <p className="hn-empty">Nothing planned for today. <a href="#/plan">Plan the week</a>, or use Suggest a plan.</p>}
           </section>
 
           <section aria-labelledby="hn-dec-h">
             <Head id="hn-dec-h" title="Needs a decision" n={p.decisions.length} />
             {groups.length ? (
+              <div className="hn-list">
               <table className="hn-table">
-                <thead><tr><th scope="col">Client</th><th scope="col">What</th><th scope="col">Why</th><th scope="col"><span className="sr-only">Action</span></th></tr></thead>
+                <colgroup><col className="c1" /><col /><col className="c3" /><col className="c4" /></colgroup>
+                <thead className="sr-only"><tr><th scope="col">Client</th><th scope="col">What</th><th scope="col">Why</th><th scope="col">Action</th></tr></thead>
                 {groups.map(({ g, rows }) => (
                   <tbody key={g}>
-                    <tr className="hn-grp"><th scope="rowgroup" colSpan={4}>{g}<span className="hn-n">{rows.length}</span></th></tr>
+                    <tr className={`hn-grp ${g === "Late" ? "late" : g === "On hold" ? "hold" : ""}`}><th scope="rowgroup" colSpan={4}>{g} · {rows.length}</th></tr>
                     {rows.map((d) => (
                       <tr key={d.key}>
                         <td className="hn-cl">{d.client}</td>
-                        <td><span className="hn-what">{d.serviceKey ? <span className={`svc-dot ${svcClass(d.serviceKey)}`} aria-hidden="true" /> : <span className="hn-nodot" aria-hidden="true" />}{d.what}</span></td>
-                        <td className={d.tone === "late" ? "hn-red" : d.tone === "wait" ? "hn-amb" : ""}>{d.why}</td>
+                        <td>{d.serviceKey && d.service ? <span className={`hn-svc ${svcClass(d.serviceKey)}`} title={d.service}>{d.service}</span> : null}{d.what}</td>
+                        <td>{d.tone === "late" ? <span className="hn-chip late">{d.why}</span> : <span className={d.tone === "wait" ? "hn-amb" : "hn-mut"}>{d.why}</span>}</td>
                         <td className="r">{d.href ? <a href={d.href}>{d.action}</a> : <button type="button" className="hn-link" onClick={d.onOpen}>{d.action}</button>}</td>
                       </tr>
                     ))}
                   </tbody>
                 ))}
               </table>
+              </div>
             ) : <p className="hn-empty">Nothing waiting on you.</p>}
           </section>
         </div>
@@ -126,7 +140,7 @@ export function HomeNewLook(p: {
             <Head id="hn-feed-h" title="From your clients"><span className="hn-mut">{p.feed.sinceText}</span></Head>
             {feed.length ? feed.map((g) => (
               <div key={g.name} className="hn-fgrp">
-                <h3 className="hn-fgh">{g.name}</h3>
+                <h3 className={`hn-fgh${g.name === "Records to chase" ? " chase" : ""}`}>{g.name}</h3>
                 <ul className="hn-feed">
                   {g.items.map((i, n) => {
                     const when = p.feed.when(i);
@@ -145,7 +159,7 @@ export function HomeNewLook(p: {
           </section>
           {p.toLog.length > 0 && (
             <section aria-labelledby="hn-log-h">
-              <Head id="hn-log-h" title="Time to log" n={p.toLog.length}><a href="#/plan/done">All completed work</a></Head>
+              <Head id="hn-log-h" title="Time to log" n={p.toLog.length}><a href="#/plan/done" className="hn-hl">All completed work →</a></Head>
               <ul className="hn-feed">
                 {p.toLog.slice(0, 5).map((l) => (
                   <li key={l.key} className="hn-fe">

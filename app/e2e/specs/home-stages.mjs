@@ -154,6 +154,9 @@ await page.screenshot({ path: `${OUT}/home-new.png`, fullPage: true });
 check('decisions are grouped by why', (await page.locator('.hn-grp th').allInnerTexts()).some((t) => t.startsWith('Late')));
 check('what clients did is grouped', await page.locator('.hn-fgh').count() >= 1);
 check('there is no style switch now', await page.locator('.hn-looks').count() === 0);
+check('the week shows hours by service, with a key', await page.locator('.hn-bar s').count() >= 1 && await page.locator('.hn-key span').count() >= 1);
+check('decisions show their service', await page.locator('.hn-table .hn-svc').count() >= 1);
+check('late shows as a chip', /\dd late/.test(await page.locator('.hn-chip.late').first().innerText()));
 
 await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(400);
 check('no sideways scroll on a phone', await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
