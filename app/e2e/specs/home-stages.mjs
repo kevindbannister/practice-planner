@@ -15,6 +15,8 @@ const feedClient = await page.evaluate(() => {
   add('PP Form Requests', { Key: 'FR-T1', ClientKey: c.Key, Title: 'Tax return questionnaire', Status: 'complete', CompletedOn: now.toISOString(), Created: now.toISOString() });
   const day = now.toISOString().slice(0, 10);
   list('PP Jobs').items.filter((i) => i.fields.Status !== 'Complete').slice(0, 2).forEach((i) => { i.fields.PlannedDate = day; });
+  const tl = list('PP Tasks'); const t0 = tl.items.find((i) => i.fields.Status !== 'Done');
+  if (t0) t0.fields.PlannedDate = day; else add('PP Tasks', { Key: 'TK-T1', Title: 'Call the bank', ClientKey: c.Key, Status: 'Open', PlannedDate: day, EstimateHours: 1 });
   add('PP Engagements', { Key: 'EN-T1', ClientKey: c.Key, Status: 'signed', SignedAt: y.toISOString(), Created: y.toISOString() });
   localStorage.setItem('pp.demo', JSON.stringify(window.__fakeGraph.state));
   return c.Title;
@@ -26,6 +28,8 @@ check('Today has its three tiles', (await page.locator('.home-tile2 .t-label').a
 check('Today shows This week, Today and Needs a decision', await page.locator('#week-h').count() === 1 && await page.locator('#today-h').count() === 1 && await page.locator('#att-h').count() === 1);
 check('today\'s jobs use the Jobs card', await page.locator('.home-today-cards .jb-card').count() >= 1, String(await page.locator('.home-today-cards .jb-card').count()));
 check('a Jobs card shows the client and the type of work', (await page.locator('.home-today-cards .jb-card .jb-jl').first().innerText().catch(() => '')).length > 0);
+check('today\'s tasks use a card in the same style', await page.locator('.home-today-cards .jb-card.jb-task').count() >= 1 && /^Task · /.test(await page.locator('.home-today-cards .jb-task .jb-jl').first().innerText()));
+check('a task card has no job menus on it', await page.locator('.home-today-cards .jb-task select, .home-today-cards .jb-task [aria-haspopup]').count() === 0);
 const feed = page.locator('.home-feed');
 const feedText = await feed.innerText().catch(() => '');
 check('From your clients shows on the Today tab', await page.locator('#feed-h').count() === 1);

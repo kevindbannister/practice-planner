@@ -8,7 +8,8 @@ import { lastOwed, useHomeWidgets } from "./homeWidgetStore";
 import { gbp0, unbilled } from "../lib/homeMoney";
 import { useSales } from "./salesKit";
 import { usePortal } from "./portalKit";
-import { JobCard, useJobCtx } from "./JobsPage";
+import { JobCard, TaskCard, useJobCtx } from "./JobsPage";
+import { progress as subtaskProgress, readSubtasks } from "../lib/subtasks";
 import { DEFAULT_PREFS, Prefs, lineOf, readPrefs } from "../lib/jobsView";
 import { shownFields } from "../lib/customView";
 import { useCustomDefs } from "./CustomFields";
@@ -33,8 +34,6 @@ import { useData, useIndex } from "./data";
 import { taskAsJob, useEditor } from "./Editors";
 import { svcClass } from "../lib/serviceColour";
 import { Icon, useRoute } from "./bits";
-import { PlanCard, usePlanItems } from "./PlanTray";
-import { useCardFields } from "./CardOptions";
 
 type Work = {
   key: string; kind: "job" | "task"; row: Job | Task; title: string; client: string; serviceKey?: string;
@@ -88,10 +87,7 @@ export function HomePage() {
     .sort((a, b) => String(a.row.SpeakOn).localeCompare(String(b.row.SpeakOn)));
   const noSpeakDate = withClient.filter((w) => waitState(w.row, today) === "nodate");
   const todays = activeAll.filter((w) => w.planned === today).sort((a, b) => compareInDay(a, b));
-  // today's work is shown as the planner shows it: the same cards, with the same fields
-  const { items: planItems } = usePlanItems();
-  const [cardFields] = useCardFields();
-  const planItemByKey = useMemo(() => new Map(planItems.map((i) => [i.key, i])), [planItems]);
+  // today's work: jobs on the Jobs section's card, tasks on a card in the same style
   const heldAlerts = work.filter((w) => w.held && holdAlert(w.row, w.deadline, today));
   const missed = active.filter((w) => w.planned && w.planned < today);
   const reminders = usePaymentReminderCount();
@@ -165,12 +161,11 @@ export function HomePage() {
               {todays.length ? (
                 <div className="home-today-cards">
                   {todays.map((w) => {
-                    const item = planItemByKey.get(w.key);
-                    // jobs look as they do in Jobs (with the fields chosen there); tasks keep the planner's card
+                    // jobs look as they do in Jobs (with the fields chosen there); tasks get a card in the same style
                     if (w.kind === "job") return <JobCard key={w.key} l={lineOf(w.row as Row, jobCtx, jobPrefs)} p={jobPrefs} onOpen={() => openWork(w)} fields={jobFields} />;
-                    return item
-                      ? <PlanCard key={w.key} item={item} today={today} fields={cardFields} dragging={false} onOpen={() => openWork(w)} onDay />
-                      : <ul key={w.key} className="home-list"><WorkRow w={w} today={today} onOpen={() => openWork(w)} show="deadline" /></ul>;
+                    const t = w.row as Task;
+                    return <TaskCard key={w.key} l={lineOf(taskAsJob(t) as unknown as Row, jobCtx, { dateUse: "statutory" })} name={w.client || "Practice task"}
+                      assigned={String(t.AssignedUser || t.InternalOwner || "")} subtasks={subtaskProgress(readSubtasks(t.Subtasks))} hours={fmtHours(w.hours)} onOpen={() => openWork(w)} />;
                   })}
                 </div>
               ) : (

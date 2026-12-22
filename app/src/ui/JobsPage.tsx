@@ -632,6 +632,40 @@ export function JobCard({ l, p, onOpen, inClient, fields = [] }: { l: JobLine; p
   );
 }
 
+/** A task drawn like a job card, for lists that mix the two (Home's Today). It only reads the task: it has none of the job
+ *  card's status menu or actions, which work on jobs, so nothing on it can change the wrong record. `l` is the task read as a
+ *  job (for its due date); `name` is the client or business project it is for. */
+export function TaskCard({ l, name, assigned, subtasks, hours, onOpen }: { l: JobLine; name: string; assigned: string; subtasks: { done: number; total: number }; hours: string; onOpen: () => void }) {
+  return (
+    <article className={`jb-card jb-task${l.urgent ? " urgent" : ""}`} onClick={(e) => {
+      if ((e.target as HTMLElement).closest("button, a, input, select, textarea, label")) return;
+      if (window.getSelection()?.toString()) return;
+      onOpen();
+    }}>
+      <div className="jb-c1">
+        <div className="jb-who">
+          <button type="button" className="jb-cn" onClick={onOpen}>{name}</button>
+          <div className="jb-jl">Task · {l.title}</div>
+        </div>
+        {assigned ? <span className="jb-av" title={assigned} aria-label={assigned}>{initials(assigned)}</span> : null}
+      </div>
+      <div className="jb-c2"><DueChip l={l} />{l.urgent && <span className="jb-urgent"><Icon name="flag" size={11} />Urgent</span>}</div>
+      {subtasks.total > 0 && (
+        <div className="jb-stage">
+          <div className="jb-stage-t"><span>Subtasks</span><span className="muted">{subtasks.done}/{subtasks.total}</span></div>
+          <span className="jb-bar" role="img" aria-label={`${subtasks.done} of ${subtasks.total} subtasks done`}><i style={{ width: `${Math.max((subtasks.done / subtasks.total) * 100, 4)}%` }} /></span>
+        </div>
+      )}
+      {(hours || l.state === "hold") && (
+        <div className="jb-c3">
+          {hours && <span className="jb-rec"><Icon name="clock" size={13} />{hours} estimated</span>}
+          {l.state === "hold" && <span className="muted">On hold</span>}
+        </div>
+      )}
+    </article>
+  );
+}
+
 /* ---------------- the views ---------------- */
 
 /** `defs`: the job fields, for grouping by one and showing the chosen ones. */
