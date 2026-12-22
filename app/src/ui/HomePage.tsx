@@ -130,7 +130,7 @@ export function HomePage() {
   const [widgets, saveWidgets] = useHomeWidgets(user || "");
   // two tabs, as in the mock-up: Today (the day's work) and Overview (the state of the practice)
   const { parts } = useRoute();
-  const tab: "today" | "overview" | "new" = parts[0] === "home" && (parts[1] === "overview" || parts[1] === "new") ? parts[1] : "today";
+  const tab: "today" | "overview" | "new" | "new2" = parts[0] === "home" && (parts[1] === "overview" || parts[1] === "new" || parts[1] === "new2") ? parts[1] : "today";
   const portal = usePortal();
   const jobCtx = useJobCtx();
   const fieldDefs = useCustomDefs();
@@ -380,7 +380,7 @@ export function HomePage() {
   );
 
   // the test page for a quieter Today (#/home/new): the same work, laid out as in the "Today, quieter" mock-up
-  if (tab === "new") {
+  if (tab === "new" || tab === "new2") {
     const cap = (d: string) => (weekday(d) >= 1 && weekday(d) <= 5 ? capacity(d) : 0);
     const decisions: NewLookDecision[] = [
       ...late.slice(0, 6).map((w) => ({ key: w.key, group: "Late" as const, client: w.client, serviceKey: w.kind === "job" ? w.serviceKey : undefined, service: w.kind === "job" ? w.typeName : undefined, what: w.title, why: `${daysBetween(w.deadline!, today)}d late`, tone: "late" as const, action: "Open", onOpen: () => openWork(w) })),
@@ -416,7 +416,14 @@ export function HomePage() {
           withClient={{ count: withClient.length, passed: chasePassed }}
           week={week.map((d) => ({ iso: d, label: fmtDate(d, { weekday: true, year: false }).split(" ").slice(0, 2).join(" "), planned: weekLoad(d), meetings: cal.meetingsOn(d), capacity: cap(d), today: d === today, segs: daySegs(d) }))}
           cards={todays.map((w) => <div key={w.key} className={`hn-cw ${w.kind === "job" ? svcClass(w.serviceKey || "") : "task"}`}>{todayCard(w)}</div>)} decisions={decisions} feed={{ items: feed.items, more: feed.more, when: (i) => whenText(i, today), sinceText: `since ${feed.since === addDays(today, -1) ? "yesterday" : new Date(`${feed.since}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" })}` }} toLog={toLog}
-          tabs={<nav className="hn-tabs" aria-label="Home"><a href="#/home">Today</a><a href="#/home/overview">Overview</a><span aria-current="page">New look <span className="hn-mut">(test)</span></span></nav>}
+          variant={tab === "new2" ? "cards" : undefined}
+          tabs={
+            <nav className="hn-tabs" aria-label="Home">
+              <a href="#/home">Today</a><a href="#/home/overview">Overview</a>
+              {tab === "new" ? <span aria-current="page">New look</span> : <a href="#/home/new">New look</a>}
+              {tab === "new2" ? <span aria-current="page">New look 2</span> : <a href="#/home/new2">New look 2</a>}
+            </nav>
+          }
           foot={foot}
         />
       </div>
@@ -435,7 +442,7 @@ export function HomePage() {
             {tab === "today" ? <span aria-current="page">Today</span> : <a href="#/home">Today</a>}
             {tab === "overview" ? <span aria-current="page">Overview</span> : <a href="#/home/overview">Overview</a>}
           </nav>
-          <a className="home-try" href="#/home/new">Try the new look</a>
+          <span className="home-try">Try the new look: <a href="#/home/new">version 1</a> · <a href="#/home/new2">version 2</a></span>
         </div>
         {tab === "today" ? (
         <div className="home-tiles2">

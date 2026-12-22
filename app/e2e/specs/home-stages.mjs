@@ -138,8 +138,8 @@ await page.getByRole('button', { name: 'Remove This week' }).click(); await page
 check('sections can be removed', await page.locator('.home-wid').count() === 0);
 
 // the test page for the quieter look
-check('the Today tab links to the new look', await page.goto(url('#/home')).then(() => page.waitForTimeout(1500)).then(() => page.getByRole('link', { name: 'Try the new look' }).count()) === 1);
-await page.getByRole('link', { name: 'Try the new look' }).click(); await page.waitForTimeout(1500);
+check('the Today tab links to both new looks', await page.goto(url('#/home')).then(() => page.waitForTimeout(1500)).then(() => page.locator('.home-try a').count()) === 2);
+await page.locator('.home-try').getByRole('link', { name: 'version 1' }).click(); await page.waitForTimeout(1500);
 check('the new look shows the date as its title', /^[A-Z][a-z]+day \d+ [A-Z][a-z]+$/.test((await page.locator('.hn-title').innerText()).trim()));
 check('figures are one strip of four', await page.locator('.hn-strip > a').count() === 4);
 check('today has the same job and task cards', await page.locator('.hn-cards .jb-card').count() >= 2 && await page.locator('.hn-cards .jb-task').count() >= 1);
@@ -161,6 +161,17 @@ check('late shows as a chip', /\dd late/.test(await page.locator('.hn-chip.late'
 await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(400);
 check('no sideways scroll on a phone', await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
 await page.screenshot({ path: `${OUT}/home-new-phone.png`, fullPage: false });
+
+// version 2: the cards style
+await page.setViewportSize({ width: 1440, height: 1000 });
+await page.goto(url('#/home/new2')); await page.waitForTimeout(1500);
+check('version 2 opens in the cards style', await page.locator('.hn.hn2').count() === 1);
+check('version 2 shows pills on the figures', await page.locator('.hn2 .hn-strip .hn-pill').count() >= 4);
+check('version 2 puts the sections on cards', await page.locator('.hn2 .hn-sec').count() >= 4);
+check('version 2 titles link', await page.locator('.hn2 .hn-ht').count() >= 2);
+check('version 1 keeps the pills hidden', await page.goto(url('#/home/new')).then(() => page.waitForTimeout(1200)).then(() => page.locator('.hn-strip .hn-fp').first().isVisible()) === false);
+await page.goto(url('#/home/new2')); await page.waitForTimeout(1200);
+await page.screenshot({ path: `${OUT}/home-new2.png`, fullPage: true });
 
 check('no page errors', errs.length === 0, errs.slice(0, 3).join(' | '));
 console.log(results.join('\n'));

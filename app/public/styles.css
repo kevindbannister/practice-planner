@@ -9105,3 +9105,46 @@ a.hw-scount:hover, .hw-hl:focus-within .hw-scount { background: color-mix(in srg
 }
 .hn-svc { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; vertical-align: -3px; }
 #root .hn h3.hn-fgh { font-size: 12px !important; font-weight: 500 !important; line-height: 1.4 !important; letter-spacing: 0 !important; }
+
+/* V45.48: the cards style for the Home test page (version 2, #/home/new2): a grey page with each part on a white card with a soft
+   edge, plain line icons beside the titles, titles that link (›), and soft pill counts in traffic-light colours. Version 1 keeps
+   the icons and pills hidden. */
+.hn:not(.hn2) .hn-hi, .hn:not(.hn2) .hn-fi, .hn:not(.hn2) .hn-fp, .hn:not(.hn2) .hn-dsum { display: none; }
+.hn-pill { display: inline-flex; align-items: center; font-size: 12.5px; font-weight: 500; border-radius: 999px; padding: 2px 10px; white-space: nowrap; }
+.hn-pill.red { background: var(--red-soft); color: var(--red-ink); }
+.hn-pill.amb { background: var(--amber-soft); color: var(--amber-ink); }
+.hn-pill.yel { background: color-mix(in srgb, #F5C400 20%, var(--surface)); color: color-mix(in srgb, #6B5200 85%, var(--ink)); }
+.hn-pill.grn { background: var(--green-soft); color: var(--green); }
+.hn-pill.gry { background: var(--hn-fill); color: var(--ink-2); }
+.hn2 { --hn2-ground: color-mix(in srgb, var(--ink) 5%, var(--surface)); --hn2-edge: 0 1px 2px rgba(16,24,40,.06), 0 0 0 1px color-mix(in srgb, var(--ink) 7%, transparent);
+  background: var(--hn2-ground); gap: 16px; }
+.hn2 .hn-tabs { background: color-mix(in srgb, var(--ink) 8%, var(--surface)); }
+.hn2 .hn-tabs > span { background: var(--surface); color: var(--ink) !important; box-shadow: 0 1px 2px rgba(16,24,40,.1); }
+.hn2 .hn-tabs > span .hn-mut { color: var(--muted); }
+.hn2 .hn-strip { gap: 12px; }
+.hn2 .hn-fig, .hn2 .hn-fig.late, .hn2 .hn-fig.due, .hn2 .hn-fig.wait { background: var(--surface); border: 0; box-shadow: var(--hn2-edge); border-radius: 10px;
+  display: grid; grid-template-columns: 22px 1fr; column-gap: 12px; row-gap: 0; align-content: start; padding: 14px 16px; }
+.hn2 .hn-fig:hover { box-shadow: 0 2px 6px rgba(16,24,40,.09), 0 0 0 1px color-mix(in srgb, var(--ink) 12%, transparent); }
+.hn2 .hn-fig b, .hn2 .hn-fig .hn-fn { display: none; }
+.hn2 .hn-fi { grid-row: 1 / span 2; color: var(--ink-2); padding-top: 1px; }
+.hn2 .hn-fig .hn-fl, .hn2 .hn-fig.late .hn-fl, .hn2 .hn-fig.due .hn-fl, .hn2 .hn-fig.wait .hn-fl { color: var(--ink); font-weight: 600; font-size: 14px; }
+.hn2 .hn-fig .hn-fl::after { content: " ›"; color: var(--muted); font-weight: 400; }
+.hn2 .hn-fp { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.hn2 .hn-sec { background: var(--surface); border-radius: 10px; box-shadow: var(--hn2-edge); padding: 14px 16px; }
+.hn2 .hn-cols, .hn2 .hn-main, .hn2 .hn-side { gap: 16px; }
+.hn2 .hn-hd h2 { gap: 10px; font-size: 15px; }
+.hn2 .hn-hi { display: inline-flex; color: var(--ink-2); }
+.hn2 .hn-ht { color: var(--ink) !important; }
+.hn2 .hn-ht::after { content: " ›"; color: var(--muted); font-weight: 400; }
+.hn2 .hn-ht:hover { text-decoration: underline; }
+.hn2 .hn-dsum { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.hn2 .hn-cnt { background: var(--hn-fill); }
+.hn2 .hn-list { border: 0; border-radius: 8px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 8%, transparent); }
+.hn2 .hn-chip { border-radius: 999px; padding: 2px 10px; }
+.hn2 .jb-card { box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 9%, transparent) !important; border: 0; border-radius: 10px; }
+.hn2 .jb-card:hover { box-shadow: 0 2px 6px rgba(16,24,40,.09), 0 0 0 1px color-mix(in srgb, var(--ink) 14%, transparent) !important; }
+.hn2 .jb-card .jb-dl { border-radius: 999px; padding: 2px 10px; }
+.hn2 .hn-feed li.hn-fe { margin: 0 -8px; padding: 8px; }
+.hn2 .hn-foot { text-align: center; }
+@media (max-width: 900px) { .hn2 { gap: 12px; } .hn2 .hn-strip { gap: 8px; } .hn2 .hn-dsum { display: none; } }
+.hn2 .hn-fp .hn-pill { font-size: 12px; padding: 2px 8px; } .hn2 .hn-fp { gap: 5px; } .hn2 .hn-fig { padding: 14px 14px !important; column-gap: 10px !important; }
