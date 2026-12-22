@@ -22,26 +22,36 @@ const feedClient = await page.evaluate(() => {
   return c.Title;
 });
 await page.reload(); await page.waitForTimeout(2500);
-// Today is the first tab
-check('Home opens on the Today tab', (await page.locator('.home-tabs [aria-current=page]').innerText()).trim() === 'Today');
-check('Today has its three tiles', (await page.locator('.home-tile2 .t-label').allInnerTexts()).map((x) => x.trim()).join('|') === 'Late|Due in 7 days|Waiting on clients', (await page.locator('.home-tile2 .t-label').allInnerTexts()).join('|'));
-check('Today shows This week, Today and Needs a decision', await page.locator('#week-h').count() === 1 && await page.locator('#today-h').count() === 1 && await page.locator('#att-h').count() === 1);
-check('today\'s jobs use the Jobs card', await page.locator('.home-today-cards .jb-card').count() >= 1, String(await page.locator('.home-today-cards .jb-card').count()));
-check('a Jobs card shows the client and the type of work', (await page.locator('.home-today-cards .jb-card .jb-jl').first().innerText().catch(() => '')).length > 0);
-check('today\'s tasks use a card in the same style', await page.locator('.home-today-cards .jb-card.jb-task').count() >= 1 && /^Task · /.test(await page.locator('.home-today-cards .jb-task .jb-jl').first().innerText()));
-check('a task card has no job menus on it', await page.locator('.home-today-cards .jb-task select, .home-today-cards .jb-task [aria-haspopup]').count() === 0);
-const feed = page.locator('.home-feed');
+// Today is the first tab, in look 3 (every box built on the Jobs card)
+check('Home opens on the Today tab', (await page.locator('.hn-tabs [aria-current=page]').innerText()).trim() === 'Today');
+check('Today is in the job-card look', await page.locator('.hn.hn3').count() === 1 && await page.locator('.home-hero, .home-try').count() === 0);
+check('Today shows the date as its title', /^[A-Z][a-z]+day \d+ [A-Z][a-z]+$/.test((await page.locator('.hn-title').innerText()).trim()));
+check('figures are one strip of four', (await page.locator('.hn-strip .hn-fl').allInnerTexts()).map((x) => x.trim()).join('|') === 'Late|Due in 7 days|With clients|To log');
+check('figures have a line under the title and pills', (await page.locator('.hn3 .hn-fs').first().innerText()).length > 0 && await page.locator('.hn3 .hn-strip .hn-pill').count() >= 4);
+check('Today shows This week, Today, Needs a decision and From your clients', await page.locator('#hn-week-h').count() === 1 && await page.locator('#hn-today-h').count() === 1 && await page.locator('#hn-dec-h').count() === 1 && await page.locator('#hn-feed-h').count() === 1);
+check('today\'s jobs use the Jobs card', await page.locator('.hn-cards .jb-card').count() >= 1);
+check('a Jobs card shows the client and the type of work', (await page.locator('.hn-cards .jb-card .jb-jl').first().innerText().catch(() => '')).length > 0);
+check('today\'s tasks use a card in the same style', await page.locator('.hn-cards .jb-card.jb-task').count() >= 1 && /^Task · /.test(await page.locator('.hn-cards .jb-task .jb-jl').first().innerText()));
+check('a task card has no job menus on it', await page.locator('.hn-cards .jb-task select, .hn-cards .jb-task [aria-haspopup]').count() === 0);
+const frame = (sel) => page.locator(sel).first().evaluate((e) => { const c = getComputedStyle(e); return [c.borderRadius, c.boxShadow].join('|'); });
+check('every box shares the job card frame', await frame('.hn3 .hn-sec') === await frame('.hn3 .jb-card') && await frame('.hn3 .hn-fig') === await frame('.hn3 .jb-card'));
+const feed = page.locator('section:has(#hn-feed-h)');
 const feedText = await feed.innerText().catch(() => '');
-check('From your clients shows on the Today tab', await page.locator('#feed-h').count() === 1);
 check('it lists the form the client finished', feedText.includes(`${feedClient} finished Tax return questionnaire`), feedText.slice(0, 200));
 check('and the letter they signed', feedText.includes('signed the engagement letter'));
 check('newest first', feedText.indexOf('finished Tax return') < feedText.indexOf('signed the engagement letter'));
-check('each has one thing to do, as a link', await feed.locator('li a.btn').count() >= 2);
+check('decisions are grouped by why', (await page.locator('.hn-grp th').allInnerTexts()).some((t) => /^late/i.test(t)));
+check('the week is five days', await page.locator('.hn-day').count() === 5);
 check('Work by type is not on the Today tab', await page.locator('#hw-h').count() === 0);
-await page.screenshot({ path: `${OUT}/home-today.png`, fullPage: false });
-check('the Overview tab links to Overview', await page.locator('.home-tabs a', { hasText: 'Overview' }).getAttribute('href') === '#/home/overview');
-await page.locator('.home-tabs a', { hasText: 'Overview' }).click(); await page.waitForTimeout(1500);
-check('the Overview tab opens', /#\/home\/overview/.test(page.url()) && (await page.locator('.home-tabs [aria-current=page]').innerText()).trim() === 'Overview');
+await page.screenshot({ path: `${OUT}/home-today.png`, fullPage: true });
+for (const old of ['#/home/new', '#/home/new2', '#/home/new3']) {
+  await page.goto(url(old)); await page.waitForTimeout(800);
+  check(`the old test page ${old} opens Today`, await page.locator('.hn.hn3').count() === 1 && (await page.locator('.hn-tabs [aria-current=page]').innerText()).trim() === 'Today');
+}
+check('the Overview tab links to Overview', await page.locator('.hn-tabs a', { hasText: 'Overview' }).getAttribute('href') === '#/home/overview');
+await page.locator('.hn-tabs a', { hasText: 'Overview' }).click(); await page.waitForTimeout(1500);
+check('the Overview tab opens', /#\/home\/overview/.test(page.url()) && (await page.locator('.hn-tabs [aria-current=page]').innerText()).trim() === 'Overview');
+check('Overview is in the same look', await page.locator('.hn.hn3.hn-ov').count() === 1 && await page.locator('.home-hero').count() === 0);
 await page.locator('#hw-h').waitFor({ timeout: 10000 }).catch(() => {});
 check('Work by type shows', await page.locator('#hw-h').count() === 1, String(await page.getByRole('heading', { name: 'Work by type' }).count()));
 // a count with jobs behind it
@@ -87,11 +97,12 @@ if (await blk.count()) {
 }
 
 // the four tiles at the top, as in the mock-up
-check('four tiles at the top', (await page.locator('.home-tile2 .t-label').allInnerTexts()).map((x) => x.trim()).join('|') === 'Late|Due in 30 days, not planned|Work not yet billed|Owed over 60 days', (await page.locator('.home-tile2 .t-label').allInnerTexts()).join('|'));
-check('owed over 60 days waits for a read of Xero', /Open Billing to read Xero|from Xero/.test(await page.locator('.home-tile2').nth(3).innerText()));
+check('four figures at the top', (await page.locator('.hn-strip .hn-fl').allInnerTexts()).map((x) => x.trim()).join('|') === 'Late|Not planned|Not yet billed|Owed over 60 days', (await page.locator('.hn-strip .hn-fl').allInnerTexts()).join('|'));
+check('owed over 60 days waits for a read of Xero', /Open Billing to read Xero|From Xero/.test(await page.locator('.hn-strip .hn-fig').nth(3).innerText()));
 await page.evaluate(() => window.scrollTo(0, 0)); await page.screenshot({ path: `${OUT}/home-top.png`, fullPage: false });
 
 // widgets
+check('Work by type sits on the job card frame', await frame('.hn3 .hw-board') === await frame('.hn3 .hn-fig'));
 check('no stage widgets to start with', await page.locator('.hw-wid, .hw-scard').count() === 0);
 await page.getByRole('button', { name: 'Add a widget' }).click();
 await page.getByRole('button', { name: 'Add Stage progress' }).click(); await page.waitForTimeout(200);
@@ -137,50 +148,11 @@ await page.getByRole('button', { name: 'Remove Today' }).click();
 await page.getByRole('button', { name: 'Remove This week' }).click(); await page.waitForTimeout(150);
 check('sections can be removed', await page.locator('.home-wid').count() === 0);
 
-// the test page for the quieter look
-check('the Today tab links to the new looks', await page.goto(url('#/home')).then(() => page.waitForTimeout(1500)).then(() => page.locator('.home-try a').count()) === 3);
-await page.locator('.home-try').getByRole('link', { name: 'version 1' }).click(); await page.waitForTimeout(1500);
-check('the new look shows the date as its title', /^[A-Z][a-z]+day \d+ [A-Z][a-z]+$/.test((await page.locator('.hn-title').innerText()).trim()));
-check('figures are one strip of four', await page.locator('.hn-strip > a').count() === 4);
-check('today has the same job and task cards', await page.locator('.hn-cards .jb-card').count() >= 2 && await page.locator('.hn-cards .jb-task').count() >= 1);
-check('the week is five days', await page.locator('.hn-day').count() === 5);
-check('needs a decision is a table', await page.locator('.hn-table tbody tr').count() >= 1);
-check('from your clients shows', await page.locator('#hn-feed-h').count() === 1);
-check('the old boxes are not on it', await page.locator('.hn .home-tile2, .hn .card-head').count() === 0);
-await page.getByRole('navigation', { name: 'Home' }).getByRole('link', { name: 'Today' }).click(); await page.waitForTimeout(800);
-check('Today goes back to the current look', await page.locator('.hn').count() === 0 && await page.locator('.home-tabs').count() === 1);
-await page.goto(url('#/home/new')); await page.waitForTimeout(1500);
-await page.screenshot({ path: `${OUT}/home-new.png`, fullPage: true });
-check('decisions are grouped by why', (await page.locator('.hn-grp th').allInnerTexts()).some((t) => t.startsWith('Late')));
-check('what clients did is grouped', await page.locator('.hn-fgh').count() >= 1);
-check('there is no style switch now', await page.locator('.hn-looks').count() === 0);
-check('the week shows hours by service, with a key', await page.locator('.hn-bar s').count() >= 1 && await page.locator('.hn-key span').count() >= 1);
-check('decisions show their service', await page.locator('.hn-table .hn-svc').count() >= 1);
-check('late shows as a chip', /\dd late/.test(await page.locator('.hn-chip.late').first().innerText()));
-
+// on a phone
+await page.goto(url('#/home')); await page.waitForTimeout(1500);
 await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(400);
 check('no sideways scroll on a phone', await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
-await page.screenshot({ path: `${OUT}/home-new-phone.png`, fullPage: false });
-
-// version 2: the cards style
-await page.setViewportSize({ width: 1440, height: 1000 });
-await page.goto(url('#/home/new2')); await page.waitForTimeout(1500);
-check('version 2 opens in the cards style', await page.locator('.hn.hn2').count() === 1);
-check('version 2 shows pills on the figures', await page.locator('.hn2 .hn-strip .hn-pill').count() >= 4);
-check('version 2 puts the sections on cards', await page.locator('.hn2 .hn-sec').count() >= 4);
-check('version 2 cards look as on the Today tab (no restyle)', await page.locator('.hn2 .jb-card').first().evaluate((e) => getComputedStyle(e).fontFamily.includes('Geist')) === false);
-check('version 2 titles link', await page.locator('.hn2 .hn-ht').count() >= 2);
-check('version 1 keeps the pills hidden', await page.goto(url('#/home/new')).then(() => page.waitForTimeout(1200)).then(() => page.locator('.hn-strip .hn-fp').first().isVisible()) === false);
-await page.goto(url('#/home/new2')); await page.waitForTimeout(1200);
-await page.screenshot({ path: `${OUT}/home-new2.png`, fullPage: true });
-
-// version 3: every box on the job card
-await page.goto(url('#/home/new3')); await page.waitForTimeout(1500);
-check('version 3 opens', await page.locator('.hn.hn3').count() === 1);
-const frame = (sel) => page.locator(sel).first().evaluate((e) => { const c = getComputedStyle(e); return [c.borderRadius, c.boxShadow].join('|'); });
-check('version 3 boxes share the job card frame', await frame('.hn3 .hn-sec') === await frame('.hn3 .jb-card') && await frame('.hn3 .hn-fig') === await frame('.hn3 .jb-card'));
-check('version 3 figures have a title and a line under it', (await page.locator('.hn3 .hn-fs').first().innerText()).length > 0);
-await page.screenshot({ path: `${OUT}/home-new3.png`, fullPage: true });
+await page.screenshot({ path: `${OUT}/home-phone.png`, fullPage: false });
 
 check('no page errors', errs.length === 0, errs.slice(0, 3).join(' | '));
 console.log(results.join('\n'));

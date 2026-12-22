@@ -13,7 +13,7 @@ import { progress as subtaskProgress, readSubtasks } from "../lib/subtasks";
 import { DEFAULT_PREFS, Prefs, lineOf, readPrefs } from "../lib/jobsView";
 import { shownFields } from "../lib/customView";
 import { useCustomDefs } from "./CustomFields";
-import { HomeNewLook, NewLookDecision } from "./HomeNewLook";
+import { HomeNewLook, Figure, type PillTone, NewLookDecision } from "./HomeNewLook";
 import { svcClass } from "../lib/serviceColour";
 import { actualHours, readEntry } from "../lib/timesheet";
 import { CATCH_UP_DAYS, Finished, finishedWithoutTime } from "../lib/timeSpent";
@@ -130,7 +130,8 @@ export function HomePage() {
   const [widgets, saveWidgets] = useHomeWidgets(user || "");
   // two tabs, as in the mock-up: Today (the day's work) and Overview (the state of the practice)
   const { parts } = useRoute();
-  const tab: "today" | "overview" | "new" | "new2" | "new3" = parts[0] === "home" && (parts[1] === "overview" || parts[1] === "new" || parts[1] === "new2" || parts[1] === "new3") ? parts[1] : "today";
+  // the test pages for the new look (#/home/new, new2, new3) now open Today, which uses the chosen look
+  const tab: "today" | "overview" = parts[0] === "home" && parts[1] === "overview" ? "overview" : "today";
   const portal = usePortal();
   const jobCtx = useJobCtx();
   const fieldDefs = useCustomDefs();
@@ -379,8 +380,14 @@ export function HomePage() {
     </>
   );
 
-  // the test page for a quieter Today (#/home/new): the same work, laid out as in the "Today, quieter" mock-up
-  if (tab === "new" || tab === "new2" || tab === "new3") {
+  // Home's two tabs, and Today in the look chosen from the test pages (every box built on the Jobs card)
+  const homeTabs = (
+    <nav className="hn-tabs" aria-label="Home">
+      {tab === "today" ? <span aria-current="page">Today</span> : <a href="#/home">Today</a>}
+      {tab === "overview" ? <span aria-current="page">Overview</span> : <a href="#/home/overview">Overview</a>}
+    </nav>
+  );
+  if (tab === "today") {
     const cap = (d: string) => (weekday(d) >= 1 && weekday(d) <= 5 ? capacity(d) : 0);
     const decisions: NewLookDecision[] = [
       ...late.slice(0, 6).map((w) => ({ key: w.key, group: "Late" as const, client: w.client, serviceKey: w.kind === "job" ? w.serviceKey : undefined, service: w.kind === "job" ? w.typeName : undefined, what: w.title, why: `${daysBetween(w.deadline!, today)}d late`, tone: "late" as const, action: "Open", onOpen: () => openWork(w) })),
@@ -416,92 +423,40 @@ export function HomePage() {
           withClient={{ count: withClient.length, passed: chasePassed }}
           week={week.map((d) => ({ iso: d, label: fmtDate(d, { weekday: true, year: false }).split(" ").slice(0, 2).join(" "), planned: weekLoad(d), meetings: cal.meetingsOn(d), capacity: cap(d), today: d === today, segs: daySegs(d) }))}
           cards={todays.map((w) => <div key={w.key} className={`hn-cw ${w.kind === "job" ? svcClass(w.serviceKey || "") : "task"}`}>{todayCard(w)}</div>)} decisions={decisions} feed={{ items: feed.items, more: feed.more, when: (i) => whenText(i, today), sinceText: `since ${feed.since === addDays(today, -1) ? "yesterday" : new Date(`${feed.since}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" })}` }} toLog={toLog}
-          variant={tab === "new2" ? "cards" : tab === "new3" ? "jobcard" : undefined}
-          tabs={
-            <nav className="hn-tabs" aria-label="Home">
-              <a href="#/home">Today</a><a href="#/home/overview">Overview</a>
-              {tab === "new" ? <span aria-current="page">New look</span> : <a href="#/home/new">New look</a>}
-              {tab === "new2" ? <span aria-current="page">New look 2</span> : <a href="#/home/new2">New look 2</a>}
-              {tab === "new3" ? <span aria-current="page">New look 3</span> : <a href="#/home/new3">New look 3</a>}
-            </nav>
-          }
+          variant="jobcard" tabs={homeTabs}
           foot={foot}
         />
       </div>
     );
   }
 
+  // Overview, in the same look as Today: the same header and tabs, its figures on job-card boxes, and its sections on job-card frames
+  const lateHours = late.reduce((t, w) => t + w.hours, 0);
+  const fitHours = due30Unplanned.reduce((t, w) => t + w.hours, 0);
   return (
     <div className="page home">
-      <section className="home-hero home-hero2" aria-label="Summary">
-        <div className="hero-top">
+      <div className="hn hn2 hn3 hn-ov">
+        <div className="hn-top">
           <div>
-            <div className="hero-date">{fmtDate(today, { weekday: true })}</div>
-            <h1>{tab === "overview" ? "Overview" : `${greeting(new Date().getHours())}${first ? `, ${first}` : ""}`}</h1>
+            <h1 className="hn-title">Overview</h1>
+            <div className="hn-sub">{fmtDate(today, { weekday: true })}</div>
           </div>
-          <nav className="home-tabs" aria-label="Home">
-            {tab === "today" ? <span aria-current="page">Today</span> : <a href="#/home">Today</a>}
-            {tab === "overview" ? <span aria-current="page">Overview</span> : <a href="#/home/overview">Overview</a>}
-          </nav>
-          <span className="home-try">Try the new look: <a href="#/home/new">version 1</a> · <a href="#/home/new2">version 2</a> · <a href="#/home/new3">version 3</a></span>
+          {homeTabs}
         </div>
-        {tab === "today" ? (
-        <div className="home-tiles2">
-          <a className={`home-tile2${late.length ? " late" : ""}`} href="#/plan/deadlines">
-            <span className="t-label">Late</span>
-            <span className="t-value">{late.length}</span>
-            <span className="t-sub">{late.length ? `${fmtHours(late.reduce((t, w) => t + w.hours, 0))} of work` : "All on time"}</span>
-          </a>
-          <a className="home-tile2" href="#/plan/deadlines">
-            <span className="t-label">Due in 7 days</span>
-            <span className="t-value">{next7.length}</span>
-            <span className={`t-sub${next7Unplanned.length ? " warn" : ""}`}>{next7Unplanned.length ? `${next7Unplanned.length} not planned` : next7.length ? "All planned" : "Nothing due"}</span>
-          </a>
-          <a className="home-tile2" href="#/chase">
-            <span className="t-label">Waiting on clients</span>
-            <span className="t-value">{withClient.length}</span>
-            <span className={`t-sub${chasePassed ? " warn" : ""}`}>{chasePassed ? `${chasePassed} past the chase date` : withClient.length ? "None past the chase date" : "Nothing with clients"}</span>
-          </a>
+        <div className="hn-strip" role="list" aria-label="Summary">
+          <Figure href="#/plan/deadlines" n={late.length} label="Late" sub="Past their deadline" note="" icon="clock" tone="late"
+            pills={late.length ? [["red", `${late.length} overdue`], ["gry", `${fmtHours(lateHours)} of work`]] : [["grn", "All on time"]]} />
+          <Figure href="#/plan" n={due30Unplanned.length} label="Not planned" sub="Due in the next 30 days" note="" icon="calendar" tone="due"
+            pills={due30Unplanned.length ? [["amb", `${due30Unplanned.length} to plan`], ["gry", `${fmtHours(fitHours) || "0h"} to fit in`]] : [["grn", "Everything is planned"]]} />
+          {money && (
+            <Figure href="#/sales/billing/invoice" n={toBill.count} label="Not yet billed" sub="Agreed work to invoice" note="" icon="coins"
+              pills={toBill.count ? [["gry", gbp0(toBill.total)] as [PillTone, string], ["gry", `${toBill.count} charge${toBill.count === 1 ? "" : "s"}`] as [PillTone, string], ...(toBill.oldTotal ? [["amb", `${gbp0(toBill.oldTotal)} over 60 days`] as [PillTone, string]] : [])] : [["grn", "Nothing waiting"]]} />
+          )}
+          {money && (
+            <Figure href="#/sales/billing/collect" n={owed?.clients || 0} label="Owed over 60 days" sub={owed ? `From Xero, ${fmtWhen(owed.at)}` : "Read from Xero"} note="" icon="bank"
+              pills={!owed ? [["gry", "Open Billing to read Xero"]] : owed.clients ? [["red", gbp0(owed.total)], ["gry", `${owed.clients} client${owed.clients === 1 ? "" : "s"}`]] : [["grn", "Nobody"]]} />
+          )}
         </div>
-        ) : (
-          <div className="home-tiles2">
-            <a className={`home-tile2${late.length ? " late" : ""}`} href="#/plan/deadlines">
-              <span className="t-label">Late</span>
-              <span className="t-value">{late.length}</span>
-              <span className="t-sub">{late.length ? `${fmtHours(late.reduce((t, w) => t + w.hours, 0))} of work` : "All on time"}</span>
-            </a>
-            <a className="home-tile2" href="#/plan">
-              <span className="t-label">Due in 30 days, not planned</span>
-              <span className="t-value">{due30Unplanned.length}</span>
-              <span className={`t-sub${due30Unplanned.length ? " warn" : ""}`}>{due30Unplanned.length ? `${fmtHours(due30Unplanned.reduce((t, w) => t + w.hours, 0)) || "0h"} to fit in` : "Everything is planned"}</span>
-            </a>
-            {money && (
-              <a className="home-tile2" href="#/sales/billing/invoice">
-                <span className="t-label">Work not yet billed</span>
-                <span className="t-value">{gbp0(toBill.total)}</span>
-                <span className={`t-sub${toBill.oldTotal ? " warn" : ""}`}>{toBill.oldTotal ? `${gbp0(toBill.oldTotal)} agreed over 60 days ago` : toBill.count ? `${toBill.count} agreed charge${toBill.count === 1 ? "" : "s"} to invoice` : "Nothing waiting"}</span>
-              </a>
-            )}
-            {money && (
-              <a className="home-tile2" href="#/sales/billing/collect">
-                <span className="t-label">Owed over 60 days</span>
-                <span className="t-value">{owed ? gbp0(owed.total) : "–"}</span>
-                <span className={`t-sub${owed?.clients ? " bad" : ""}`}>{owed ? `${owed.clients ? `${owed.clients} client${owed.clients === 1 ? "" : "s"}` : "Nobody"} · from Xero ${fmtWhen(owed.at)}` : "Open Billing to read Xero"}</span>
-              </a>
-            )}
-          </div>
-        )}
-      </section>
-
-      {tab === "today" ? (
-        <>
-          {section("week")}
-          <div className="home-cols">
-            <div className="home-col-main">{section("today")}{section("decide")}</div>
-            <div className="home-col-side">{section("feed")}{section("time")}</div>
-          </div>
-        </>
-      ) : (
         <HomeWork sections={widgets.sections.length ? (
           <div className="home-wids">
             {widgets.sections.map((k) => (
@@ -513,12 +468,8 @@ export function HomePage() {
             ))}
           </div>
         ) : null} />
-      )}
-
-      <p className="muted home-foot">
-        Companies House checked {fmtWhen(ch.lastRun?.at)} · Backup {backup.last ? fmtWhen(backup.last.at) : "not yet"}
-        {cal.prefs.enabled ? ` · Calendar synced ${cal.state.at ? cal.state.at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "soon"}` : ""}
-      </p>
+        <p className="hn-foot">{foot}</p>
+      </div>
     </div>
   );
 }

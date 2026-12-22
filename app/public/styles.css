@@ -9213,3 +9213,23 @@ a.hw-scount:hover, .hw-hl:focus-within .hw-scount { background: color-mix(in srg
 .hn3 .hn-feed li.hn-fe:last-child { border-bottom: 0; }
 .hn3 .hn-feed li.hn-fe:hover { background: none; }
 @media (max-width: 900px) { .hn3 .hn-dsum { display: none; } }
+/* V45.51: look 3 is Home. Overview takes the same look: its boxes (Work by type, the stage widgets, the added sections) on the
+   job card's frame, headings bold like a card's client name, chips and buttons as on the card. */
+.hn { width: 100%; }
+.hn-ov .hn-strip { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.hn3 .hw-board, .hn3 .home-wid > .card, .hn3 .home-wid > section, .hn3 .home-wid > .stack {
+  background: var(--surface); border: 1px solid var(--line-2) !important; border-radius: 12px !important; box-shadow: var(--hn3-frame) !important; }
+.hn3 .hw-board { padding: 6px 8px; }
+.hn3 .hw h2, .hn3 .hw-wid-head h2, .hn3 .home-wid h2 { font-size: 14.5px !important; font-weight: 650 !important; letter-spacing: 0 !important; }
+.hn3 .hw-scard h3 { font-weight: 650; }
+.hn3 .hw-target, .hn3 .hw-tools .iconbtn { border-radius: 8px; border: 1px solid var(--line-2); box-shadow: none; background: var(--surface); }
+.hn3 .hw-tools .seg button[aria-pressed="true"] { background: var(--blue-soft); color: var(--blue-ink); }
+.hn3 .hw-wid-head .btn, .hn3 .hw-wid-top .btn, .hn3 .hw-wid-top button:not(.hw-pick):not(.iconbtn) { border-radius: 6px; font-weight: 600; font-size: 12px; background: var(--surface-2); border: 0; color: var(--ink-2); box-shadow: none; }
+.hn3 .hw-pick { border-radius: 7px; font-size: 12px; }
+.hn3 .home-wid .chip { border-radius: 7px; }
+.hn3 .home-wid .card-head { border-bottom-color: var(--line-2); }
+#root .hn3 .home-wid h2, #root .hn3 .hw h2 { font-size: 14.5px !important; font-weight: 650 !important; }
+.hn3 .home-wid-x { border: 0 !important; background: var(--surface-2) !important; color: var(--ink-2) !important; border-radius: 6px !important; box-shadow: none !important; }
+.hn3 .home-wid table.grid thead th { background: var(--surface-2) !important; color: var(--muted) !important; font-size: 10px; font-weight: 700; letter-spacing: .05em; border-bottom-color: var(--line-2) !important; }
+.hn3 .home-wid .card-head a, .hn3 .home-wid section > div > a { color: var(--blue-ink) !important; font-weight: 600; }
+.hn3 .hw-board .iconbtn { border: 0 !important; background: var(--surface-2) !important; color: var(--ink-2) !important; border-radius: 6px !important; box-shadow: none !important; }

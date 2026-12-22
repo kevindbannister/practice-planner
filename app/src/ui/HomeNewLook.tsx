@@ -30,11 +30,12 @@ const Head = ({ id, icon, title, to, n, plain, children }: { id: string; icon: I
   </div>
 );
 
-type PillTone = "red" | "amb" | "yel" | "grn" | "gry";
+export type PillTone = "red" | "amb" | "yel" | "grn" | "gry";
 const Pill = ({ tone, children }: { tone: PillTone; children: React.ReactNode }) => <span className={`hn-pill ${tone}`}>{children}</span>;
 
 /** One figure in the strip: the number, what it counts, and a note in the colour that says how much it matters. */
-const Figure = ({ href, n, label, sub, note, tone, icon, pills }: { href: string; n: number; label: string; sub: string; note: string; tone?: "late" | "due" | "wait"; icon: IconName; pills: [PillTone, string][] }) => (
+/** A summary box at the top of Home: a title, a line under it, and soft pill counts (an icon and big number in the older looks). */
+export const Figure = ({ href, n, label, sub, note, tone, icon, pills }: { href: string; n: number; label: string; sub: string; note: string; tone?: "late" | "due" | "wait"; icon: IconName; pills: [PillTone, string][] }) => (
   <a role="listitem" href={href} className={`hn-fig${n ? (tone ? ` ${tone}` : "") : " zero"}`}>
     <span className="hn-fi" aria-hidden="true"><Icon name={icon} size={20} /></span>
     <span className="hn-fl">{label}</span><span className="hn-fs">{sub}</span><b>{n}</b><span className="hn-fn">{note}</span>
