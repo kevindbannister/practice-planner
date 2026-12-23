@@ -6,6 +6,7 @@ import { useBandSlot, usePracticeLayout, useStripSlot, setMenuExtraSlot } from "
 import { PageMenu, useMedia } from "./PageMenu";
 import { useMenuKind } from "./navPrefs";
 import { locate, navItem } from "../lib/navItems";
+import { NewLookSwitch, useNewLookPage } from "./newLook";
 import { isModeKind } from "../lib/navAreas";
 import { logoSrc } from "../lib/logo";
 import { elementsUrl } from "../lib/elements";
@@ -235,6 +236,9 @@ export function GroupedTabs({ groups, current, label, heading, plain, menu, item
   const slot = useStripSlot();
   const bandEl = useBandSlot();
   const [layout] = usePracticeLayout();
+  // the new look, tried a section at a time (Home has it already)
+  useNewLookPage(itemKey && itemKey !== "home" ? itemKey : "");
+  const lookSwitch = itemKey && itemKey !== "home" ? <NewLookSwitch item={itemKey} label={label} /> : null;
   // when the row of tabs plus the views for the tab you are on do not fit, the views fold into a drop-down; the tabs scroll sideways with a fade
   const rowRef = useRef<HTMLDivElement>(null);
   const subsWidth = useRef(0);
@@ -302,6 +306,7 @@ export function GroupedTabs({ groups, current, label, heading, plain, menu, item
         {createPortal(
           <nav className="rail" aria-label={label}>
             <div className="rail-head"><span className="rail-icon" aria-hidden="true"><Icon name={icon} size={18} /></span><strong>{label}</strong>{itemKey && MENU_PREF_ITEMS.includes(itemKey) && <MenuPrefsButton itemKey={itemKey} />}</div>
+            {lookSwitch}
             <SideFavourites />
             {itemKey && VIEW_BUTTONS[itemKey] && (
               <div className="rail-btns" role="group" aria-label={`${label} views`}>
@@ -331,7 +336,7 @@ export function GroupedTabs({ groups, current, label, heading, plain, menu, item
   const many = active.items.length > 4;
   const row = (
     <div className="page-tabs" ref={rowRef}>
-      <span className="page-tabs-name"><Icon name={icon} size={20} />{label}</span>
+      <span className="page-tabs-name"><Icon name={icon} size={20} />{label}</span>{lookSwitch}
       {!single && (
         <nav className="page-tabs-nav" aria-label={label} ref={nav}>
           {groups.map((g) => <a key={g.label} href={g.items[0].to} aria-current={g === active && current !== NONE_LIT ? "page" : undefined}>{g.label}{badge(count(g))}</a>)}

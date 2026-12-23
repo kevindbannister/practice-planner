@@ -33,6 +33,7 @@ import { CustomDef, displayValue } from "../lib/customFields";
 import { groupFields, isFieldId, shownFields, sortFields, valuesByKey, withProgress } from "../lib/customView";
 import { useCustomDefs } from "./CustomFields";
 import { Figure } from "./HomeNewLook";
+import { useNewLookFor } from "./newLook";
 
 const PREFS_KEY = "pp.jobs.prefs";
 const GROUPS_KEY = "pp.jobs.groups";
@@ -72,7 +73,8 @@ export function JobsPage() {
   const { parts, query } = useRoute();
   const { view } = viewOf(parts[1]);
   // the test view (#/jobs/new): the List in Home's look, every box built on the job card
-  const look3 = parts[1] === "new";
+  const lookOn = useNewLookFor("jobs");
+  const look3 = parts[1] === "new" || (lookOn && view === "list");
   const { data, user, saveSetting, reload } = useData();
   const idx = useIndex();
   const { open } = useEditor();
@@ -174,7 +176,7 @@ export function JobsPage() {
             </div>
             <div className="jb-hn-r">
               <nav className="hn-tabs" aria-label="Jobs views">
-                <span aria-current="page">New look</span><a href="#/jobs">List</a><a href="#/jobs/board">Board</a><a href="#/jobs/workload">Workload</a>
+                {parts[1] === "new" ? <><span aria-current="page">New look</span><a href="#/jobs">List</a></> : <span aria-current="page">List</span>}<a href="#/jobs/board">Board</a><a href="#/jobs/workload">Workload</a>
               </nav>
               <button type="button" className="btn" onClick={exportCsv} disabled={!lines.length}><Icon name="download" size={16} /> Export</button>
               <NewJob />

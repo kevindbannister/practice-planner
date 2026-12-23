@@ -9273,3 +9273,83 @@ body:has(.jb-look3) .jb-menu .jb-qf[aria-pressed="true"] { background: var(--blu
 body:has(.jb-look3) .jb-menu .jb-search, body:has(.jb-look3) .jb-menu .input, body:has(.jb-look3) .jb-menu select { border-radius: 8px !important; border-color: var(--line-2) !important; box-shadow: none !important; }
 body:has(.jb-look3) .jb-menu .jb-quick { display: grid !important; grid-template-columns: 1fr !important; gap: 5px !important; }
 body:has(.jb-look3) .jb-menu .jb-qf { width: 100%; justify-content: space-between; }
+/* V45.53: the new look, one section at a time (the "New look" switch in a section's menu). Every box takes the job card's frame,
+   the big-number tiles become figure boxes (a bold title with the number as a chip), and tables, chips, buttons and stage bars
+   are the job card's own. Home and the Jobs test view have it built in. */
+.look3-sw { display: inline-flex; align-items: center; gap: 6px; margin: 2px 0 8px; padding: 4px 10px; border: 0; border-radius: 7px; background: var(--surface-2);
+  color: var(--ink-2); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.look3-sw:hover { filter: brightness(.97); }
+.look3-sw .look3-dot { width: 8px; height: 8px; border-radius: 50%; background: color-mix(in srgb, var(--ink) 25%, var(--surface)); }
+.look3-sw.on { background: var(--blue-soft); color: var(--blue-ink); }
+.look3-sw.on .look3-dot { background: var(--blue); }
+.page-tabs-name .look3-sw { margin: 0 0 0 10px; }
+html[data-look3] {
+  --l3-frame: 0 1px 2px rgba(0, 0, 0, .04), 0 4px 16px rgba(0, 0, 0, .05); }
+/* page titles */
+html[data-look3] #root :is(.page, .plan) h1:not(.sr-only) { font-size: 26px !important; font-weight: 700 !important; letter-spacing: -0.02em !important; }
+/* boxes */
+html[data-look3] #root :is(.page, .plan) :is(.card, .tile, .jb-col, .jb-lgroup, .hw-board, .cp-col, .sl-card, .dash-card) {
+  background: var(--surface); border: 1px solid var(--line-2) !important; border-radius: 12px !important; box-shadow: var(--l3-frame) !important; }
+html[data-look3] #root :is(.page, .plan) :is(.card, .jb-col) :is(.card) { box-shadow: none !important; }
+html[data-look3] #root :is(.page, .plan) :is(.card h2, .card-head h2, .card h3, .jb-col-h h3, .jb-gh h3) { font-size: 14.5px !important; font-weight: 650 !important; letter-spacing: 0 !important; text-transform: none !important; color: var(--ink) !important; }
+/* figure boxes from the big-number tiles: the label as a bold title, the number as a chip under it */
+html[data-look3] #root .jb-stats { gap: 10px; }
+html[data-look3] #root .jb-stat { display: flex !important; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 120px; padding: 10px 12px !important;
+  background: var(--surface) !important; border: 1px solid var(--line-2) !important; border-radius: 12px !important; box-shadow: var(--l3-frame) !important; }
+html[data-look3] #root .jb-stat > span { order: -1; display: block; font-size: 13.5px !important; font-weight: 650 !important; color: var(--ink) !important; line-height: 1.3; }
+html[data-look3] #root .jb-stat > span::first-letter { text-transform: uppercase; }
+html[data-look3] #root .jb-stat > b { display: inline-flex; align-items: center; min-height: 24px; padding: 2px 8px; border-radius: 7px; font-size: 12px !important; font-weight: 600 !important;
+  background: var(--blue-soft); color: var(--blue-ink) !important; line-height: 1.2; }
+html[data-look3] #root .jb-stat > b.red { background: var(--red-soft); color: var(--red-ink) !important; }
+html[data-look3] #root .jb-stat > b.amber, html[data-look3] #root .jb-stat > b.warn { background: var(--amber-soft); color: var(--amber-ink) !important; }
+html[data-look3] #root .jb-stat > b.purple { background: var(--wait-soft); color: var(--wait) !important; }
+html[data-look3] #root .jb-stat > b.green { background: var(--green-soft); color: var(--green) !important; }
+html[data-look3] #root .tile :is(.t-value, .tile-value, b, strong):first-of-type { font-size: 20px; }
+/* tables */
+html[data-look3] #root :is(.page, .plan) :is(.table-wrap, .jb-tw) { border: 1px solid var(--line-2) !important; border-radius: 10px !important; box-shadow: none !important; overflow: hidden; background: var(--surface); }
+html[data-look3] #root :is(.page, .plan) table thead th { background: var(--surface-2) !important; color: var(--muted) !important; font-size: 10px !important; font-weight: 700 !important;
+  letter-spacing: .05em; text-transform: uppercase; border-bottom: 1px solid var(--line-2) !important; }
+html[data-look3] #root :is(.page, .plan) table tbody :is(td, th) { border-bottom-color: var(--line-2) !important; }
+/* groups of rows (Jobs and Tasks lists) as boxes */
+html[data-look3] #root .jb-list { display: flex; flex-direction: column; gap: 16px; }
+html[data-look3] #root .jb-lgroup { padding: 12px 14px; margin: 0; }
+html[data-look3] #root .jb-gh { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; padding: 0; border: 0; background: none; }
+html[data-look3] #root .jb-gh .muted, html[data-look3] #root .jb-cnt, html[data-look3] #root .cnt { background: var(--surface-2); color: var(--ink-2); border-radius: 7px; font-weight: 600; font-size: 12px; padding: 1px 7px; }
+html[data-look3] #root .jb-gh.red .muted, html[data-look3] #root .jb-gh.overdue .muted { background: var(--red-soft); color: var(--red-ink); }
+/* board columns: a box, with the cards inside on a plain frame */
+html[data-look3] #root .jb-col { padding: 10px; background: var(--surface-2) !important; }
+/* chips, buttons and stage bars as on the card */
+html[data-look3] #root :is(.page, .plan) .chip { border-radius: 7px !important; font-size: 12px; font-weight: 600; }
+html[data-look3] #root :is(.page, .plan) .btn:not(.primary):not(.icon-btn) { border-radius: 7px; border-color: transparent; background: var(--surface-2); box-shadow: none; font-weight: 600; }
+html[data-look3] #root :is(.page, .plan) .btn.primary { border-radius: 7px; background: var(--blue); border-color: var(--blue); }
+html[data-look3] #root :is(.page, .plan) .jb-bar { height: 6px !important; border-radius: 3px !important; background: var(--line-2) !important; }
+html[data-look3] #root :is(.page, .plan) .jb-bar i { border-radius: 3px !important; background: var(--blue) !important; }
+/* the section's side panel: its parts on boxes, its quick filters as the card's chips */
+html[data-look3] .rail .rail-btn { border-radius: 8px; border: 1px solid var(--line-2); box-shadow: none; }
+html[data-look3] .rail .rail-btn[aria-current="page"] { background: var(--blue-soft); color: var(--blue-ink); border-color: transparent; }
+html[data-look3] :is(.jb-menu, .rail-extra) :is(.jb-top, .jb-sec) { background: var(--surface); border: 1px solid var(--line-2) !important; border-radius: 12px !important;
+  padding: 10px 12px !important; margin: 0 0 12px !important; box-shadow: var(--l3-frame); }
+html[data-look3] :is(.jb-menu, .rail-extra) :is(.jb-sec-t, .jb-fbtn) { font-size: 14.5px !important; font-weight: 650 !important; border: 0 !important; }
+html[data-look3] :is(.jb-menu, .rail-extra) .jb-quick { display: grid !important; grid-template-columns: 1fr !important; gap: 5px !important; }
+html[data-look3] :is(.jb-menu, .rail-extra) .jb-qf { width: 100%; justify-content: space-between; border: 0 !important; border-radius: 7px !important; background: var(--surface-2) !important; color: var(--ink-2) !important; font-weight: 600; box-shadow: none !important; }
+html[data-look3] :is(.jb-menu, .rail-extra) .jb-qf[aria-pressed="true"] { background: var(--blue-soft) !important; color: var(--blue-ink) !important; }
+html[data-look3] :is(.jb-menu, .rail-extra) :is(.input, select) { border-radius: 8px !important; border-color: var(--line-2) !important; box-shadow: none !important; }
+/* the other shared tile (Reports, Sales, Billing, Checklists): a bold title, the figure as a chip, the line under it in grey */
+html[data-look3] #root .tl-sum { display: flex !important; flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px !important;
+  background: var(--surface) !important; border: 1px solid var(--line-2) !important; border-radius: 12px !important; box-shadow: var(--l3-frame) !important; }
+html[data-look3] #root .tl-sum .tl-sum-label { font-size: 14px !important; font-weight: 650 !important; color: var(--ink) !important; text-transform: none !important; letter-spacing: 0 !important; }
+html[data-look3] #root .tl-sum > strong { display: inline-flex; align-items: center; min-height: 24px; padding: 2px 8px; border-radius: 7px; font-size: 12px !important; font-weight: 600 !important;
+  background: var(--blue-soft); color: var(--blue-ink) !important; line-height: 1.2; order: 2; }
+html[data-look3] #root .tl-sum > strong.bad { background: var(--red-soft); color: var(--red-ink) !important; }
+html[data-look3] #root .tl-sum > strong.warn { background: var(--amber-soft); color: var(--amber-ink) !important; }
+html[data-look3] #root .tl-sum .tl-sum-sub { order: 1; font-size: 12.5px !important; color: var(--muted) !important; }
+html[data-look3] .jb-try { display: none; }
+/* Sales: the funnel's steps as figure boxes, and its bars as the job card's stage bar */
+html[data-look3] #root .sh-funnel { gap: 10px; }
+html[data-look3] #root .sh-fs { display: flex !important; flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px !important;
+  background: var(--surface) !important; border: 1px solid var(--line-2) !important; border-radius: 12px !important; box-shadow: var(--l3-frame) !important; }
+html[data-look3] #root .sh-fs > span { font-size: 14px !important; font-weight: 650 !important; color: var(--ink) !important; }
+html[data-look3] #root .sh-fs > small { order: 1; font-size: 12.5px !important; color: var(--muted) !important; }
+html[data-look3] #root .sh-fs > b { order: 2; display: inline-flex; align-items: center; min-height: 24px; padding: 2px 8px; border-radius: 7px; font-size: 12px !important; font-weight: 600 !important; background: var(--blue-soft); color: var(--blue-ink) !important; }
+html[data-look3] #root .sh-bar { height: 6px !important; border-radius: 3px !important; background: var(--line-2) !important; }
+html[data-look3] #root .sh-bar i { border-radius: 3px !important; background: var(--blue) !important; }
