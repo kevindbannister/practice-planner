@@ -298,6 +298,24 @@ await page.setViewportSize({ width: 390, height: 844 }); await page.goto(url('#/
 check('phone: controls fold out on the page', await page.locator('details.jb-fold').count() === 1);
 check('phone: no sideways scroll', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
 await page.screenshot({ path: `${base}/jobs/phone.png`, fullPage: true });
+// the test view (#/jobs/new): the List in Home's look, with every box on the job card
+await page.setViewportSize({ width: 1440, height: 1000 });
+await page.goto(url('#/jobs')); await page.waitForTimeout(800);
+await page.evaluate(() => Object.keys(localStorage).filter((k) => /jobs/i.test(k) && k !== 'pp.demo').forEach((k) => localStorage.removeItem(k)));
+await page.reload(); await page.waitForTimeout(2000);
+check('the List links to the new look', await page.locator('a.jb-try').getAttribute('href') === '#/jobs/new');
+await page.locator('a.jb-try').click(); await page.waitForTimeout(1500);
+check('the new look opens', await page.locator('.jb-page.jb-look3 .jb-hn').count() === 1 && await page.locator('.jb-head').count() === 0);
+check('it has four figures', (await page.locator('.jb-hn .hn-fl').allInnerTexts()).length === 4);
+check('the jobs are still listed', await page.locator('.jb-look3 .jb-t tbody tr').count() >= 1);
+const jframe = (sel) => page.locator(sel).first().evaluate((e) => { const c = getComputedStyle(e); return [c.borderRadius, c.boxShadow].join('|'); });
+check('each group sits on the job card box', await jframe('.jb-look3 .jb-lgroup') === await jframe('.jb-look3 .hn-fig'));
+const bar = await page.locator('.jb-look3 .jb-bar').first().evaluate((e) => { const c = getComputedStyle(e), i = getComputedStyle(e.firstElementChild); return [c.height, c.borderRadius, i.backgroundColor].join('|'); });
+const blue = await page.evaluate(() => { const d = document.createElement('i'); d.style.color = 'var(--blue)'; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; });
+check('stages are the job card bar: 6px, rounded, blue', bar === `6px|3px|${blue}`, bar);
+check('the List tab goes back', await page.locator('.jb-hn .hn-tabs a', { hasText: 'List' }).getAttribute('href') === '#/jobs');
+await page.screenshot({ path: `${base}/jobs/new-look.png` });
+
 check('no page errors', errs.length === 0, errs.join(' | '));
 console.log(results.join('\n'));
 await b.close();

@@ -30,7 +30,7 @@ const Head = ({ id, icon, title, to, n, plain, children }: { id: string; icon: I
   </div>
 );
 
-export type PillTone = "red" | "amb" | "yel" | "grn" | "gry";
+export type PillTone = "red" | "amb" | "yel" | "grn" | "gry" | "wait" | "blu";
 const Pill = ({ tone, children }: { tone: PillTone; children: React.ReactNode }) => <span className={`hn-pill ${tone}`}>{children}</span>;
 
 /** One figure in the strip: the number, what it counts, and a note in the colour that says how much it matters. */

@@ -32,6 +32,7 @@ import { CopyViewLink, FieldChips, FieldPicker, PinnedViews, SavedViewFlags, use
 import { CustomDef, displayValue } from "../lib/customFields";
 import { groupFields, isFieldId, shownFields, sortFields, valuesByKey, withProgress } from "../lib/customView";
 import { useCustomDefs } from "./CustomFields";
+import { Figure } from "./HomeNewLook";
 
 const PREFS_KEY = "pp.jobs.prefs";
 const GROUPS_KEY = "pp.jobs.groups";
@@ -70,6 +71,8 @@ export function useJobCtx(): Ctx {
 export function JobsPage() {
   const { parts, query } = useRoute();
   const { view } = viewOf(parts[1]);
+  // the test view (#/jobs/new): the List in Home's look, every box built on the job card
+  const look3 = parts[1] === "new";
   const { data, user, saveSetting, reload } = useData();
   const idx = useIndex();
   const { open } = useEditor();
@@ -154,7 +157,7 @@ export function JobsPage() {
   const openJob = (l: JobLine) => open({ kind: "job", key: l.key });
 
   return (
-    <div className="page jb-page">
+    <div className={`page jb-page${look3 ? " jb-look3" : ""}`}>
       <ItemTabs item="jobs" />
       {inMenu && menuSlot ? createPortal(<div className="jb-menu">{controls}</div>, menuSlot) : (
         <details className="jb-fold">
@@ -162,6 +165,33 @@ export function JobsPage() {
           <div className="jb-fold-body">{controls}</div>
         </details>
       )}
+      {look3 ? (
+        <div className="hn hn2 hn3 jb-hn">
+          <div className="hn-top">
+            <div>
+              <h1 className="hn-title">Jobs</h1>
+              <div className="hn-sub">{p.showDone ? "Open and completed jobs" : "Open jobs"} · {rangeText(p, today)}</div>
+            </div>
+            <div className="jb-hn-r">
+              <nav className="hn-tabs" aria-label="Jobs views">
+                <span aria-current="page">New look</span><a href="#/jobs">List</a><a href="#/jobs/board">Board</a><a href="#/jobs/workload">Workload</a>
+              </nav>
+              <button type="button" className="btn" onClick={exportCsv} disabled={!lines.length}><Icon name="download" size={16} /> Export</button>
+              <NewJob />
+            </div>
+          </div>
+          <div className="hn-strip" role="list" aria-label="Totals">
+            <Figure href="#/jobs/new" n={t.count} label="Open jobs" sub={rangeText(p, today)} note="" icon="briefcase"
+              pills={[["blu", `${t.count} ${t.count === 1 ? "job" : "jobs"}`], ...(t.fee > 0 ? [["gry", `${poundsWhole(t.fee)} in fees`] as ["gry", string]] : [])]} />
+            <Figure href="#/plan/deadlines" n={t.overdue} label="Overdue" sub="Past their deadline" note="" icon="alert" tone="late"
+              pills={t.overdue ? [["red", `${t.overdue} overdue`]] : [["grn", "Nothing late"]]} />
+            <Figure href="#/plan/deadlines" n={t.soon} label={`Due in ${settings.tightDays} days`} sub="Coming up next" note="" icon="calendar" tone="due"
+              pills={t.soon ? [["amb", `${t.soon} due`]] : [["grn", "Nothing due"]]} />
+            <Figure href="#/jobs/new" n={t.hold} label="On hold" sub="Paused or waiting" note="" icon="clock"
+              pills={t.hold ? [["wait", `${t.hold} on hold`]] : [["grn", "None on hold"]]} />
+          </div>
+        </div>
+      ) : (
       <div className="jb-head">
         <div>
           <h1>Jobs</h1>
@@ -180,8 +210,10 @@ export function JobsPage() {
           <button type="button" className="btn icon-btn" aria-label="Refresh" title="Refresh" onClick={() => void reload()}><Icon name="refresh" size={16} /></button>
           <button type="button" className="btn" onClick={exportCsv} disabled={!lines.length}><Icon name="download" size={16} /> Export</button>
           <NewJob />
+          <a className="jb-try" href="#/jobs/new">Try the new look</a>
         </div>
       </div>
+      )}
       <div className="jb-active">
         {chips.map((c) => (
           <span key={c.key} className="jb-ac">{c.label}: <b>{c.value}</b>

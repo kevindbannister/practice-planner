@@ -9233,3 +9233,43 @@ a.hw-scount:hover, .hw-hl:focus-within .hw-scount { background: color-mix(in srg
 .hn3 .home-wid table.grid thead th { background: var(--surface-2) !important; color: var(--muted) !important; font-size: 10px; font-weight: 700; letter-spacing: .05em; border-bottom-color: var(--line-2) !important; }
 .hn3 .home-wid .card-head a, .hn3 .home-wid section > div > a { color: var(--blue-ink) !important; font-weight: 600; }
 .hn3 .hw-board .iconbtn { border: 0 !important; background: var(--surface-2) !important; color: var(--ink-2) !important; border-radius: 6px !important; box-shadow: none !important; }
+/* V45.52: Jobs test view (#/jobs/new): the List in Home's look. The header and figures are Home's; each group of jobs sits on the
+   job card's box; the table, chips, stages, records and buttons are the job card's own. */
+.jb-try { font-size: 12.5px; font-weight: 600; color: var(--blue-ink); align-self: center; white-space: nowrap; }
+.hn3 .hn-pill.wait { background: var(--wait-soft); color: var(--wait); }
+.hn3 .hn-pill.blu { background: var(--blue-soft); color: var(--blue-ink); }
+.jb-hn { padding: 0; max-width: none; background: none; gap: 16px; margin-bottom: 4px; }
+.jb-hn .hn-top { flex-wrap: wrap; }
+.jb-hn-r { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.jb-hn-r .btn { border-radius: 7px; font-size: 12.5px; font-weight: 600; min-height: 32px; }
+.jb-look3 .jb-hn .hn-strip { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.jb-look3 .jb-list { display: flex; flex-direction: column; gap: 16px; }
+.jb-look3 .jb-lgroup { background: var(--surface); border: 1px solid var(--line-2); border-radius: 12px; padding: 12px 14px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 4px 16px rgba(0, 0, 0, .05); margin: 0; }
+.jb-look3 .jb-gh { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; padding: 0; border: 0; background: none; }
+#root .jb-look3 .jb-gh h3 { font-size: 14.5px !important; font-weight: 650 !important; color: var(--ink) !important; margin: 0; letter-spacing: 0 !important; text-transform: none !important; }
+.jb-look3 .jb-gh .muted { background: var(--surface-2); color: var(--ink-2); border-radius: 7px; font-weight: 600; font-size: 12px; padding: 1px 7px; }
+.jb-look3 .jb-gh.red .muted, .jb-look3 .jb-gh.overdue .muted { background: var(--red-soft); color: var(--red-ink); }
+.jb-look3 .jb-gh.amber .muted, .jb-look3 .jb-gh.soon .muted { background: var(--amber-soft); color: var(--amber-ink); }
+.jb-look3 .jb-gh.hold .muted, .jb-look3 .jb-gh.purple .muted { background: var(--wait-soft); color: var(--wait); }
+.jb-look3 .jb-tw { border: 1px solid var(--line-2) !important; border-radius: 10px !important; box-shadow: none !important; overflow: hidden; background: var(--surface); }
+.jb-look3 .jb-t thead th { background: var(--surface-2) !important; color: var(--muted) !important; font-size: 10px !important; font-weight: 700 !important; letter-spacing: .05em; text-transform: uppercase; border-bottom: 1px solid var(--line-2) !important; }
+.jb-look3 .jb-t tbody th, .jb-look3 .jb-t tbody td { border-bottom: 1px solid var(--line-2) !important; }
+.jb-look3 .jb-t tbody tr:last-child th, .jb-look3 .jb-t tbody tr:last-child td { border-bottom: 0 !important; }
+.jb-look3 .jb-t .jb-cn { font-weight: 650; }
+/* stages exactly as on the job card: the stage and its number above a 6px blue bar on a grey track */
+.jb-look3 .jb-stage { gap: 4px; }
+.jb-look3 .jb-stage-t { font-size: 12px; color: var(--ink-2); }
+.jb-look3 .jb-bar { height: 6px !important; border-radius: 3px !important; background: var(--line-2) !important; }
+.jb-look3 .jb-bar i { border-radius: 3px !important; background: var(--blue) !important; }
+#root .jb-look3 .jb-t thead, #root .jb-look3 .jb-t thead tr, #root .jb-look3 .jb-t thead th { background: var(--surface-2) !important; color: var(--muted) !important; }
+/* the side panel while the test view is open: its parts on the job card's box, its quick filters as the card's chips */
+body:has(.jb-look3) .jb-menu .jb-top, body:has(.jb-look3) .jb-menu .jb-sec {
+  background: var(--surface); border: 1px solid var(--line-2) !important; border-radius: 12px !important; padding: 10px 12px !important; margin: 0 0 12px !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 4px 16px rgba(0, 0, 0, .05); }
+body:has(.jb-look3) .jb-menu .jb-sec-t, body:has(.jb-look3) .jb-menu .jb-fbtn { font-size: 14.5px !important; font-weight: 650 !important; border: 0 !important; }
+body:has(.jb-look3) .jb-menu .jb-qf { border: 0 !important; border-radius: 7px !important; background: var(--surface-2) !important; color: var(--ink-2) !important; font-weight: 600; box-shadow: none !important; }
+body:has(.jb-look3) .jb-menu .jb-qf[aria-pressed="true"] { background: var(--blue-soft) !important; color: var(--blue-ink) !important; }
+body:has(.jb-look3) .jb-menu .jb-search, body:has(.jb-look3) .jb-menu .input, body:has(.jb-look3) .jb-menu select { border-radius: 8px !important; border-color: var(--line-2) !important; box-shadow: none !important; }
+body:has(.jb-look3) .jb-menu .jb-quick { display: grid !important; grid-template-columns: 1fr !important; gap: 5px !important; }
+body:has(.jb-look3) .jb-menu .jb-qf { width: 100%; justify-content: space-between; }
