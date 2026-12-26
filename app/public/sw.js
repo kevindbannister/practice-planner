@@ -52,9 +52,13 @@ self.addEventListener("fetch", (e) => {
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
   const href = String((e.notification.data && e.notification.data.href) || "#/actions");
+  // a button on a notification you can answer ("Already done", "Remind me tomorrow"): the planner carries it out, as if pressed in the bell
+  const nudge = e.notification.data && e.notification.data.nudge, act = e.action;
+  const ok = (v) => typeof v === "string" && /^[\w:.-]{1,120}$/.test(v);
   e.waitUntil((async () => {
     const all = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-    for (const c of all) { if (new URL(c.url).origin === self.location.origin) { await c.focus(); c.postMessage({ type: "pp-open", href }); return; } }
-    await self.clients.openWindow("/" + (href.startsWith("#") ? href : "#/actions"));
+    for (const c of all) { if (new URL(c.url).origin === self.location.origin) { await c.focus(); if (ok(nudge) && ok(act)) c.postMessage({ type: "pp-nudge", key: nudge, act }); else c.postMessage({ type: "pp-open", href }); return; } }
+    if (ok(nudge) && ok(act)) await self.clients.openWindow(`/#/actions?nudge=${encodeURIComponent(nudge)}&act=${encodeURIComponent(act)}`);
+    else await self.clients.openWindow("/" + (href.startsWith("#") ? href : "#/actions"));
   })());
 });

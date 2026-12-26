@@ -12,13 +12,14 @@ import { Row } from "../lib/schema";
 import { useBackupAlert } from "./Backups";
 import { useChAlerts } from "./CompaniesHouse";
 import { useData, useIndex } from "./data";
-import { SectionTitle } from "./bits";
+import { SectionTitle, useRoute } from "./bits";
 import { useEditor } from "./Editors";
 import { useOnboarding } from "./onboardingKit";
 import { usePortal } from "./portalKit";
 import { useSales } from "./salesKit";
 import { readStates } from "../lib/onboarding";
 import { PopupNotificationSettings } from "./PopupNotifications";
+import { NudgeSettings } from "./nudgeKit";
 
 const str = (v: unknown) => (v === undefined || v === null ? "" : String(v));
 const msgOf = (e: unknown) => (e instanceof Error && e.message ? e.message : "That didn't work. Try again.");
@@ -87,7 +88,10 @@ export function ActionCentrePage() {
   const CAP = 8; // a long group shows its most urgent few, so the rest does not become wallpaper
   const [expanded, setExpanded] = useState("");
   const [err, setErr] = useState<string>();
-  const [showPrefs, setShowPrefs] = useState(false);
+  const { query } = useRoute();
+  const [showPrefs, setShowPrefs] = useState(() => query.get("tab") === "notify");
+  const wantPrefs = query.get("tab") === "notify";
+  useEffect(() => { if (wantPrefs) setShowPrefs(true); }, [wantPrefs]);
   const [busy, setBusy] = useState(false);
   const user = a.user;
   const ctx = () => ({ actor: user, now: new Date().toISOString(), pid: s.ctx().pid });
@@ -128,6 +132,7 @@ export function ActionCentrePage() {
         {VIEWS.map((v) => <button key={v.key} type="button" className="linkbtn" style={{ fontWeight: view === v.key ? 700 : 400 }} aria-current={view === v.key ? "page" : undefined} onClick={() => setView(v.key)}>{v.label} ({counts[v.key]})</button>)}
         <button type="button" className="linkbtn" aria-expanded={showPrefs} onClick={() => setShowPrefs(!showPrefs)}>Notification preferences</button>
       </nav>
+      {showPrefs && <NudgeSettings />}
       {showPrefs && <PrefsPanel prefs={a.prefs} user={user} seeAll={a.seeAll} items={visible.open} onSave={async (p) => { await saveSetting(prefsKey(user), p); }} />}
       <div className="card pad inline-form" role="group" aria-label="Filters" style={{ marginBottom: 12 }}>
         <select className="input" aria-label="Client" value={filters.client} onChange={(e) => setF("client", e.target.value)}><option value="">All clients</option>{clients.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select>

@@ -47,6 +47,8 @@ export function useTaskChanges() {
     rows, undo, error, setError, ctx,
     apply: (keys: string[], spec: Spec, label: string, force = false) => { const b = bulkChange(rows, keys, spec, ctx(), { force }); return save(b.changes, label, b.skipped); },
     one: (key: string, spec: Spec, label: string, force = false) => { const c = changeTask(rows, key, spec, ctx(), { force }); return "error" in c && c.error ? setError(c.error) : save([c as Extract<Change, { patch: Row }>], label); },
+    /** finish a task by its key (a notification's "Done"), with the usual undo */
+    done: (key: string) => { const c = complete(rows, key, ctx()); return "error" in c && c.error ? setError(c.error) : save([c as Extract<Change, { patch: Row }>], "Completed"); },
     toggle: (t: WorkTask) => { const c = t.status === "Done" || t.status === "Complete" ? reopen(rows, t.key, ctx()) : complete(rows, t.key, ctx()); return "error" in c && c.error ? setError(c.error) : save([c as Extract<Change, { patch: Row }>], t.status === "Done" ? "Reopened" : "Completed"); },
     undoNow: async () => {
       if (!undo) return;

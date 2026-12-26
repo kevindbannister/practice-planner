@@ -17,7 +17,7 @@ export type NotifyPrefs = {
 export const DEFAULT_NOTIFY: NotifyPrefs = { enabled: false, categories: [], minPriority: "medium", onlyWhenAway: true, details: true, quiet: true, quietFrom: "19:00", quietTo: "08:00" };
 export type NotifyState = { baselined: boolean; seen: Record<string, string> };
 export const EMPTY_STATE: NotifyState = { baselined: false, seen: {} };
-export type Pop = { tag: string; title: string; body: string; href: string };
+export type Pop = { tag: string; title: string; body: string; href: string; /** a notification you can answer (lib/nudges.ts) */ nudge?: string; /** up to two buttons on the pop-up */ actions?: { action: string; title: string }[] };
 
 const RANK: Record<string, number> = { low: 1, medium: 2, high: 3 };
 const mins = (hhmm: string) => { const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm || ""); return m ? Number(m[1]) * 60 + Number(m[2]) : NaN; };
@@ -74,11 +74,11 @@ const withTimeout = <T,>(p: Promise<T>, ms: number): Promise<T | undefined> => n
  *  worker may still be starting; the plain browser pop-up is the fallback on desktop. If both fail the reason is returned so the screen can say what went wrong. */
 export async function showDetailed(p: Pop): Promise<Shown> {
   const sp = support(); if (!sp.ok) return { ok: false, error: sp.why }; if (sp.permission !== "granted") return { ok: false, error: "Permission isn't granted for this site." };
-  const opts: NotificationOptions & { renotify?: boolean } = { body: p.body, tag: p.tag, icon: "/icon-192.png", badge: "/icon-192.png", data: { href: p.href } };
+  const opts: NotificationOptions & { renotify?: boolean; actions?: { action: string; title: string }[] } = { body: p.body, tag: p.tag, icon: "/icon-192.png", badge: "/icon-192.png", data: { href: p.href, nudge: p.nudge } };
   let err = "";
   if ("serviceWorker" in navigator) {
     const reg = await withTimeout(navigator.serviceWorker.ready, 4000);
-    if (reg) { try { await reg.showNotification(p.title, opts); return { ok: true, via: "service worker" }; } catch (e) { err = `Service worker: ${e instanceof Error ? e.message : String(e)}`; } }
+    if (reg) { try { await reg.showNotification(p.title, p.actions?.length ? { ...opts, actions: p.actions } : opts); return { ok: true, via: "service worker" }; } catch (e) { err = `Service worker: ${e instanceof Error ? e.message : String(e)}`; } }
     else err = "The app's background worker isn't running yet (it starts after the first load on the secure address). Reload the page and try again.";
   }
   try { const n = new Notification(p.title, opts); n.onclick = () => { window.focus(); window.location.hash = p.href.replace(/^#/, ""); n.close(); }; return { ok: true, via: "browser" }; } catch (e) { return { ok: false, error: err || (e instanceof Error ? e.message : String(e)) }; }

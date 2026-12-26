@@ -32,11 +32,12 @@ import { PAYROLL_SERVICE, calKey, nextFromCalendar, readCalendars } from "../lib
 import { useStaff } from "./staffKit";
 import { assigneeOf, ownerOf } from "../lib/jobBands";
 import { useJobCard } from "./appearanceKit";
+import { RemindMe } from "./nudgeKit";
 import { isEarlierPart } from "../lib/ctSplit";
 import { INVOICE_SERVICE, billedJobKey, invoiceJobFor, invoiceServiceRow, isInvoiceJob, readAmount } from "../lib/invoicing";
 
 type Open =
-  | { kind: "job"; key: string }
+  | { kind: "job"; key: string; /** answering a notification: open the finish step, or tick the current stage */ start?: "finish" | "stage" }
   | { kind: "task"; key?: string; clientKey?: string; plannedDate?: string; startTime?: string; projectKey?: string }
   | { kind: "project"; key?: string }
   | { kind: "newJob"; clientKey: string };
@@ -55,7 +56,7 @@ export function EditorProvider({ children }: { children: ReactNode }) {
   return (
     <EditorContext.Provider value={{ open: setCurrent, close }}>
       {children}
-      {current?.kind === "job" && <JobPanel key={current.key} jobKey={current.key} onClose={close} />}
+      {current?.kind === "job" && <JobPanel key={`${current.key}:${current.start || ""}`} jobKey={current.key} start={current.start} onClose={close} />}
       {current?.kind === "task" && (
         <TaskPanel taskKey={current.key} clientKey={current.clientKey} plannedDate={current.plannedDate} startTime={current.startTime} projectKey={current.projectKey} onClose={close} />
       )}
@@ -186,7 +187,7 @@ function Field({
 
 // ---------------------------------------------------------------- jobs
 
-function JobPanel({ jobKey, onClose }: { jobKey: string; onClose: () => void }) {
+function JobPanel({ jobKey, onClose, start }: { jobKey: string; onClose: () => void; start?: "finish" | "stage" }) {
   const { data, update, create } = useData();
   const idx = useIndex();
   const job = data.jobs.find((j) => j.Key === jobKey);
@@ -230,6 +231,13 @@ function JobPanel({ jobKey, onClose }: { jobKey: string; onClose: () => void }) 
   useEffect(() => {
     if (ask) window.requestAnimationFrame(() => askRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }));
   }, [!!ask]);
+  // opened from a notification's "Already done" or "<stage> done": once, when the card first shows
+  const started = useRef(false);
+  useEffect(() => {
+    if (!job || !start || started.current || !isOpen(job)) return;
+    started.current = true;
+    if (start === "finish") openFinish(); else stageDone();
+  }); // eslint-disable-line react-hooks/exhaustive-deps
   if (!job) return null;
 
   const client = idx.clientByKey.get(job.ClientKey);
@@ -268,14 +276,14 @@ function JobPanel({ jobKey, onClose }: { jobKey: string; onClose: () => void }) 
   };
   const waiting = waitingForClient(job, stages);
   /** The stage you're on is done: move on to the next one, or finish the job after the last. */
-  const stageDone = () => {
+  function stageDone() {
     if (current < stages.length) return setStage(current + 1);
     openFinish();
-  };
-  const openFinish = () => {
+  }
+  function openFinish() {
     setCompleting(true);
     window.requestAnimationFrame(() => completeRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }));
-  };
+  }
   const rule = ruleFor(job.ServiceKey, data.services);
   const serviceOff = idx.servicesOff.has(`${job.ClientKey}|${job.ServiceKey}`);
   // the first of a split first-year Corporation Tax pair: the next return is already on the planner (see ctSplit)
@@ -377,6 +385,7 @@ function JobPanel({ jobKey, onClose }: { jobKey: string; onClose: () => void }) 
 
   if (cardVersion === "1") return (
     <Drawer title={job.Title} eyebrow={idx.serviceName.get(job.ServiceKey || "") && idx.serviceName.get(job.ServiceKey || "") !== job.Title ? `Job · ${idx.serviceName.get(job.ServiceKey || "")}` : "Job"} onClose={onClose} accent={svcClass(job.ServiceKey)}>
+      {isOpen(job) && <RemindMe job={job as Row} stages={stages} />}
       <div className="row-wrap" style={{ gap: 6 }}>
         {client && <a href={href("clients", client.Key, "work")} onClick={onClose} style={{ fontWeight: 600 }}>{client.Title}</a>}
         {job.PeriodEnd && <span className="muted">· period to {fmtDate(job.PeriodEnd)}</span>}
@@ -665,6 +674,7 @@ function JobPanel({ jobKey, onClose }: { jobKey: string; onClose: () => void }) 
 
   if (cardVersion === "2") return (
     <Drawer title={job.Title} eyebrow={typeName && typeName !== job.Title ? `Job · ${typeName}` : "Job"} onClose={onClose} accent={svcClass(job.ServiceKey)} wide head={head} foot={foot}>
+      {isOpen(job) && <RemindMe job={job as Row} stages={stages} />}
       {billedKey && (
         <p className="invoice-for">Bills: {billed ? <button type="button" className="linkbtn" onClick={() => openItem({ kind: "job", key: String(billed.Key) })}>{String(billed.Title)}{billed.CompletedDate ? `, completed ${fmtDate(String(billed.CompletedDate))}` : ""}</button> : "a job that has since been archived"}</p>
       )}
@@ -923,6 +933,7 @@ function JobPanel({ jobKey, onClose }: { jobKey: string; onClose: () => void }) 
   );
   return (
     <Drawer title={job.Title} eyebrow={typeName && typeName !== job.Title ? `Job · ${typeName}` : "Job"} onClose={onClose} accent={svcClass(job.ServiceKey)} half head={head3} foot={foot}>
+      {isOpen(job) && <RemindMe job={job as Row} stages={stages} />}
       <div className={vertical && stages.length ? "jc4" : undefined}>
       {vertical && stages.length > 0 && (
         <ol className="jc4-steps" ref={stepsRef} aria-label={`Stage ${current} of ${stages.length}`}>

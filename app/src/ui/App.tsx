@@ -53,6 +53,7 @@ import { onboardingAlerts } from "../lib/onboarding";
 import { useOnboarding } from "./onboardingKit";
 import { ActionCentrePage, ActionCentreLink, ActionSync } from "./ActionCentre";
 import { NotificationWatcher } from "./PopupNotifications";
+import { NudgeBell, NudgeRunner } from "./nudgeKit";
 import { UpdateNotice } from "./UpdateNotice";
 import { engagementAlerts, readEngagementSettings } from "../lib/engagements";
 import { SearchButton } from "./Search";
@@ -237,6 +238,7 @@ export function App({ demo }: { demo: boolean }) {
                 <span className="version-badge" title={`Prototype, version ${VERSION}`}>P V{VERSION}</span>
                 {status === "ready" && <ActionSync />}
                 {status === "ready" && !__DEMO__ && <NotificationWatcher />}
+                {status === "ready" && <NudgeRunner />}
                 {status === "ready" && <CoSecSync />}
                 {status === "ready" && <OneNoteAutoSync ready />}
                 {status === "ready" && <TimerChip />}
@@ -656,6 +658,7 @@ function Alerts() {
               ].join(" · ")}
             </span>
           </div>
+          <NudgeBell onNavigate={() => setShown(false)} />
           <ActionCentreLink onNavigate={() => setShown(false)} />
           {alerts.length ? (
             <ul>

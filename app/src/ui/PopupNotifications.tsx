@@ -4,13 +4,15 @@ import { CATEGORIES } from "../lib/actions";
 import { DEFAULT_NOTIFY, NotifyPrefs, askPermission, diagnose, londonMinutes, showDetailed, plan, readPrefs, readState, show, support, writePrefs, writeState } from "../lib/notify";
 import { useEditor } from "./Editors";
 import { useActions } from "./ActionCentre";
+import { useNudges } from "./nudgeKit";
+import { PopSeen, forPopups, planNudgePops } from "../lib/nudges";
 
 declare const __DEMO__: boolean;
 const PREFS_EVENT = "pp-notify-prefs";
 
 /** Mounted once. Looks at the actions whenever they change, and when you leave or come back to the app, and pops up what is new. Also opens what a tapped pop-up was about. */
 export function NotificationWatcher() {
-  const a = useActions(); const { open: openEditor } = useEditor();
+  const a = useActions(); const { open: openEditor } = useEditor(); const nz = useNudges();
   const me = a.user; const busy = useRef(false); const [tick, setTick] = useState(0);
   useEffect(() => {
     const bump = () => setTick((x) => x + 1);
@@ -24,10 +26,14 @@ export function NotificationWatcher() {
     if (!me || busy.current) return;
     const prefs = readPrefs(me); const sp = support(); if (!prefs.enabled || !sp.ok || sp.permission !== "granted") return;
     busy.current = true;
-    const r = plan(a.items.open, me, prefs, readState(me), { minutesNow: londonMinutes(new Date()), inFront: document.visibilityState === "visible" && document.hasFocus() });
+    const o = { minutesNow: londonMinutes(new Date()), inFront: document.visibilityState === "visible" && document.hasFocus() };
+    const r = plan(a.items.open, me, prefs, readState(me), o);
     writeState(me, r.state);
-    (async () => { for (const p of r.pops) await show(p); })().finally(() => { busy.current = false; });
-  }, [a.items, me, tick]);
+    // notifications you can answer: their own types and their own record of what has popped up on this device
+    const n = planNudgePops(forPopups(nz.all, nz.prefs), prefs, readNudgeSeen(me), o);
+    writeNudgeSeen(me, n.state);
+    (async () => { for (const p of [...n.pops, ...r.pops]) await show(p); })().finally(() => { busy.current = false; });
+  }, [a.items, nz.all, nz.prefs, me, tick]); // eslint-disable-line react-hooks/exhaustive-deps
   return null;
 }
 
@@ -75,3 +81,7 @@ export function PopupNotificationSettings() {
 }
 function useDataUser() { return { user: useActions().user }; }
 export const notificationsAvailable = () => !__DEMO__;
+
+const seenKey = (me: string) => `pp.notify.nudges.${me.trim().toLowerCase()}`;
+function readNudgeSeen(me: string): PopSeen { try { const o = JSON.parse(localStorage.getItem(seenKey(me)) || "null"); return o && Array.isArray(o.seen) ? { baselined: !!o.baselined, seen: o.seen.filter((x: unknown) => typeof x === "string") } : { baselined: false, seen: [] }; } catch { return { baselined: false, seen: [] }; } }
+function writeNudgeSeen(me: string, s: PopSeen) { try { localStorage.setItem(seenKey(me), JSON.stringify(s)); } catch { /* this visit only */ } }
