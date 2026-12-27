@@ -90,6 +90,37 @@ Read each VAT-registered client's VAT return periods and due dates from HMRC (Ma
 
 What it needs (none of it built yet): the HMRC connection asking for the read-only VAT permission as well as agent authorisations (the practice signs in to HMRC once more); the fraud prevention headers HMRC requires on every call; testing against HMRC's sandbox, then switching to production before real clients' dates appear. Today the HMRC connection only sends and checks agent authorisation requests, and VAT figures come from Xero.
 
+## Combined inbox (in the style of Akiflow) — Planned, not started
+
+One inbox that brings every to-do into one list to sort. Tracked in the Development Hub under Practice › Combined inbox.
+
+- **Sources the app already has, in separate places today:** quick capture (the Task Inbox), email suggestions on Today, OneNote meeting actions and the notes inbox, client portal requests, items shared from an Android phone, and the For you notifications.
+- **New sources, on the same Microsoft sign-in (no new server or cost):** flagged Outlook emails; Microsoft To Do and Planner tasks assigned to you; later, Teams messages that @mention you (needs the practice's IT admin to approve an extra permission).
+- **Sorting each item, with keyboard shortcuts:** make it a task (client and due date filled in), plan it for a day, time-block it into a free calendar slot (the Plan page already writes blocks to Outlook), snooze it, or mark it not a task.
+- **Plan my day:** clear the inbox, pick today's work, see it fit around meetings; an optional end-of-day check moves unfinished work to tomorrow.
+- **Later:** apps outside Microsoft, such as Todoist, each with its own connection and the login kept on the app's server.
+- **Rules:** items stay where they came from (sorting never marks an email read, moves it or replies); ticking an item off in To Do or Planner only if that is turned on; imported text is untrusted and shown as plain text; nothing is sent to a client.
+
+## Working together on tasks (ClickUp and Monday.com comparison) — Planned, not started
+
+What ClickUp and Monday.com do for tasks that the app doesn't, chosen for an accounting practice. Tracked in the Development Hub under Practice › Working together on tasks.
+
+| Feature | Seen in | Notes |
+|---|---|---|
+| Comments and @mentions on tasks and jobs | ClickUp comments, Monday.com Updates | A mention becomes a For you notification with a Done button; assigned comments must be ticked off; files in comments; seen-by. Internal only. |
+| Several people on a task, and watchers | Both | Watchers are told when a task changes without owning it. |
+| Automations you set up | ClickUp automations, Monday.com recipes | For example: moved to Waiting on client, set a follow-up in 7 days. Internal steps only: never emailing a client, changing client records or touching Xero. |
+| Files on the task | Both | Kept in the client's folder; marking up a PDF or picture later. |
+| Custom statuses for each type of work | Both | Instead of the fixed set. |
+| Duplicate, move and merge tasks | ClickUp | Keeping both histories on a merge. |
+| Keyboard shortcuts and a command bar | Both | |
+| Your own dashboards from widgets | Monday.com | For yourself or shared with the practice. |
+| Team workload across jobs and tasks | Monday.com workload view | Hours against capacity; drag to rebalance. |
+
+**Already covered by the app:** list, board, timeline, calendar and mind map views; saved views; subtasks; checklists; dependencies; repeating tasks; time tracking; custom fields; tags; change history; bulk changes with undo; templates; quick and voice capture; notifications with buttons (V45.54).
+
+**Not planned:** sprints and story points (for software teams); guest boards for clients (the portal does this, and internal notes never become visible to clients automatically); docs and whiteboards (OneNote does this).
+
 ## Operating rhythm
 
 - Track active tasks in GitHub Issues. Use issue titles with [P1] … [P5] and [Access] for parallel applications.
@@ -112,4 +143,5 @@ Codebase includes substantial modules for planning, client lifecycle, accounts, 
 - 2026-12-10: Build Focus mode parts 2–5 and personal box names; the leaderboard is opt-in per person and shows only this week's points.
 - 2026-12-15: Add the **AI assistant with memory and voice** as Planned. Work first; private tasks only for personal use; any recording device feeds one voice inbox; build waits for an approved specification.
 - 2026-12-17: Add **HMRC VAT deadlines sync** as Planned, not started (read-only; waits until the practice asks for it to be built).
+- 2026-12-27: Add the **Combined inbox** (in the style of Akiflow) and **Working together on tasks** (features chosen from a ClickUp and Monday.com comparison) as Planned, under Practice Workflow. Nothing built yet.
 - 2026-12-09: Add **Focus mode (ADHD)** as a per-person option under Practice Workflow; points stay private and are never used to judge performance.
