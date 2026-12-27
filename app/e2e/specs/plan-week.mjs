@@ -29,7 +29,8 @@ await page.screenshot({ path: `${base}/plan/week.png` });
   await ex.locator('.pl-quick .jb-qf', { hasText: 'All' }).click(); await page.waitForTimeout(300);
 }
 
-// Plan › puts the first card on a day
+// Plan › puts the first card on a day. At the weekend this week's working days are past and there's nowhere to plan it, so look at next week.
+if (await cards.first().locator('.pl-plan').count() === 0) { await page.locator('button[aria-label="Next week"]').first().click(); await page.waitForTimeout(1500); }
 {
   const name = (await cards.first().locator('.jb-cn').innerText()).trim();
   const before = await cards.count();
