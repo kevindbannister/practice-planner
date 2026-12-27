@@ -57,6 +57,7 @@ import { Switch } from "./JobsPage";
 import { PlanMenu, TrayCard } from "./PlanMenu";
 import { PlanQuick, firstFreeDay, readQuick } from "../lib/work/planMenu";
 import { Horizon } from "../lib/trayFilter";
+import { CombinedInbox } from "./CombinedInbox";
 
 function useNarrow(query = "(max-width: 720px)"): boolean {
   const get = () => typeof matchMedia === "function" && matchMedia(query).matches;
@@ -78,7 +79,7 @@ export function PlanPage() {
     <>
       <TodayView />
       <div className="page" style={{ paddingTop: 0 }}>
-        <PlanSection id="inbox" title="Inbox: tasks to sort" open={parts[1] === "inbox"} key={`i${parts[1]}`}><TaskInbox /></PlanSection>
+        <PlanSection id="inbox" title="Inbox: everything that needs you" open={parts[1] === "inbox"} key={`i${parts[1]}`}><CombinedInbox /><h3 className="ci-file-h">Tasks to file</h3><TaskInbox /></PlanSection>
         <PlanSection id="unblock" title="What can I unblock?" open={parts[1] === "unblock"} key={`u${parts[1]}`}><Unblock /></PlanSection>
       </div>
     </>

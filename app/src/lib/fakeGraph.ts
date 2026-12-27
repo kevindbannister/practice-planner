@@ -489,6 +489,22 @@ export class FakeGraph implements Graph {
     }
 
     if (method === "GET" && path === "/me") return { displayName: "Demo User", mail: "demo@example.com" };
+    // Microsoft To Do and Planner, read only: a few made-up tasks so the combined inbox has something to show
+    if (method === "GET" && path === "/me/todo/lists") return { value: [{ id: "todo-1", displayName: "Tasks" }, { id: "todo-2", displayName: "Office" }] };
+    { const tl = path.match(/^\/me\/todo\/lists\/([^/]+)\/tasks$/);
+      if (method === "GET" && tl) {
+        const soon = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+        const all: Record<string, unknown[]> = {
+          "todo-1": [{ id: "td-1", title: "Renew the practice's PI insurance", status: "notStarted", dueDateTime: { dateTime: `${soon(2)}T00:00:00.0000000`, timeZone: "UTC" }, createdDateTime: "2026-12-01T09:00:00Z" },
+            { id: "td-2", title: "Book the team's CPD day", status: "notStarted", createdDateTime: "2026-12-05T09:00:00Z" }, { id: "td-3", title: "Old finished one", status: "completed" }],
+          "todo-2": [{ id: "td-4", title: "Order printer toner", status: "inProgress", createdDateTime: "2026-12-08T09:00:00Z" }],
+        };
+        return { value: all[tl[1]] || [] };
+      } }
+    if (method === "GET" && path === "/me/planner/tasks") {
+      const d = new Date(); d.setDate(d.getDate() + 1);
+      return { value: [{ id: "pl-1", title: "Draft the January newsletter", percentComplete: 50, dueDateTime: `${d.toISOString().slice(0, 10)}T00:00:00Z`, createdDateTime: "2026-12-02T09:00:00Z" }, { id: "pl-2", title: "Done already", percentComplete: 100 }] };
+    }
     if (path.includes("/onenote/")) { const r = this.oneNote(method, path, q, body); if (r && typeof r === "object" && "__raw" in (r as object)) return (r as { __raw: RawAnswer }).__raw.json(); return r; }
     if (path.startsWith("/me/calendarView") || path.startsWith("/me/events")) return this.calendar(method, path, q, body);
     if (path.startsWith("/me/mailFolders")) {

@@ -5,7 +5,7 @@ export type ShortcutAction = { go: string } | { do: "search" | "newTask" | "help
 
 /** "G" then a letter goes to a page. */
 export const GO_KEYS: Record<string, [string, string]> = {
-  h: ["#/", "Home"], p: ["#/plan", "Plan"], t: ["#/plan/tasks", "Tasks"], j: ["#/jobs", "Jobs"], c: ["#/clients", "Clients"], s: ["#/sales", "Sales"],
+  h: ["#/", "Home"], i: ["#/plan/inbox", "Inbox"], p: ["#/plan", "Plan"], t: ["#/plan/tasks", "Tasks"], j: ["#/jobs", "Jobs"], c: ["#/clients", "Clients"], s: ["#/sales", "Sales"],
   m: ["#/comms", "Comms"], f: ["#/files", "Files"], a: ["#/actions", "Action centre"], r: ["#/reporting", "Reporting"],
 };
 

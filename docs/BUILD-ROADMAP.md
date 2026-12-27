@@ -143,6 +143,7 @@ Codebase includes substantial modules for planning, client lifecycle, accounts, 
 - 2026-12-10: Build Focus mode parts 2–5 and personal box names; the leaderboard is opt-in per person and shows only this week's points.
 - 2026-12-15: Add the **AI assistant with memory and voice** as Planned. Work first; private tasks only for personal use; any recording device feeds one voice inbox; build waits for an approved specification.
 - 2026-12-17: Add **HMRC VAT deadlines sync** as Planned, not started (read-only; waits until the practice asks for it to be built).
+- 2026-12-27: Built V45.56–V45.61: comments and @mentions, people and watchers, duplicate/move/merge, keyboard shortcuts and commands, your own task statuses, files on tasks, automations (internal steps only), and the combined inbox with Plan my day (flagged Outlook emails; To Do and Planner read only and opt-in). Teams mentions wait for admin approval; apps outside Microsoft are still planned.
 - 2026-12-27: Build the combined inbox and the rest of Working together on tasks now; **your own dashboards** and **team workload** stay on the roadmap for later.
 - 2026-12-27: Add the **Combined inbox** (in the style of Akiflow) and **Working together on tasks** (features chosen from a ClickUp and Monday.com comparison) as Planned, under Practice Workflow. Nothing built yet.
 - 2026-12-09: Add **Focus mode (ADHD)** as a per-person option under Practice Workflow; points stay private and are never used to judge performance.
