@@ -14,6 +14,8 @@ import { SharePointStore, friendlyError } from "../lib/sharepoint";
 import { mapPool } from "../lib/pool";
 import { Snapshot, Source as CoSecSource, detectClientChange } from "../lib/cosec";
 import { Written } from "../lib/sales";
+import { AUTOMATIONS_KEY, TaskChange, planAutomations, readRules } from "../lib/automations";
+import { taskEventRow } from "../lib/work/clientActions";
 
 export type Data = {
   clients: Client[];
@@ -116,9 +118,9 @@ type Ctx = {
   /** Re-read one list quietly (no loading screen), for changes made outside the app, such as by the client portal. */
   refreshList: (list: ListKey) => Promise<void>;
   /** `meta.source` says where a change to a client came from (default: the main client record), so Co Sec knows whether it needs a filing. */
-  update: (list: ListKey, row: Row, patch: Row, meta?: { source?: CoSecSource }) => Promise<void>;
+  update: (list: ListKey, row: Row, patch: Row, meta?: { source?: CoSecSource; auto?: boolean }) => Promise<void>;
   updateMany: (list: ListKey, changes: { row: Row; patch: Row }[]) => Promise<void>;
-  create: (list: ListKey, row: Row) => Promise<Row>;
+  create: (list: ListKey, row: Row, meta?: { auto?: boolean }) => Promise<Row>;
   /** Gives a job its checklist (from a template, or the default one). Nothing happens if it already has one. */
   attachChecklist: (job: Row, template?: Template, answers?: Record<string, Answer>) => Promise<{ templateName: string; version: number; questions: string[] } | null>;
   /** Add many rows at once (in batches), then read the list again. */
@@ -268,6 +270,7 @@ export function DataProvider({ store, user, children }: { store: SharePointStore
   const dataRef = useRef(data);
   dataRef.current = data;
   const coSecHook = useRef<((row: Row, patch: Row, source: CoSecSource) => void) | null>(null);
+  const autoHook = useRef<((change: TaskChange) => void) | null>(null);
   const logged = useRef(new Set<string>());
   const log = useCallback((rows: Row[]) => {
     if (!rows.length || !store.hasList("Activities")) return;
@@ -315,7 +318,7 @@ export function DataProvider({ store, user, children }: { store: SharePointStore
   }, [user]);
 
   const update = useCallback(
-    async (list: ListKey, row: Row, patch: Row, meta?: { source?: CoSecSource }) => {
+    async (list: ListKey, row: Row, patch: Row, meta?: { source?: CoSecSource; auto?: boolean }) => {
       guard("update", list, row, patch);
       tooLong(list, patch);
       const key = keyFor(list);
@@ -336,6 +339,8 @@ export function DataProvider({ store, user, children }: { store: SharePointStore
       }
       // company secretarial: does this change to a client affect the statutory record? (Quiet: the edit itself has already been saved.)
       if (list === "Clients") coSecHook.current?.(row, patch, meta?.source || "client");
+      // the practice's automations (never for a change an automation made, so one can't set off another)
+      if (list === "Tasks" && !meta?.auto) autoHook.current?.({ kind: "updated", before: row, after: { ...row, ...patch } });
     },
     [store, track, log, user, guard],
   );
@@ -355,13 +360,14 @@ export function DataProvider({ store, user, children }: { store: SharePointStore
         apply((c) => Object.fromEntries(Object.keys(c.patch).map((k) => [k, c.row[k] ?? ""])));
         throw e;
       }
+      if (list === "Tasks") for (const c of changes) autoHook.current?.({ kind: "updated", before: c.row, after: { ...c.row, ...c.patch } });
     },
     [store, track, guard],
   );
 
   settingsRef.current = data.settings;
   const create = useCallback(
-    async (list: ListKey, row: Row) => {
+    async (list: ListKey, row: Row, meta?: { auto?: boolean }) => {
       row = stampPractice(list, row, settingsRef.current);
       guard("create", list, row);
       tooLong(list, row);
@@ -372,10 +378,31 @@ export function DataProvider({ store, user, children }: { store: SharePointStore
       if (made) log([made]);
       // a new job gets its checklist; if that can't be done the job itself still stands (it can be attached from the job later)
       if (list === "Jobs" && readConfig(dataRef.current.settings).auto) attachChecklist(full).catch((e) => console.warn("Couldn't make the checklist", e));
+      if (list === "Tasks" && !meta?.auto) autoHook.current?.({ kind: "created", after: full });
       return full;
     },
     [store, track, log, user, attachChecklist, guard],
   );
+
+  // Automations: worked out by lib/automations (internal steps only), saved as this user, and written to the task's history.
+  // A failure leaves the user's own change in place; nothing about the task's contents is logged.
+  autoHook.current = (change: TaskChange) => {
+    const rules = readRules(readSetting(dataRef.current.settings, AUTOMATIONS_KEY));
+    if (!rules.some((r) => r.on)) return;
+    const now = new Date().toISOString();
+    const res = planAutomations(rules, change, { today: now.slice(0, 10), now, user: user || "", key: newKey });
+    if (!res.ran.length) return;
+    void (async () => {
+      const key = String(change.after.Key || "");
+      if (Object.keys(res.patch).length) {
+        const cur = (dataRef.current.tasks as Row[]).find((t) => t.Key === key) || change.after;
+        await update("Tasks", cur, res.patch, { auto: true });
+      }
+      for (const t of res.tasks) await create("Tasks", t, { auto: true });
+      for (const c of res.comments) await create("Comments", c, { auto: true });
+      for (const r of res.ran) await create("TaskEvents", taskEventRow({ key: newKey("E"), taskKey: key, type: "automation", at: now, by: user || "", before: "", after: "", reason: `${r.rule.name}: ${r.did.join("; ")}`.slice(0, 1000) }), { auto: true });
+    })().catch(() => console.warn("An automation couldn't finish"));
+  };
 
   const createMany = useCallback(
     async (list: ListKey, rows: Row[]) => {

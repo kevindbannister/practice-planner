@@ -9492,3 +9492,20 @@ html[data-look3] #root .sh-bar i { border-radius: 3px !important; background: va
 .cstat-table .input { width: auto; }
 .cstat-acts { white-space: nowrap; text-align: right; }
 .cstat-acts .cmt-btn { margin-left: 4px; }
+/* V45.60: Settings > Automations */
+.auto-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.auto-list li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--surface); }
+.auto-list li.off { opacity: .6; }
+.auto-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--ink-2); }
+.auto-text strong { color: var(--ink); font-size: 14px; }
+.auto-edit { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--surface); }
+.auto-edit h4 { margin: 4px 0 0; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.auto-when { display: flex; flex-wrap: wrap; gap: 10px; }
+.auto-when .field { flex: 1 1 180px; }
+.auto-steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
+.auto-steps li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
+.auto-steps .input { width: auto; flex: 0 1 220px; }
+.auto-step-name { font-weight: 600; min-width: 150px; }
+.auto-inline { display: inline-flex; align-items: center; gap: 6px; }
+.auto-n.input { width: 70px; flex: 0 0 70px; }
+.auto-add.input { width: auto; align-self: flex-start; }

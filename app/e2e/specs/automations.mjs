@@ -1,0 +1,50 @@
+// Settings > Automations: build "when a task is created for client work, then assign it, set its due date and add a checklist line";
+// create a task and see it happen, written to the task's history. A rule that's off does nothing.
+import { boot, url } from '../harness.mjs';
+const results = []; const check = (n, ok, x = '') => results.push(`${ok ? 'PASS' : 'FAIL'} ${n}${x ? ` — ${x}` : ''}`);
+const { b, page, errs, base } = await boot({ width: 1440, height: 950 });
+const list = (name) => page.evaluate((n) => window.__fakeGraph.state.lists.find((x) => x.displayName === n).items.map((i) => i.fields), name);
+const taskRow = async (t) => (await list('PP Tasks')).find((f) => f.Title === t);
+await page.goto(url('#/settings/automations')); await page.waitForTimeout(2000);
+const s = page.locator('.auto');
+check('the page says automations never email or touch Xero', /never email anyone/.test(await s.innerText()) && /Xero/.test(await s.innerText()));
+await s.locator('button', { hasText: 'New automation' }).click();
+const ed = s.locator('.auto-edit');
+await ed.locator('button', { hasText: 'Save automation' }).click(); await page.waitForTimeout(300);
+check('a name and a step are needed', /name/.test(await s.locator('.error-text').innerText()));
+await ed.locator('input').first().fill('Client tasks to Alex');
+await ed.locator('select[aria-label="Only for"]').selectOption('Client work');
+await ed.locator('select[aria-label="Add a step"]').selectOption('assign');
+await ed.locator('select[aria-label="Assign it to"]').selectOption('Alex');
+await ed.locator('select[aria-label="Add a step"]').selectOption('due');
+await ed.locator('input[aria-label="Days"]').fill('5');
+await ed.locator('select[aria-label="Add a step"]').selectOption('checklist');
+await ed.locator('input[aria-label="Checklist line"]').fill('Get the records');
+await page.screenshot({ path: `${base}/automations-edit.png` });
+await ed.locator('button', { hasText: 'Save automation' }).click(); await page.waitForTimeout(900);
+check('it is saved and described in words', /When a task is created \(client work\): assign it to Alex, then make it due in 5 days, then add "Get the records" to its checklist/.test(await s.locator('.auto-list').innerText()), await s.locator('.auto-list').innerText().catch(() => ''));
+
+await page.goto(url('#/plan/tasks')); await page.waitForTimeout(2000);
+const empty = page.locator('.jb-empty');
+await empty.locator('.tk-addrow').click();
+{ const c = empty.locator('input[role=combobox]').first(); await c.click(); await c.fill('Brown'); await page.waitForTimeout(250); await empty.locator('.who-opt').first().click(); }
+await empty.getByLabel('New task in the list', { exact: true }).fill('Bookkeeping catch-up'); await page.keyboard.press('Enter'); await page.waitForTimeout(2500);
+const r = await taskRow('Bookkeeping catch-up');
+const due = new Date(); due.setDate(due.getDate() + 5);
+check('creating a client task runs it: assigned to Alex', r.AssignedUser === 'Alex', r.AssignedUser);
+check('due in 5 days', r.DueDate === due.toISOString().slice(0, 10), r.DueDate);
+check('with the checklist line', /Get the records/.test(r.Subtasks || ''));
+const hist = (await list('PP Task History')).filter((e) => e.TaskKey === r.Key && e.EventType === 'automation');
+check('and it is written to the task\'s history', hist.length === 1 && /Client tasks to Alex: assign it to Alex/.test(hist[0].Reason), JSON.stringify(hist.map((h) => h.Reason)));
+// turn it off: a new task is left alone
+await page.goto(url('#/settings/automations')); await page.waitForTimeout(1500);
+await page.locator('.auto-list input[type=checkbox]').first().uncheck(); await page.waitForTimeout(800);
+await page.goto(url('#/plan/tasks')); await page.waitForTimeout(2000);
+const g = page.locator('.tk-group').first();
+await g.locator('.tk-addrow').click(); await page.waitForTimeout(300);
+await g.locator('input[aria-label^="New task in"]').first().fill('Second task'); await page.keyboard.press('Enter'); await page.waitForTimeout(2000);
+const r2 = await taskRow('Second task');
+check('an automation that is off does nothing', r2 && r2.AssignedUser !== 'Alex' && !(r2.Subtasks || '').includes('Get the records'), r2 && r2.AssignedUser);
+check('no page errors', errs.length === 0, errs.slice(0, 3).join(' | '));
+console.log(results.join('\n'));
+await b.close();

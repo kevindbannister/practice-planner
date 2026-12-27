@@ -9,12 +9,12 @@ const s = (v: unknown) => (v == null ? "" : String(v).trim());
 const dayDiff = (a: string, b: string) => Math.round((Date.parse(`${b.slice(0, 10)}T00:00:00Z`) - Date.parse(`${a.slice(0, 10)}T00:00:00Z`)) / 86400000);
 
 // ---------------------------------------------------------------- history (append-only)
-export type TaskEventType = "status" | "owner" | "responsible" | "shared" | "client-submitted" | "verified" | "corrections" | "reopened" | "chase-call" | "chase-email" | "chase-note" | "chase-portal" | "escalated" | "follow-up";
+export type TaskEventType = "status" | "owner" | "responsible" | "shared" | "client-submitted" | "verified" | "corrections" | "reopened" | "chase-call" | "chase-email" | "chase-note" | "chase-portal" | "escalated" | "follow-up" | "automation";
 export type TaskEvent = { key: string; taskKey: string; type: TaskEventType; at: string; by: string; before: string; after: string; reason: string };
 export const taskEventRow = (e: TaskEvent, practiceId = ""): Row => ({ Key: e.key, PracticeId: practiceId, TaskKey: e.taskKey, EventType: e.type, Created: e.at, CreatedBy: e.by, Before: e.before, After: e.after, Reason: e.reason });
 export const readTaskEvent = (r: Row): TaskEvent => ({ key: s(r.Key), taskKey: s(r.TaskKey), type: s(r.EventType) as TaskEventType, at: s(r.Created), by: s(r.CreatedBy), before: s(r.Before), after: s(r.After), reason: s(r.Reason) });
 export const historyOf = (events: Row[], taskKey: string): TaskEvent[] => events.map(readTaskEvent).filter((e) => e.taskKey === taskKey).sort((a, b) => b.at.localeCompare(a.at) || b.key.localeCompare(a.key));
-export const EVENT_LABEL: Record<TaskEventType, string> = { status: "Status changed", owner: "Owner changed", responsible: "Responsible party changed", shared: "Shared with the client", "client-submitted": "Client submitted", verified: "Checked and accepted", corrections: "Corrections asked for", reopened: "Reopened", "chase-call": "Chased by phone", "chase-email": "Chased by email", "chase-note": "Note added", "chase-portal": "Reminder sent through the portal", escalated: "Escalated", "follow-up": "Follow-up date changed" };
+export const EVENT_LABEL: Record<TaskEventType, string> = { status: "Status changed", owner: "Owner changed", responsible: "Responsible party changed", shared: "Shared with the client", "client-submitted": "Client submitted", verified: "Checked and accepted", corrections: "Corrections asked for", reopened: "Reopened", "chase-call": "Chased by phone", "chase-email": "Chased by email", "chase-note": "Note added", "chase-portal": "Reminder sent through the portal", escalated: "Escalated", "follow-up": "Follow-up date changed", automation: "Automation ran" };
 
 type Ctx = { user: string; now: string; key: () => string };
 const ev = (c: Ctx, taskKey: string, type: TaskEventType, before = "", after = "", reason = ""): TaskEvent => ({ key: c.key(), taskKey, type, at: c.now, by: c.user, before, after, reason });
