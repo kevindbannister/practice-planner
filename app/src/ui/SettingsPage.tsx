@@ -45,6 +45,7 @@ import { BackupSettings } from "./Backups";
 import { CalendarSettings } from "./Calendar";
 import { CommsSettings } from "./Comms";
 import { TaskCategorySettings } from "./TaskCategories";
+import { CustomStatusSettings } from "./TaskFiles";
 import { ThemeChoice, useTheme } from "./theme";
 import { signOut } from "../lib/auth";
 
@@ -70,6 +71,7 @@ export function SettingsPage() {
       {tab === "week" && <AppearanceCard />}
       {tab === "work" && <><SnoozeSetting /><TypesOfWork /></>}
       {tab === "task-categories" && <TaskCategorySettings />}
+      {tab === "task-statuses" && <CustomStatusSettings />}
       {tab === "companies-house" && <CompaniesHouseSettings />}
       {tab === "appearance" && <AppearanceSettings />}
       {tab === "backups" && <BackupSettings />}

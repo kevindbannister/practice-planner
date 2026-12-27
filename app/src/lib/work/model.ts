@@ -66,6 +66,8 @@ export type WorkTask = {
   privacy: Privacy; tags: string[]; version: number;
   /** more people on the task besides its owner, and watchers who are told when it changes */
   people: string[]; watchers: string[];
+  /** the practice's own status name, when it has one (lib/work/customStatuses: `status` holds what it means) */
+  customStatus?: string;
   /** Set on creation from a quick-add, a bulk paste or an offline queue, so a retried submission is recognised and not created twice. */
   captureKey: string;
   /** True when this row was read from an old task that never had the new fields, so the screens can tell. */
@@ -104,7 +106,7 @@ export function readTask(r: Row): WorkTask {
     blockedReason: s(r.BlockedReason), waitingSince: s(r.WaitingSince).slice(0, 10), followUpDate: s(r.FollowUpDate).slice(0, 10), recurrence: s(r.RecurrenceRule),
     privacy: area === "personal" || s(r.PrivacyLevel) === "private" ? "private" : "shared",
     tags: s(r.Tags).split(",").map((x) => x.trim()).filter(Boolean), version: n(r.Version) ?? 0, captureKey: s(r.CaptureKey),
-    people: names(r.People), watchers: names(r.Watchers),
+    people: names(r.People), watchers: names(r.Watchers), customStatus: s(r.CustomStatus) || undefined,
     legacy: !s(r.Area) && !s(r.Version),
   };
 }

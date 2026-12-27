@@ -1234,6 +1234,14 @@
     {
      "name": "Watchers",
      "type": "text"
+    },
+    {
+     "name": "CustomStatus",
+     "type": "text"
+    },
+    {
+     "name": "Files",
+     "type": "note"
     }
    ]
   },

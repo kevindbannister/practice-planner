@@ -119,6 +119,8 @@ export const LISTS: ListDef[] = [
       t("Category"),
       // more people on the task besides its owner, and watchers who are told when it changes (names separated by "; ")
       t("People"), t("Watchers"),
+      // the practice's own status name (lib/work/customStatuses: Status holds what it means), and files and links on the task (JSON)
+      t("CustomStatus"), note("Files"),
     ],
   },
   {

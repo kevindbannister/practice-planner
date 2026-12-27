@@ -16,6 +16,7 @@ import { WhoSearch } from "./WhoSearch";
 import { whoOfValue } from "../lib/work/categories";
 import { ReadinessChip } from "./DependencyPanel";
 import { useEditor } from "./Editors";
+import { useCustomStatuses } from "./TaskFiles";
 
 const say = (e: unknown) => (e instanceof Error && e.message ? e.message : "That didn't save. Try again.");
 type Applied = { changes: { key: string; patch: Row; before: Row }[]; label: string };
@@ -220,6 +221,8 @@ const PRI_LABEL: Record<string, string> = { high: "High", medium: "Medium", low:
 export function TaskLine({ t, selected, onSelect, onToggle, onPriority, onDue, subline, childCount }: { t: WorkTask; selected?: boolean; onSelect?: (on: boolean) => void; onToggle: () => void; onPriority: (p: WorkTask["priority"]) => void; onDue: (d: string) => void; subline?: string; childCount?: { done: number; total: number } }) {
   const { open } = useEditor(); const today = todayIso();
   const tone = statusTone(t), done = tone === "done", off = tone === "off";
+  const customs = useCustomStatuses();
+  const own = t.customStatus && customs.some((c) => c.name === t.customStatus && c.means === t.status) ? t.customStatus : "";
   const overdue = !done && !off && !!t.dueDate && t.dueDate < today;
   const soon = !done && !off && !!t.dueDate && !overdue && t.dueDate <= today;
   return (
@@ -231,7 +234,7 @@ export function TaskLine({ t, selected, onSelect, onToggle, onPriority, onDue, s
           <button type="button" className="tl-title" onClick={() => open({ kind: "task", key: t.key })}>{t.title}</button>
           {t.description && <span className="tl-ico" title="Has a description" aria-label="Has a description" role="img"><Icon name="menu" size={14} /></span>}
           {childCount && childCount.total > 0 && <span className="tl-subs" title={`${childCount.done} of ${childCount.total} smaller tasks done`}><Icon name="branch" size={13} /> {childCount.done}/{childCount.total}</span>}
-          {t.status !== "Open" && !done && !off && <span className="chip tl-chip">{statusLabel(t.status)}</span>}
+          {own && !done && !off ? <span className="chip blue tl-chip">{own}</span> : t.status !== "Open" && !done && !off && <span className="chip tl-chip">{statusLabel(t.status)}</span>}
           {t.ownerType !== "user" && <span className="chip tl-chip">{t.responsible || "Client"}</span>}
           {t.blockedReason && <span className="chip red tl-chip" title={t.blockedReason}>Blocked</span>}
           {!t.blockedReason && <ReadinessChip kind="task" id={t.key} />}

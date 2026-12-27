@@ -6,6 +6,8 @@ import { ReactNode, useEffect, useMemo, useState } from "react";
 import { fmtDate } from "../lib/domain";
 import { Row } from "../lib/schema";
 import { CORE_STATUSES, EXTERNAL_STATUSES, canMove, readTask, statusLabel } from "../lib/work/model";
+import { pickStatus, shownStatus, statusesFor } from "../lib/work/customStatuses";
+import { useCustomStatuses } from "./TaskFiles";
 import { isFinished } from "../lib/work/model";
 import { whoOfValue, whoValue } from "../lib/work/categories";
 import { teamFrom } from "../lib/permissions";
@@ -37,6 +39,9 @@ export function TaskSheet({ task, onFinish, checklist, hasChecklist, fields, mor
   const k = useTaskChanges();
   const tone = statusTone(t), open = !isFinished(t.status);
   const statuses = (t.ownerType === "user" ? CORE_STATUSES : EXTERNAL_STATUSES).filter((s) => canMove(t.status, s, t.ownerType));
+  const allCustom = useCustomStatuses();
+  const mine = statusesFor(allCustom, t);
+  const shown = shownStatus(task, allCustom);
   const kids = useMemo(() => (data.tasks as Row[]).filter((r) => String(r.ParentTaskKey || "") === t.key).map(readTask), [data.tasks, t.key]);
   const [show, setShow] = useState({ sub: false, deps: false, list: hasChecklist });
   const [desc, setDesc] = useState(t.description), [tags, setTags] = useState(t.tags.join(", "));
@@ -60,9 +65,14 @@ export function TaskSheet({ task, onFinish, checklist, hasChecklist, fields, mor
         <Prop icon="check" label="Status">
           <span className={`tp-status st-${tone}`}>
             <StatusRing tone={tone} size={15} />
-            <select aria-label="Status" value={t.status} onChange={(e) => void save({ status: e.target.value })}>
+            <select aria-label="Status" value={shown !== t.status ? `cs:${shown}` : t.status} onChange={(e) => {
+              const p = pickStatus(e.target.value, mine); if (!p) return;
+              if (p.status === t.status) { if (p.custom !== String(task.CustomStatus || "")) void update("Tasks", task, { CustomStatus: p.custom, Version: (Number(task.Version) || 0) + 1, Updated: new Date().toISOString() }); return; }
+              void save({ status: p.status }, { CustomStatus: p.custom });
+            }}>
               {!statuses.includes(t.status as never) && <option value={t.status}>{statusLabel(t.status)}</option>}
               {statuses.map((s) => <option key={s} value={s}>{statusLabel(s)}</option>)}
+              {mine.length > 0 && <optgroup label="Your statuses">{mine.filter((c) => canMove(t.status, c.means, t.ownerType)).map((c) => <option key={c.name} value={`cs:${c.name}`}>{c.name}</option>)}</optgroup>}
             </select>
           </span>
           {open && <button type="button" className="tp-tick" aria-label="Mark done" title="Mark done" onClick={onFinish}><Icon name="check" size={14} /></button>}

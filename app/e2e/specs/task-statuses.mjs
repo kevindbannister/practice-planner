@@ -1,0 +1,50 @@
+// Settings > Task statuses: the practice's own statuses, used on a task card and shown in the list; files and links on a task.
+import { boot, url } from '../harness.mjs';
+const results = []; const check = (n, ok, x = '') => results.push(`${ok ? 'PASS' : 'FAIL'} ${n}${x ? ` — ${x}` : ''}`);
+const { b, page, errs, base } = await boot({ width: 1440, height: 950 });
+const taskRow = (t) => page.evaluate((t) => window.__fakeGraph.state.lists.find((x) => x.displayName === 'PP Tasks').items.map((i) => i.fields).find((f) => f.Title === t), t);
+await page.goto(url('#/settings/task-statuses')); await page.waitForTimeout(2000);
+const box = page.locator('.cstat');
+check('the settings page is there', await box.count() === 1);
+await box.locator('input').first().fill('With the partner'); await box.locator('select').last().selectOption('On hold');
+await box.locator('button', { hasText: /^Add$/ }).click(); await page.waitForTimeout(800);
+await box.locator('input').first().fill('Open'); await box.locator('button', { hasText: /^Add$/ }).click(); await page.waitForTimeout(300);
+check('a built-in name is refused', /built-in/.test(await box.locator('.error-text').innerText().catch(() => '')));
+check('a status is added, counting as On hold', await box.locator('.cstat-table tbody tr').count() === 1 && await box.locator('.cstat-table tbody tr select').first().inputValue() === 'On hold');
+await page.screenshot({ path: `${base}/task-statuses-settings.png` });
+
+await page.goto(url('#/plan/tasks')); await page.waitForTimeout(2000);
+const empty = page.locator('.jb-empty');
+await empty.locator('.tk-addrow').click();
+{ const c = empty.locator('input[role=combobox]').first(); await c.click(); await c.fill('Brown'); await page.waitForTimeout(250); await empty.locator('.who-opt').first().click(); }
+await empty.getByLabel('New task in the list', { exact: true }).fill('Year-end pack'); await page.keyboard.press('Enter'); await page.waitForTimeout(1200);
+await page.keyboard.press('Escape');
+await page.getByText('Year-end pack', { exact: true }).first().click(); await page.waitForTimeout(900);
+const st = page.locator('.drawer.tp-drawer select[aria-label="Status"]');
+check('the task card offers your status', await st.locator('optgroup[label="Your statuses"] option').count() === 1);
+await st.selectOption('cs:With the partner'); await page.waitForTimeout(900);
+let r = await taskRow('Year-end pack');
+check('choosing it saves On hold, with your name beside it', r.Status === 'On hold' && r.CustomStatus === 'With the partner', `${r.Status} / ${r.CustomStatus}`);
+check('the card shows your name for it', await st.inputValue() === 'cs:With the partner');
+// a link and an upload
+const files = page.locator('.drawer.tp-drawer .tfiles');
+await files.locator('button', { hasText: 'Add a link' }).click();
+await files.locator('input[aria-label="Link"]').fill('javascript:alert(1)'); await files.locator('button', { hasText: /^Add$/ }).click(); await page.waitForTimeout(300);
+check('a link that isn\'t https is refused', /https/.test(await files.locator('.cmt-err').innerText().catch(() => '')));
+await files.locator('input[aria-label="Link"]').fill('https://example.com/docs/engagement.pdf'); await files.locator('button', { hasText: /^Add$/ }).click(); await page.waitForTimeout(800);
+check('a link is added, named from the address', /engagement\.pdf/.test(await files.locator('.tfiles-list').innerText()));
+await files.locator('input[type=file]').setInputFiles({ name: 'P60 2026.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 test') }); await page.waitForTimeout(1200);
+r = await taskRow('Year-end pack');
+const saved = JSON.parse(r.Files || '[]');
+check('an upload goes into the client\'s folder, in Task files', saved.some((f) => f.path === 'Practice Planner Letters/Brown & Co/Task files/P60 2026.pdf' || /Task files\/P60 2026\.pdf$/.test(f.path || '')), JSON.stringify(saved.map((f) => f.path)));
+check('and is listed on the task', await files.locator('.tfiles-list li').count() === 2);
+await page.screenshot({ path: `${base}/task-statuses-card.png` });
+await files.locator('button[aria-label="Take engagement.pdf off this task"]').click(); await page.waitForTimeout(700);
+check('a file can be taken off', await files.locator('.tfiles-list li').count() === 1);
+await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+if (await page.locator('.drawer').count()) await page.locator('.drawer button[aria-label="Close"]').first().click().catch(() => {});
+await page.waitForTimeout(500);
+check('the list shows your status name', await page.locator('.tl-row', { hasText: 'Year-end pack' }).locator('.tl-chip', { hasText: 'With the partner' }).count() === 1);
+check('no page errors', errs.length === 0, errs.slice(0, 3).join(' | '));
+console.log(results.join('\n'));
+await b.close();

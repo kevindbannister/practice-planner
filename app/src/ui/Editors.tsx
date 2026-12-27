@@ -35,6 +35,7 @@ import { useJobCard } from "./appearanceKit";
 import { RemindMe } from "./nudgeKit";
 import { CommentThread, TaskPeople } from "./Comments";
 import { TaskTools } from "./TaskTools";
+import { TaskFiles } from "./TaskFiles";
 import { eventsForChange, taskEventRow } from "../lib/work/clientActions";
 import { isEarlierPart } from "../lib/ctSplit";
 import { INVOICE_SERVICE, billedJobKey, invoiceJobFor, invoiceServiceRow, isInvoiceJob, readAmount } from "../lib/invoicing";
@@ -1401,6 +1402,7 @@ function TaskPanel({ taskKey, clientKey, plannedDate, startTime, projectKey, onC
           </div>
         )}
         <TaskPeople task={existing} save={save} />
+        <TaskFiles task={existing} save={save} />
         <TaskTools task={existing} save={save} onClose={onClose} onOpen={(key) => window.setTimeout(() => editor.open({ kind: "task", key }), 0)} />
         <CommentThread kind="task" entityKey={String(existing.Key)} clientKey={String(existing.ClientKey || "")} />
       </Drawer>

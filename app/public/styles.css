@@ -9471,3 +9471,24 @@ html[data-look3] #root .sh-bar i { border-radius: 3px !important; background: va
 .kb-table td { padding: 6px 4px; border-top: 1px solid var(--line-2); }
 .kb-table td:first-child { white-space: nowrap; width: 45%; }
 .kb-table kbd, .search-results kbd { display: inline-block; min-width: 20px; padding: 1px 6px; border: 1px solid var(--line-2); border-bottom-width: 2px; border-radius: 5px; background: var(--surface-2); font: 600 11.5px/1.5 inherit; text-align: center; }
+/* V45.59: files on a task; Settings > Task statuses */
+.tfiles { flex-shrink: 0; margin-top: 12px; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--surface); display: flex; flex-direction: column; gap: 6px; }
+.tfiles-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tfiles-head h3 { margin: 0; font-size: 14px; display: flex; align-items: center; gap: 6px; }
+.tfiles-acts { display: flex; gap: 6px; }
+.tfiles-where { margin: 0; font-size: 12px; }
+.tfiles-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.tfiles-list li { display: flex; align-items: center; gap: 8px; font-size: 13px; min-width: 0; }
+.tfiles-list a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.tfiles-list .muted { font-size: 12px; white-space: nowrap; }
+.tfiles-kind { flex: 0 0 auto; padding: 1px 6px; border-radius: 5px; background: var(--surface-2); color: var(--ink-2); font-size: 11px; font-weight: 650; }
+.tfiles-x { all: unset; cursor: pointer; margin-left: auto; width: 20px; height: 20px; border-radius: 5px; display: grid; place-items: center; color: var(--muted); font-size: 15px; }
+.tfiles-x:hover { background: var(--surface-2); color: var(--ink); }
+.tfiles-link { display: flex; gap: 6px; flex-wrap: wrap; }
+.tfiles-link .input { flex: 1 1 160px; }
+.cstat-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.cstat-table th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 4px 6px; }
+.cstat-table td { padding: 6px; border-top: 1px solid var(--line-2); }
+.cstat-table .input { width: auto; }
+.cstat-acts { white-space: nowrap; text-align: right; }
+.cstat-acts .cmt-btn { margin-left: 4px; }
