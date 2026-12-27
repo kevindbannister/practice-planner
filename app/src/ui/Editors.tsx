@@ -33,7 +33,8 @@ import { useStaff } from "./staffKit";
 import { assigneeOf, ownerOf } from "../lib/jobBands";
 import { useJobCard } from "./appearanceKit";
 import { RemindMe } from "./nudgeKit";
-import { CommentThread } from "./Comments";
+import { CommentThread, TaskPeople } from "./Comments";
+import { eventsForChange, taskEventRow } from "../lib/work/clientActions";
 import { isEarlierPart } from "../lib/ctSplit";
 import { INVOICE_SERVICE, billedJobKey, invoiceJobFor, invoiceServiceRow, isInvoiceJob, readAmount } from "../lib/invoicing";
 
@@ -1334,7 +1335,7 @@ function ProjectPanel({ projectKey, onClose }: { projectKey?: string; onClose: (
 export const TASK_TYPES = ["Advisory", "Client work", "Practice", "Admin", "Other"];
 
 function TaskPanel({ taskKey, clientKey, plannedDate, startTime, projectKey, onClose }: { taskKey?: string; clientKey?: string; plannedDate?: string; startTime?: string; projectKey?: string; onClose: () => void }) {
-  const { data, update, create } = useData();
+  const { data, update, create, user } = useData();
   const existing = taskKey ? data.tasks.find((t) => t.Key === taskKey) : undefined;
   const [draft, setDraft] = useState<Row>({ Type: clientKey ? "Client work" : "Practice", ClientKey: clientKey, PlannedDate: plannedDate, StartTime: startTime, ProjectKey: projectKey });
   const [finishing, setFinishing] = useState(false);
@@ -1345,7 +1346,11 @@ function TaskPanel({ taskKey, clientKey, plannedDate, startTime, projectKey, onC
   const taskFields = useCustomDefs().some((d) => d.appliesTo === "task");
 
   if (existing) {
-    const save = (patch: Row) => update("Tasks", existing, patch);
+    // a change made here is written to the task's permanent history too (status, owner, follow-up), so watchers hear of it
+    const save = async (patch: Row) => {
+      await update("Tasks", existing, patch);
+      try { for (const e of eventsForChange(existing, patch, { user: user || "", now: new Date().toISOString(), key: () => newKey("E") })) await create("TaskEvents", taskEventRow(e)); } catch { /* the history is best effort */ }
+    };
     const where = existing.ClientKey ? String(clients.find((c) => c.Key === existing.ClientKey)?.Title || "Client") : String(existing.Category || existing.Type || "");
     const crumb = <span className="tp-crumb">{where && <><span>{where}</span><Icon name="right" size={11} /></>}<span>Task</span></span>;
     return (
@@ -1393,6 +1398,7 @@ function TaskPanel({ taskKey, clientKey, plannedDate, startTime, projectKey, onC
             <button type="button" className="btn" onClick={() => save({ Status: "Open", CompletedDate: "" })}>Reopen</button>
           </div>
         )}
+        <TaskPeople task={existing} save={save} />
         <CommentThread kind="task" entityKey={String(existing.Key)} clientKey={String(existing.ClientKey || "")} />
       </Drawer>
     );

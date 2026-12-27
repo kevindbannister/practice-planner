@@ -9,7 +9,7 @@ import { daysBetween, fmtDate, isOnHold, isOpen } from "./domain";
 import { assigneeOf, ownerOf } from "./jobBands";
 import { stageAt } from "./waiting";
 import { NotifyPrefs, Pop, inQuiet } from "./notify";
-import { Comment, forPerson } from "./comments";
+import { Comment, forPerson, toComment } from "./comments";
 
 export type NudgeType = "dueSoon" | "dueMissed" | "stageMine" | "taskDue" | "mention" | "assigned" | "watch" | "reminder";
 export const NUDGE_TYPES: { key: NudgeType; group: string; label: string; hint: string; locked?: boolean }[] = [
@@ -67,6 +67,7 @@ export type NudgeSource = {
   me: string; today: string; /** local "YYYY-MM-DDTHH:MM" */ now: string;
   jobs: Row[]; tasks: Row[]; clients: Row[]; stageTemplates: Row[]; clientStages: Row[];
   /** comments on tasks and jobs (lib/comments.ts), and task change events for watchers; optional */ comments?: Row[]; taskEvents?: Row[];
+  /** every task, finished ones included, so a watcher hears that a task was completed */ allTasks?: Row[];
   prefs: NudgePrefs; state: NudgeState; reminders: Reminder[];
 };
 
@@ -121,6 +122,25 @@ export function buildNudges(src: NudgeSource): Nudge[] {
     const snip = (b: string) => (b.length > 160 ? `${b.slice(0, 157)}…` : b);
     for (const c of fc.mentioned) { const w = whatOf(c); out.push({ key: `men:${c.key}`, type: "mention", title: `${c.createdBy} mentioned you · ${w.title}`, body: snip(c.body), clientName: w.nm, open: { kind: c.kind, key: c.entityKey }, buttons: [{ act: "seen", label: "Seen" }, { act: "open", label: "Reply" }], commentKey: c.key, sortAt: c.created.slice(0, 10) }); }
     for (const c of fc.assigned) { const w = whatOf(c); out.push({ key: `asg:${c.key}`, type: "assigned", title: `${c.createdBy} asked you · ${w.title}`, body: snip(c.body), clientName: w.nm, open: { kind: c.kind, key: c.entityKey }, buttons: [{ act: "resolve", label: "Done" }, later], commentKey: c.key, sortAt: c.created.slice(0, 10) }); }
+  }
+  // tasks I watch or am one of the people on: someone else changed them, or commented, in the last 14 days. One nudge per task, renewed by each new change.
+  {
+    const since = new Date(`${src.today}T12:00:00Z`); since.setUTCDate(since.getUTCDate() - 14); const from = since.toISOString().slice(0, 10);
+    const listed = (v: unknown) => str(v).split(";").map((x) => x.trim()).filter(Boolean);
+    const watched = (src.allTasks || src.tasks).filter((t) => [...listed(t.Watchers), ...listed(t.People)].some((x) => same(x, src.me)) && !same(str(t.AssignedUser), src.me));
+    if (watched.length) {
+      const byTask = new Map(watched.map((t) => [str(t.Key), t]));
+      const changes = new Map<string, { key: string; at: string; by: string; text: string }[]>();
+      const add = (taskKey: string, c: { key: string; at: string; by: string; text: string }) => { if (!byTask.has(taskKey) || same(c.by, src.me) || c.at.slice(0, 10) < from) return; changes.set(taskKey, [...(changes.get(taskKey) || []), c]); };
+      const say = (type: string, before: string, after: string) => type === "status" ? `status ${before || "Open"} → ${after}` : type === "owner" ? `owner ${before || "nobody"} → ${after || "nobody"}` : type === "follow-up" ? `follow-up ${after ? fmtDate(after) : "removed"}` : type.replace(/-/g, " ");
+      for (const e of src.taskEvents || []) add(str(e.TaskKey), { key: str(e.Key), at: str(e.Created), by: str(e.CreatedBy), text: say(str(e.EventType), str(e.Before), str(e.After)) });
+      for (const c of (src.comments || []).map(toComment)) if (c.kind === "task" && !c.withdrawn && !c.seenBy.some((x) => same(x, src.me))) add(c.entityKey, { key: c.key, at: c.created, by: c.createdBy, text: "commented" });
+      for (const [taskKey, list] of changes) {
+        const t = byTask.get(taskKey)!; list.sort((a, b) => b.at.localeCompare(a.at) || b.key.localeCompare(a.key));
+        const nm = clientName(t.ClientKey), last = list[0];
+        out.push({ key: `watch:${taskKey}:${last.key}`, type: "watch", title: `${nm ? `${nm}: ` : ""}${str(t.Title) || "A task"}`, body: `${last.by || "Someone"}: ${last.text}${list.length > 1 ? ` (and ${list.length - 1} more change${list.length === 2 ? "" : "s"})` : ""}.`, clientName: nm, open: { kind: "task", key: taskKey }, buttons: [{ act: "clear", label: "Seen" }, { act: "open", label: "Open" }], eventKeys: list.map((x) => x.key), sortAt: last.at.slice(0, 10) });
+      }
+    }
   }
   for (const r of src.reminders) {
     if (r.done) continue;

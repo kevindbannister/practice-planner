@@ -64,6 +64,8 @@ export type WorkTask = {
   estimateMinutes?: number; remainingMinutes?: number; completedAt: string; completedBy: string;
   blockedReason: string; waitingSince: string; followUpDate: string; recurrence: string;
   privacy: Privacy; tags: string[]; version: number;
+  /** more people on the task besides its owner, and watchers who are told when it changes */
+  people: string[]; watchers: string[];
   /** Set on creation from a quick-add, a bulk paste or an offline queue, so a retried submission is recognised and not created twice. */
   captureKey: string;
   /** True when this row was read from an old task that never had the new fields, so the screens can tell. */
@@ -80,6 +82,10 @@ export function areaOf(r: Row): Area {
   return "inbox";
 }
 
+/** A "; "-separated list of names, without repeats (any case). */
+export const names = (v: unknown): string[] => { const seen = new Set<string>(); return s(v).split(";").map((x) => x.trim()).filter((x) => x && !seen.has(x.toLowerCase()) && !!seen.add(x.toLowerCase())); };
+/** Is this person on the task: its owner, or one of the people on it. */
+export const isOnTask = (t: Pick<WorkTask, "owner" | "people">, who: string) => !!who.trim() && [t.owner, ...t.people].some((x) => x.trim().toLowerCase() === who.trim().toLowerCase());
 export function readTask(r: Row): WorkTask {
   const area = areaOf(r);
   const ot = s(r.OwnerType) as OwnerType;
@@ -98,6 +104,7 @@ export function readTask(r: Row): WorkTask {
     blockedReason: s(r.BlockedReason), waitingSince: s(r.WaitingSince).slice(0, 10), followUpDate: s(r.FollowUpDate).slice(0, 10), recurrence: s(r.RecurrenceRule),
     privacy: area === "personal" || s(r.PrivacyLevel) === "private" ? "private" : "shared",
     tags: s(r.Tags).split(",").map((x) => x.trim()).filter(Boolean), version: n(r.Version) ?? 0, captureKey: s(r.CaptureKey),
+    people: names(r.People), watchers: names(r.Watchers),
     legacy: !s(r.Area) && !s(r.Version),
   };
 }

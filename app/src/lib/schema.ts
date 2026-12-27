@@ -117,6 +117,8 @@ export const LISTS: ListDef[] = [
       note("Description"), t("Area", true), t("ParentTaskKey", true), t("JobKey", true), t("MeetingKey", true), t("OwnerType"), t("AssignedUser", true), t("AssignedContact"), t("ExternalParty"), t("InternalOwner"), t("CreatedBy"), t("Created"), t("Updated"), t("Priority"), t("InternalTargetDate"), t("StartDate"), t("ClientAgreedDate"), n("EstimateMinutes"), n("RemainingMinutes"), t("CompletedBy"), note("BlockedReason"), t("WaitingSince"), t("FollowUpDate"), t("RecurrenceRule"), t("PrivacyLevel"), t("Tags"), n("Version"), t("CaptureKey", true), t("PortalRequestId", true), t("SeriesKey", true),
       // a task that isn't for a client: the practice's own category for it (Admin, Marketing, Sales...; Settings > Task categories)
       t("Category"),
+      // more people on the task besides its owner, and watchers who are told when it changes (names separated by "; ")
+      t("People"), t("Watchers"),
     ],
   },
   {

@@ -7,6 +7,7 @@ import { Capture, WorkTask, bulkCaptureKeys, isFinished, newTaskRow, notYetCreat
 import type { GroupPrefill } from "../lib/work/taskPage";
 import { Change, Spec, bulkChange, changeTask, complete, reopen, undoChange } from "../lib/work/tasks";
 import { spawnNext } from "../lib/work/recurrence";
+import { eventsForChange, taskEventRow } from "../lib/work/clientActions";
 import { cleanTranscript } from "../lib/work/capture";
 import { useData } from "./data";
 import { Icon } from "./bits";
@@ -32,6 +33,8 @@ export function useTaskChanges() {
     if (!changes.length) return;
     try {
       await updateMany("Tasks", changes.map((c) => ({ row: rows.find((r) => r.Key === c.key)!, patch: c.patch })));
+      // the permanent history (status, owner, follow-up), so watchers hear of it; a history that fails to save doesn't undo the change
+      try { for (const c of changes) { const row = rows.find((r) => r.Key === c.key)!; for (const e of eventsForChange(row, c.patch, { user: user || "", now: new Date().toISOString(), key: () => newKey("E") })) await create("TaskEvents", taskEventRow(e)); } } catch { /* history is best effort here */ }
       // finishing one occurrence of a repeating task makes the next (only that one; the capture key stops a repeat)
       const made: Row[] = [];
       for (const c of changes) {

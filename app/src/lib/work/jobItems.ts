@@ -19,7 +19,7 @@ export function readyJobItems(jobs: Row[], clientKey: string | undefined, rules:
       const key = String(j.Key);
       return {
         key: JOB_PREFIX + key, title: String(j.Title || j.ServiceKey || key), description: "", area: "client", parentKey: "", clientKey: String(j.ClientKey || ""), jobKey: key, projectKey: "", category: "", meetingKey: "",
-        ownerType: "user", owner: String(j.Owner || ""), responsible: "", createdBy: "", created: readyOn(j, startRuleFor(rules, String(j.ServiceKey || ""))) || "", updated: "",
+        ownerType: "user", owner: String(j.Owner || ""), people: [], watchers: [], responsible: "", createdBy: "", created: readyOn(j, startRuleFor(rules, String(j.ServiceKey || ""))) || "", updated: "",
         status: String(j.Status) === "In progress" ? "In progress" : "Open", priority: "", dueDate: day(j.Deadline), startDate: "", internalTarget: "", clientAgreed: "", legacyPlanned: "",
         completedAt: "", completedBy: "", blockedReason: "", waitingSince: "", followUpDate: "", recurrence: "", privacy: "shared", tags: [], version: 0, captureKey: "", legacy: false,
       } as WorkTask;

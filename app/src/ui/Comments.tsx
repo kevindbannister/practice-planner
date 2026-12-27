@@ -8,18 +8,19 @@ import { Comment, CommentKind, MAX_BODY, commentRow, filesOf, pieces, resolvePat
 import { useData } from "./data";
 import { useStaff } from "./staffKit";
 import { teamFrom } from "../lib/permissions";
+import { names } from "../lib/work/model";
 
 const say = (e: unknown) => (e instanceof Error && e.message ? e.message : "That didn't save. Try again.");
 const same = (a: string, b: string) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
 const when = (iso: string) => { if (!iso) return ""; const x = new Date(iso); if (isNaN(x.getTime())) return iso; const p = (n: number) => String(n).padStart(2, "0"); return `${fmtDate(`${x.getFullYear()}-${p(x.getMonth() + 1)}-${p(x.getDate())}`)} ${p(x.getHours())}:${p(x.getMinutes())}`; };
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]!.toUpperCase()).join("") || "?";
 
-export function CommentThread({ kind, entityKey, clientKey }: { kind: CommentKind; entityKey: string; clientKey: string }) {
-  const { data, create, update, updateMany, user } = useData();
+/** Everyone in the practice who can be named: the staff list, the team in Settings, and the people named on stages and as client managers or partners. */
+export function usePeople(): string[] {
+  const { data, user } = useData();
   const staff = useStaff();
   const me = user || "";
-  // everyone who can be mentioned: the staff list, the team in Settings, and the people named on stages and as client managers or partners
-  const people = useMemo(() => {
+  return useMemo(() => {
     const seen = new Map<string, string>();
     const add = (v: unknown) => { const n = String(v || "").trim(); if (n && !seen.has(n.toLowerCase())) seen.set(n.toLowerCase(), n); };
     [...staff.names, me, ...teamFrom(data.settings).members.map((m) => m.name)].forEach(add);
@@ -28,6 +29,12 @@ export function CommentThread({ kind, entityKey, clientKey }: { kind: CommentKin
     for (const c of data.clients as Row[]) { add(c.Manager); add(c.Partner); }
     return [...seen.values()].sort((x, y) => x.localeCompare(y));
   }, [staff.names, me, data.settings, data.stageTemplates, data.clientStages, data.clients]);
+}
+
+export function CommentThread({ kind, entityKey, clientKey }: { kind: CommentKind; entityKey: string; clientKey: string }) {
+  const { data, create, update, updateMany, user } = useData();
+  const me = user || "";
+  const people = usePeople();
   const thread = useMemo(() => threadFor(data.comments as Row[], kind, entityKey), [data.comments, kind, entityKey]);
   const [body, setBody] = useState("");
   const [assign, setAssign] = useState("");
@@ -121,6 +128,43 @@ export function CommentThread({ kind, entityKey, clientKey }: { kind: CommentKin
         </div>
         {err && <p className="cmt-err" role="alert">{err}</p>}
       </div>
+    </section>
+  );
+}
+
+/** The people on a task besides its owner, and who watches it. Watchers are told (in For you) when someone else changes it or comments. */
+export function TaskPeople({ task, save }: { task: Row; save: (patch: Row) => Promise<unknown> }) {
+  const { user } = useData();
+  const all = usePeople();
+  const me = user || "";
+  const owner = String(task.AssignedUser || task.InternalOwner || "");
+  const people = names(task.People), watchers = names(task.Watchers);
+  const [err, setErr] = useState("");
+  const put = async (patch: Row) => { setErr(""); try { await save({ ...patch, Version: (Number(task.Version) || 0) + 1, Updated: new Date().toISOString() }); } catch (e) { setErr(say(e)); } };
+  const has = (list: string[], who: string) => list.some((x) => same(x, who));
+  const join = (list: string[]) => list.join("; ");
+  const watching = has(watchers, me);
+  const free = all.filter((p) => !same(p, owner) && !has(people, p));
+  const freeW = all.filter((p) => !has(watchers, p));
+  return (
+    <section className="tpp" aria-label="People on this task">
+      <div className="tpp-row">
+        <span className="tpp-l">People</span>
+        <span className="tpp-chips">
+          {owner && <span className="tpp-chip own" title="Owner">{owner}<em>owner</em></span>}
+          {people.map((p) => <span key={p} className="tpp-chip">{p}<button type="button" aria-label={`Take ${p} off this task`} onClick={() => void put({ People: join(people.filter((x) => x !== p)) })}>×</button></span>)}
+          {free.length > 0 && <select className="input tpp-add" aria-label="Add a person" value="" onChange={(e) => e.target.value && void put({ People: join([...people, e.target.value]) })}><option value="">+ Add</option>{free.map((p) => <option key={p} value={p}>{p}</option>)}</select>}
+        </span>
+      </div>
+      <div className="tpp-row">
+        <span className="tpp-l">Watchers</span>
+        <span className="tpp-chips">
+          {watchers.map((p) => <span key={p} className="tpp-chip w">{p}<button type="button" aria-label={`Stop ${same(p, me) ? "watching" : `${p} watching`}`} onClick={() => void put({ Watchers: join(watchers.filter((x) => x !== p)) })}>×</button></span>)}
+          {freeW.filter((p) => !same(p, me)).length > 0 && <select className="input tpp-add" aria-label="Add a watcher" value="" onChange={(e) => e.target.value && void put({ Watchers: join([...watchers, e.target.value]) })}><option value="">+ Add</option>{freeW.filter((p) => !same(p, me)).map((p) => <option key={p} value={p}>{p}</option>)}</select>}
+          {me && <button type="button" className={`cmt-btn${watching ? "" : " main"}`} aria-pressed={watching} onClick={() => void put({ Watchers: join(watching ? watchers.filter((x) => !same(x, me)) : [...watchers, me]) })}>{watching ? "Stop watching" : "Watch"}</button>}
+        </span>
+      </div>
+      {err && <p className="cmt-err" role="alert">{err}</p>}
     </section>
   );
 }

@@ -1,5 +1,5 @@
 // Extra filters for the all-clients task page, on top of the status filters (All outstanding, Our actions...). Pure functions, so they can be tested alone.
-import { WorkTask, isFinished } from "./model";
+import { WorkTask, isFinished, isOnTask } from "./model";
 import { addDays } from "./taskViews";
 import { whoOf } from "./taskViews";
 
@@ -14,7 +14,7 @@ export function applyExtra(list: WorkTask[], e: Extra, today: string, clientTitl
   const words = e.q.toLowerCase().split(/\s+/).filter(Boolean);
   return list.filter((t) => {
     if (e.client && (e.client.startsWith("cat:") ? t.clientKey || t.category !== e.client.slice(4) : t.clientKey !== e.client)) return false;
-    if (e.person && whoOf(t) !== e.person) return false;
+    if (e.person && whoOf(t) !== e.person && !(t.ownerType === "user" && isOnTask(t, e.person))) return false;
     if (e.priority && (e.priority === "none" ? !!t.priority : t.priority !== e.priority)) return false;
     if (e.due) {
       const d = t.dueDate;

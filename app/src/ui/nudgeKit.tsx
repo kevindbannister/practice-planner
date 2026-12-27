@@ -28,8 +28,8 @@ export function useNudges() {
   const prefs = useMemo(() => readNudgePrefs(readSetting(data.settings, prefsKeyFor(me))), [data.settings, me]);
   const state = useMemo(() => readNudgeState(readSetting(data.settings, stateKeyFor(me))), [data.settings, me]);
   const reminders = useMemo(() => readReminders(readSetting(data.settings, remindersKeyFor(me))), [data.settings, me]);
-  const src = useMemo(() => ({ me, today, now, jobs: idx.openJobs as Row[], tasks: idx.openTasks as Row[], clients: data.clients as Row[], stageTemplates: data.stageTemplates as Row[], clientStages: data.clientStages as Row[], comments: data.comments as Row[], taskEvents: data.taskEvents as Row[], prefs, state, reminders }),
-    [me, today, now, idx.openJobs, idx.openTasks, data.clients, data.stageTemplates, data.clientStages, data.comments, data.taskEvents, prefs, state, reminders]);
+  const src = useMemo(() => ({ me, today, now, jobs: idx.openJobs as Row[], tasks: idx.openTasks as Row[], clients: data.clients as Row[], stageTemplates: data.stageTemplates as Row[], clientStages: data.clientStages as Row[], comments: data.comments as Row[], taskEvents: data.taskEvents as Row[], allTasks: data.tasks as Row[], prefs, state, reminders }),
+    [me, today, now, idx.openJobs, idx.openTasks, data.clients, data.stageTemplates, data.clientStages, data.comments, data.taskEvents, data.tasks, prefs, state, reminders]);
   const all = useMemo(() => (me ? buildNudges(src) : []), [me, src]);
   const [error, setError] = useState("");
   const saveReminders = (list: Reminder[]) => saveSetting(remindersKeyFor(me), list);
