@@ -34,6 +34,7 @@ import { assigneeOf, ownerOf } from "../lib/jobBands";
 import { useJobCard } from "./appearanceKit";
 import { RemindMe } from "./nudgeKit";
 import { CommentThread, TaskPeople } from "./Comments";
+import { TaskTools } from "./TaskTools";
 import { eventsForChange, taskEventRow } from "../lib/work/clientActions";
 import { isEarlierPart } from "../lib/ctSplit";
 import { INVOICE_SERVICE, billedJobKey, invoiceJobFor, invoiceServiceRow, isInvoiceJob, readAmount } from "../lib/invoicing";
@@ -1337,6 +1338,7 @@ export const TASK_TYPES = ["Advisory", "Client work", "Practice", "Admin", "Othe
 function TaskPanel({ taskKey, clientKey, plannedDate, startTime, projectKey, onClose }: { taskKey?: string; clientKey?: string; plannedDate?: string; startTime?: string; projectKey?: string; onClose: () => void }) {
   const { data, update, create, user } = useData();
   const existing = taskKey ? data.tasks.find((t) => t.Key === taskKey) : undefined;
+  const editor = useEditor();
   const [draft, setDraft] = useState<Row>({ Type: clientKey ? "Client work" : "Practice", ClientKey: clientKey, PlannedDate: plannedDate, StartTime: startTime, ProjectKey: projectKey });
   const [finishing, setFinishing] = useState(false);
   const [took, setTook] = useState("");
@@ -1399,6 +1401,7 @@ function TaskPanel({ taskKey, clientKey, plannedDate, startTime, projectKey, onC
           </div>
         )}
         <TaskPeople task={existing} save={save} />
+        <TaskTools task={existing} save={save} onClose={onClose} onOpen={(key) => window.setTimeout(() => editor.open({ kind: "task", key }), 0)} />
         <CommentThread kind="task" entityKey={String(existing.Key)} clientKey={String(existing.ClientKey || "")} />
       </Drawer>
     );

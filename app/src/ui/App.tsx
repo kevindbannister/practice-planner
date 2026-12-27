@@ -56,7 +56,7 @@ import { NotificationWatcher } from "./PopupNotifications";
 import { NudgeBell, NudgeRunner } from "./nudgeKit";
 import { UpdateNotice } from "./UpdateNotice";
 import { engagementAlerts, readEngagementSettings } from "../lib/engagements";
-import { SearchButton } from "./Search";
+import { KeyboardShortcuts, SearchButton } from "./Search";
 import { readSetting } from "./data";
 import { aiDefaults } from "../lib/ai";
 import { FilesHub } from "./FilesHub";
@@ -401,6 +401,7 @@ function TopBar({ section, routeKey, demo, ready, scrolls = false }: { section: 
         <div className="bar-actions" id="bar-actions">
           <div className="bar-actions-in">
           {ready && <SearchButton />}
+          {ready && <KeyboardShortcuts />}
           {ready && <Alerts />}
           {ready && (
             <>

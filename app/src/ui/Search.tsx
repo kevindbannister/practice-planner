@@ -9,6 +9,15 @@ import { Icon, IconName, go } from "./bits";
 import { useData, useIndex } from "./data";
 import { useEditor } from "./Editors";
 import { matchScore } from "./searchScore";
+import { SHORTCUT_HELP, ShortcutAction, ignoreKey, keyAction, matchCommands } from "../lib/shortcuts";
+
+/** Carry out a shortcut or command: go to a page, start a task, open search or the list of shortcuts. */
+export function runShortcut(a: ShortcutAction, open: ReturnType<typeof useEditor>["open"]) {
+  if ("go" in a) { window.location.hash = a.go.slice(1); return; }
+  if (a.do === "newTask") open({ kind: "task" });
+  else if (a.do === "search") window.dispatchEvent(new Event("pp-search"));
+  else if (a.do === "help") window.dispatchEvent(new Event("pp-shortcuts"));
+}
 
 type Hit = { key: string; group: string; icon: IconName; title: string; sub: string; score: number; open: () => void };
 
@@ -23,8 +32,10 @@ export function SearchButton() {
         setOpen(true);
       }
     };
+    const onAsk = () => setOpen(true);
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("pp-search", onAsk);
+    return () => { window.removeEventListener("keydown", onKey); window.removeEventListener("pp-search", onAsk); };
   }, []);
   return (
     <>
@@ -49,8 +60,9 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
   useEffect(() => input.current?.focus(), []);
 
   const hits = useMemo((): Hit[] => {
-    const words = norm(q).split(/\s+/).filter(Boolean);
-    if (!words.length) return [];
+    const words = norm(q).replace(/^>\s*/, "").split(/\s+/).filter(Boolean);
+    const cmds: Hit[] = matchCommands(q).map((c, i) => ({ key: `x-${c.key}`, group: "Commands", icon: "right", title: c.title, sub: c.sub, score: 1000 - i, open: () => runShortcut(c.action, open) }));
+    if (q.trim().startsWith(">") || !words.length) return cmds;
     const client = (k?: unknown) => idx.clientByKey.get(String(k || ""))?.Title || "";
     const out: Hit[] = [];
     const add = (h: Omit<Hit, "score">, other: string) => {
@@ -83,7 +95,8 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
         sub: fmtDate(String(m.When || "").slice(0, 10), { weekday: true }),
         open: () => go(`/comms/meetings/${encodeURIComponent(String(m.Key))}`) }, `${name} ${m.Summary || ""} ${m.Notes || ""} ${m.Agenda || ""} ${m.Decisions || ""} ${m.Actions || ""}`);
     }
-    const order = ["Clients", "Jobs", "Tasks", "Letters and emails", "Meetings and calls"];
+    out.push(...cmds);
+    const order = ["Commands", "Clients", "Jobs", "Tasks", "Letters and emails", "Meetings and calls"];
     // best matches first within each group, a few per group
     return order.flatMap((g) => out.filter((h) => h.group === g).sort((a, b) => b.score - a.score || a.title.localeCompare(b.title)).slice(0, g === "Clients" ? 8 : 6));
   }, [q, data, idx, open]);
@@ -139,9 +152,49 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
             </li>
           ))}
           {q.trim() && !hits.length && <li className="muted" style={{ padding: 16 }}>Nothing matches "{q}".</li>}
-          {!q.trim() && <li className="muted" style={{ padding: 16, fontSize: 13 }}>Type a client's name, a company number, a contact, or words from a letter or meeting notes.</li>}
+          {!q.trim() && <li className="muted" style={{ padding: 16, fontSize: 13 }}>Type a client's name, a company number, a contact, or words from a letter or meeting notes. Type <kbd>&gt;</kbd> for commands, such as New task or Go to Jobs.</li>}
         </ul>
       </div>
     </div>
+  );
+}
+
+/** Single-key shortcuts anywhere in the app (not while typing): N new task, / search, G then a letter to go to a page, ? for the list. */
+export function KeyboardShortcuts() {
+  const { open } = useEditor();
+  const [help, setHelp] = useState(false);
+  const pending = useRef({ key: "", at: 0 });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || ignoreKey(e)) return;
+      if (document.querySelector(".search-wrap, .kb-wrap")) return; // a dialog is open: its own keys apply
+      const was = Date.now() - pending.current.at < 1500 ? pending.current.key : "";
+      const r = keyAction(was, e.key);
+      pending.current = { key: r.pending, at: Date.now() };
+      if (!r.action) { if (r.pending) e.preventDefault(); return; }
+      e.preventDefault();
+      if ("do" in r.action && r.action.do === "help") setHelp(true); else runShortcut(r.action, open);
+    };
+    const onAsk = () => setHelp(true);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("pp-shortcuts", onAsk);
+    return () => { window.removeEventListener("keydown", onKey); window.removeEventListener("pp-shortcuts", onAsk); };
+  }, [open]);
+  useEffect(() => {
+    if (!help) return;
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setHelp(false);
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [help]);
+  if (!help) return null;
+  return createPortal(
+    <div className="search-wrap kb-wrap" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && setHelp(false)}>
+      <div className="search-dialog kb-dialog" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts">
+        <div className="kb-head"><h2>Keyboard shortcuts</h2><button type="button" className="linkbtn" onClick={() => setHelp(false)}>Close</button></div>
+        <p className="muted">Single keys work when you're not typing in a box.</p>
+        <table className="kb-table"><tbody>{SHORTCUT_HELP.map(([k, what]) => <tr key={k}><td>{k.split(/( then | or )/).map((p, i) => (p === " then " || p === " or " ? <span key={i} className="muted">{p}</span> : <kbd key={i}>{p}</kbd>))}</td><td>{what}</td></tr>)}</tbody></table>
+      </div>
+    </div>,
+    document.body,
   );
 }
