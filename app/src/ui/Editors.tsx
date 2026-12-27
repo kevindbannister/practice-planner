@@ -33,6 +33,7 @@ import { useStaff } from "./staffKit";
 import { assigneeOf, ownerOf } from "../lib/jobBands";
 import { useJobCard } from "./appearanceKit";
 import { RemindMe } from "./nudgeKit";
+import { CommentThread } from "./Comments";
 import { isEarlierPart } from "../lib/ctSplit";
 import { INVOICE_SERVICE, billedJobKey, invoiceJobFor, invoiceServiceRow, isInvoiceJob, readAmount } from "../lib/invoicing";
 
@@ -602,6 +603,7 @@ function JobPanel({ jobKey, onClose, start }: { jobKey: string; onClose: () => v
           )}
         </section>
       )}
+      <CommentThread kind="job" entityKey={String(job.Key)} clientKey={String(job.ClientKey || "")} />
     </Drawer>
   );
 
@@ -844,6 +846,7 @@ function JobPanel({ jobKey, onClose, start }: { jobKey: string; onClose: () => v
           <CustomValuesEditor kind="job" entityKey={job.Key} clientKey={job.ClientKey} />
         </div>
       </details>
+      <CommentThread kind="job" entityKey={String(job.Key)} clientKey={String(job.ClientKey || "")} />
     </Drawer>
   );
 
@@ -1047,6 +1050,7 @@ function JobPanel({ jobKey, onClose, start }: { jobKey: string; onClose: () => v
         )}
       </div>
       </div>
+      <CommentThread kind="job" entityKey={String(job.Key)} clientKey={String(job.ClientKey || "")} />
     </Drawer>
   );
 }
@@ -1389,6 +1393,7 @@ function TaskPanel({ taskKey, clientKey, plannedDate, startTime, projectKey, onC
             <button type="button" className="btn" onClick={() => save({ Status: "Open", CompletedDate: "" })}>Reopen</button>
           </div>
         )}
+        <CommentThread kind="task" entityKey={String(existing.Key)} clientKey={String(existing.ClientKey || "")} />
       </Drawer>
     );
   }

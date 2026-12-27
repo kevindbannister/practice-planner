@@ -114,8 +114,8 @@ What ClickUp and Monday.com do for tasks that the app doesn't, chosen for an acc
 | Custom statuses for each type of work | Both | Instead of the fixed set. |
 | Duplicate, move and merge tasks | ClickUp | Keeping both histories on a merge. |
 | Keyboard shortcuts and a command bar | Both | |
-| Your own dashboards from widgets | Monday.com | For yourself or shared with the practice. |
-| Team workload across jobs and tasks | Monday.com workload view | Hours against capacity; drag to rebalance. |
+| Your own dashboards from widgets | Monday.com | **Later.** For yourself or shared with the practice. |
+| Team workload across jobs and tasks | Monday.com workload view | **Later.** Hours against capacity; drag to rebalance. |
 
 **Already covered by the app:** list, board, timeline, calendar and mind map views; saved views; subtasks; checklists; dependencies; repeating tasks; time tracking; custom fields; tags; change history; bulk changes with undo; templates; quick and voice capture; notifications with buttons (V45.54).
 
@@ -143,5 +143,6 @@ Codebase includes substantial modules for planning, client lifecycle, accounts, 
 - 2026-12-10: Build Focus mode parts 2–5 and personal box names; the leaderboard is opt-in per person and shows only this week's points.
 - 2026-12-15: Add the **AI assistant with memory and voice** as Planned. Work first; private tasks only for personal use; any recording device feeds one voice inbox; build waits for an approved specification.
 - 2026-12-17: Add **HMRC VAT deadlines sync** as Planned, not started (read-only; waits until the practice asks for it to be built).
+- 2026-12-27: Build the combined inbox and the rest of Working together on tasks now; **your own dashboards** and **team workload** stay on the roadmap for later.
 - 2026-12-27: Add the **Combined inbox** (in the style of Akiflow) and **Working together on tasks** (features chosen from a ClickUp and Monday.com comparison) as Planned, under Practice Workflow. Nothing built yet.
 - 2026-12-09: Add **Focus mode (ADHD)** as a per-person option under Practice Workflow; points stay private and are never used to judge performance.

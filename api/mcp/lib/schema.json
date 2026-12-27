@@ -5987,6 +5987,81 @@
    ]
   },
   {
+   "key": "Comments",
+   "displayName": "PP Comments",
+   "description": "staff comments on tasks and jobs, with @mentions (internal only)",
+   "columns": [
+    {
+     "name": "Key",
+     "type": "text"
+    },
+    {
+     "name": "PracticeId",
+     "type": "text"
+    },
+    {
+     "name": "Kind",
+     "type": "text"
+    },
+    {
+     "name": "EntityKey",
+     "type": "text"
+    },
+    {
+     "name": "ClientKey",
+     "type": "text"
+    },
+    {
+     "name": "Body",
+     "type": "note"
+    },
+    {
+     "name": "Mentions",
+     "type": "text"
+    },
+    {
+     "name": "AssignedTo",
+     "type": "text"
+    },
+    {
+     "name": "Resolved",
+     "type": "text"
+    },
+    {
+     "name": "ResolvedBy",
+     "type": "text"
+    },
+    {
+     "name": "ResolvedOn",
+     "type": "text"
+    },
+    {
+     "name": "SeenBy",
+     "type": "note"
+    },
+    {
+     "name": "Files",
+     "type": "note"
+    },
+    {
+     "name": "Created",
+     "type": "text"
+    },
+    {
+     "name": "CreatedBy",
+     "type": "text"
+    },
+    {
+     "name": "Edited",
+     "type": "text"
+    },
+    {
+     "name": "Withdrawn",
+     "type": "text"
+    }
+   ]
+  },
+  {
    "key": "CustomValues",
    "displayName": "PP Custom Values",
    "description": "values of the practice's own fields on clients and jobs",

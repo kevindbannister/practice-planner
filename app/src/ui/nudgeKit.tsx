@@ -11,12 +11,13 @@ import { readSetting, useData, useIndex } from "./data";
 import { useEditor } from "./Editors";
 import { useTaskChanges } from "./taskKit";
 import { useRoute } from "./bits";
+import { resolvePatch, seenPatch, toComment } from "../lib/comments";
 
 const say = (e: unknown) => (e instanceof Error && e.message ? e.message : "That didn't save. Try again.");
 
 /** This person's nudges, their choices and reminders, and what each button does. */
 export function useNudges() {
-  const { data, user, saveSetting } = useData();
+  const { data, user, saveSetting, update } = useData();
   const idx = useIndex();
   const { open } = useEditor();
   const tasks = useTaskChanges();
@@ -27,8 +28,8 @@ export function useNudges() {
   const prefs = useMemo(() => readNudgePrefs(readSetting(data.settings, prefsKeyFor(me))), [data.settings, me]);
   const state = useMemo(() => readNudgeState(readSetting(data.settings, stateKeyFor(me))), [data.settings, me]);
   const reminders = useMemo(() => readReminders(readSetting(data.settings, remindersKeyFor(me))), [data.settings, me]);
-  const src = useMemo(() => ({ me, today, now, jobs: idx.openJobs as Row[], tasks: idx.openTasks as Row[], clients: data.clients as Row[], stageTemplates: data.stageTemplates as Row[], clientStages: data.clientStages as Row[], prefs, state, reminders }),
-    [me, today, now, idx.openJobs, idx.openTasks, data.clients, data.stageTemplates, data.clientStages, prefs, state, reminders]);
+  const src = useMemo(() => ({ me, today, now, jobs: idx.openJobs as Row[], tasks: idx.openTasks as Row[], clients: data.clients as Row[], stageTemplates: data.stageTemplates as Row[], clientStages: data.clientStages as Row[], comments: data.comments as Row[], taskEvents: data.taskEvents as Row[], prefs, state, reminders }),
+    [me, today, now, idx.openJobs, idx.openTasks, data.clients, data.stageTemplates, data.clientStages, data.comments, data.taskEvents, prefs, state, reminders]);
   const all = useMemo(() => (me ? buildNudges(src) : []), [me, src]);
   const [error, setError] = useState("");
   const saveReminders = (list: Reminder[]) => saveSetting(remindersKeyFor(me), list);
@@ -41,6 +42,13 @@ export function useNudges() {
       else if (b.act === "stage" && n.open) open({ kind: "job", key: n.open.key, start: "stage" });
       else if (b.act === "task" && n.open) await tasks.done(n.open.key);
       else if (b.act === "reminderDone" && n.reminderId) await saveReminders(reminders.map((r) => (r.id === n.reminderId ? { ...r, done: true } : r)));
+      else if ((b.act === "seen" || b.act === "resolve") && n.commentKey) {
+        const row = (data.comments as Row[]).find((r) => r.Key === n.commentKey); if (!row) return;
+        const c = toComment(row);
+        const patch = b.act === "seen" ? seenPatch(c, me) : resolvePatch(c, me, new Date().toISOString());
+        if (patch && !("error" in patch)) await update("Comments", row, patch);
+      }
+      else if (b.act === "open") openNudge(n);
       else if (b.act === "snooze" || b.act === "clear") await saveSetting(stateKeyFor(me), answer(state, liveKeys(src), n.key, b.act, today, now));
     } catch (e) { setError(say(e)); }
   };
@@ -53,7 +61,7 @@ export function NudgeBell({ onNavigate }: { onNavigate: () => void }) {
   const n = useNudges();
   const [busy, setBusy] = useState("");
   if (!n.bell.length && !n.undo && !n.error) return null;
-  const press = async (x: Nudge, b: Button) => { setBusy(x.key); try { if (b.act === "finish" || b.act === "stage") onNavigate(); await n.act(x, b); } finally { setBusy(""); } };
+  const press = async (x: Nudge, b: Button) => { setBusy(x.key); try { if (b.act === "finish" || b.act === "stage" || b.act === "open") onNavigate(); await n.act(x, b); } finally { setBusy(""); } };
   return (
     <section className="nz" aria-label="For you">
       <div className="nz-h"><strong>For you</strong><span className="nz-n">{n.bell.length}</span><a href="#/actions?tab=notify" onClick={onNavigate} className="nz-set">Choose what you get</a></div>

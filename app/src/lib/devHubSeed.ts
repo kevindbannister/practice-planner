@@ -107,8 +107,8 @@ f("run.collab.files", "run.collab", "Files on the task", "Attach a file to the t
 f("run.collab.statuses", "run.collab", "Custom statuses", "Each type of work can have its own statuses (e.g. Drafted, Sent to client, Approved) instead of the fixed set.", [], { s: "PL" });
 f("run.collab.copy", "run.collab", "Duplicate, move and merge", "Copy a task with its subtasks and checklist; move it to another client or project; merge two that are the same piece of work, keeping both histories.", [], { s: "PL" });
 f("run.collab.keys", "run.collab", "Keyboard shortcuts and command bar", "Move through lists and change status, person or date from the keyboard.", [], { s: "PL" });
-f("run.collab.dashboards", "run.collab", "Your own dashboards", "Build a page from widgets (Monday.com dashboards): counts, charts and lists across jobs, tasks and clients, for yourself or shared with the practice.", [], { s: "PL" });
-f("run.collab.workload", "run.collab", "Team workload across jobs and tasks", "Each person's hours against their capacity, jobs and tasks together (Monday.com workload view); drag work to someone else to rebalance.", [], { s: "PL" });
+f("run.collab.dashboards", "run.collab", "Your own dashboards", "Build a page from widgets (Monday.com dashboards): counts, charts and lists across jobs, tasks and clients, for yourself or shared with the practice.", [], { s: "PL", notes: "Later: agreed 27 December 2026 to build this after the rest of the module." });
+f("run.collab.workload", "run.collab", "Team workload across jobs and tasks", "Each person's hours against their capacity, jobs and tasks together (Monday.com workload view); drag work to someone else to rebalance.", [], { s: "PL", notes: "Later: agreed 27 December 2026 to build this after the rest of the module." });
 f("run.plan.waiting", "run.plan", "Waiting for the client", "Stages where the work is with the client.", ["lib:waiting", "test:waiting"]);
 
 mod("run.actions", "run", "Action Centre", "Everything needing someone to act.", "P3");

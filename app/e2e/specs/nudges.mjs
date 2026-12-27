@@ -73,7 +73,7 @@ await closeBell();
 // choosing the types
 await page.goto(url('#/actions?tab=notify')); await page.waitForTimeout(2000);
 const table = page.locator('.nz-table');
-check('the types table shows', await table.count() === 1 && await table.locator('tbody tr:not(.nz-g)').count() === 5);
+check('the types table shows', await table.count() === 1 && await table.locator('tbody tr:not(.nz-g)').count() === 8);
 check('reminders are always in the bell', await page.locator('input[aria-label="My reminders in the bell"]').isDisabled());
 await page.screenshot({ path: `${base}/nudges/settings.png` });
 const missedBox = page.locator('input[aria-label="Deadline missed in the bell"]');

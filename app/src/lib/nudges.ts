@@ -9,23 +9,27 @@ import { daysBetween, fmtDate, isOnHold, isOpen } from "./domain";
 import { assigneeOf, ownerOf } from "./jobBands";
 import { stageAt } from "./waiting";
 import { NotifyPrefs, Pop, inQuiet } from "./notify";
+import { Comment, forPerson } from "./comments";
 
-export type NudgeType = "dueSoon" | "dueMissed" | "stageMine" | "taskDue" | "reminder";
+export type NudgeType = "dueSoon" | "dueMissed" | "stageMine" | "taskDue" | "mention" | "assigned" | "watch" | "reminder";
 export const NUDGE_TYPES: { key: NudgeType; group: string; label: string; hint: string; locked?: boolean }[] = [
   { key: "dueSoon", group: "Deadlines", label: "Deadline coming up", hint: "Your jobs, at the days ahead you choose below" },
   { key: "dueMissed", group: "Deadlines", label: "Deadline missed", hint: "Once, the day after a job's deadline passes" },
   { key: "stageMine", group: "My work", label: "Stage handed to me", hint: "When a job reaches a stage you do" },
   { key: "taskDue", group: "My work", label: "Task due today", hint: "Tasks given to you, on the day they're due" },
+  { key: "mention", group: "Comments", label: "Someone @mentions me", hint: "In a comment on a task or a job" },
+  { key: "assigned", group: "Comments", label: "A comment assigned to me", hint: "Stays until you tick it off" },
+  { key: "watch", group: "My work", label: "A task I watch changes", hint: "Someone else changes a task you're watching or are one of the people on" },
   { key: "reminder", group: "Reminders I set", label: "My reminders", hint: "Always on: you asked for them", locked: true },
 ];
 
-export type Act = "finish" | "stage" | "task" | "snooze" | "clear" | "reminderDone";
+export type Act = "finish" | "stage" | "task" | "snooze" | "clear" | "reminderDone" | "seen" | "resolve" | "open";
 export type Button = { act: Act; label: string };
 export type Nudge = {
   key: string; type: NudgeType; title: string; body: string; clientName: string;
   /** what tapping the nudge itself opens */ open: { kind: "job" | "task"; key: string } | null;
   /** the answers offered, the most useful first (a pop-up shows the first two) */ buttons: Button[];
-  /** for the reminder buttons */ reminderId?: string; sortAt: string;
+  /** for the reminder buttons */ reminderId?: string; /** for the comment buttons */ commentKey?: string; /** the change events a watch nudge covers */ eventKeys?: string[]; sortAt: string;
 };
 
 export type Reminder = { id: string; jobKey?: string; taskKey?: string; clientKey: string; title: string; mode: "date" | "stage"; at?: string; stageNo?: number; stageName?: string; note: string; done?: boolean; created: string };
@@ -62,6 +66,7 @@ const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 export type NudgeSource = {
   me: string; today: string; /** local "YYYY-MM-DDTHH:MM" */ now: string;
   jobs: Row[]; tasks: Row[]; clients: Row[]; stageTemplates: Row[]; clientStages: Row[];
+  /** comments on tasks and jobs (lib/comments.ts), and task change events for watchers; optional */ comments?: Row[]; taskEvents?: Row[];
   prefs: NudgePrefs; state: NudgeState; reminders: Reminder[];
 };
 
@@ -104,6 +109,18 @@ export function buildNudges(src: NudgeSource): Nudge[] {
     if (!due || due > src.today || !same(str(t.Assignee), src.me) || ["Done", "Complete", "Cancelled"].includes(str(t.Status))) continue;
     const nm = clientName(t.ClientKey);
     out.push({ key: `task:${t.Key}:${due}`, type: "taskDue", title: `${nm ? `${nm}: ` : ""}${str(t.Title)}`, body: due === src.today ? "Due today." : `Was due ${fmtDate(due)}.`, clientName: nm, open: { kind: "task", key: str(t.Key) }, buttons: [{ act: "task", label: "Done" }, later], sortAt: due });
+  }
+  // comments: mentioned and not yet seen; assigned and not yet ticked off
+  if (src.comments?.length) {
+    const fc = forPerson(src.comments, src.me);
+    const whatOf = (c: Comment) => {
+      const row = c.kind === "job" ? src.jobs.find((j) => j.Key === c.entityKey) : src.tasks.find((t) => t.Key === c.entityKey);
+      const nm = clientName(c.clientKey || row?.ClientKey);
+      return { title: `${nm ? `${nm}: ` : ""}${str(row?.Title) || (c.kind === "job" ? "a job" : "a task")}`, nm };
+    };
+    const snip = (b: string) => (b.length > 160 ? `${b.slice(0, 157)}…` : b);
+    for (const c of fc.mentioned) { const w = whatOf(c); out.push({ key: `men:${c.key}`, type: "mention", title: `${c.createdBy} mentioned you · ${w.title}`, body: snip(c.body), clientName: w.nm, open: { kind: c.kind, key: c.entityKey }, buttons: [{ act: "seen", label: "Seen" }, { act: "open", label: "Reply" }], commentKey: c.key, sortAt: c.created.slice(0, 10) }); }
+    for (const c of fc.assigned) { const w = whatOf(c); out.push({ key: `asg:${c.key}`, type: "assigned", title: `${c.createdBy} asked you · ${w.title}`, body: snip(c.body), clientName: w.nm, open: { kind: c.kind, key: c.entityKey }, buttons: [{ act: "resolve", label: "Done" }, later], commentKey: c.key, sortAt: c.created.slice(0, 10) }); }
   }
   for (const r of src.reminders) {
     if (r.done) continue;

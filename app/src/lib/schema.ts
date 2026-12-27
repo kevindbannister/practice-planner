@@ -18,7 +18,7 @@ export type ListKey =
   | "Authorisations" | "HmrcAuthorisations" | "HmrcAuthEvents" | "Settings" | "CHFlags" | "Communications" | "TaxPayments" | "Meetings" | "MeetingNotes" | "WorkingPapers" | "PaperLines" | "Projects" | "DocTemplates" | "DocVersions" | "Documents" | "Activities"
   | "ChecklistTemplates" | "ChecklistVersions" | "Checklists" | "ChecklistItems" | "ChecklistNotes" | "ChecklistLog"
   | "Leads" | "Opportunities" | "SalesLog" | "Proposals" | "ProposalVersions" | "Engagements" | "Onboardings" | "FeeHistory" | "FeeCharges" | "ClientCosts" | "Actions"
-  | "TimeEvents" | "Dependencies" | "DependencyEvents" | "TaskEvents" | "DependencyTemplates" | "TemplateDecisions" | "CoSecEvents" | "CoSecTransactions" | "CoSecOfficers" | "CoSecPscs" | "CoSecShares" | "CoSecShareClasses" | "Clearances" | "Registrations" | "AmlAssessments" | "AmlRecords" | "FormTemplates" | "FormRequests" | "CoSecProfiles" | "CoSecLedger" | "CoSecImports" | "CoSecCertificates" | "CoSecDividends" | "CoSecAccounts" | "AdvisoryPlans" | "JobTime" | "PlanSessions" | "PlanEvents" | "CustomValues" | "BillingLinks" | "BillingChases" | "ComplianceLog" | "Obligations" | "TaxPlans" | "PayrollSchemes" | "PayrollPeople" | "PayYears" | "PayRuns" | "RtiSubmissions" | "HmrcFilings" | "HmrcFilingLog"
+  | "TimeEvents" | "Dependencies" | "DependencyEvents" | "TaskEvents" | "Comments" | "DependencyTemplates" | "TemplateDecisions" | "CoSecEvents" | "CoSecTransactions" | "CoSecOfficers" | "CoSecPscs" | "CoSecShares" | "CoSecShareClasses" | "Clearances" | "Registrations" | "AmlAssessments" | "AmlRecords" | "FormTemplates" | "FormRequests" | "CoSecProfiles" | "CoSecLedger" | "CoSecImports" | "CoSecCertificates" | "CoSecDividends" | "CoSecAccounts" | "AdvisoryPlans" | "JobTime" | "PlanSessions" | "PlanEvents" | "CustomValues" | "BillingLinks" | "BillingChases" | "ComplianceLog" | "Obligations" | "TaxPlans" | "PayrollSchemes" | "PayrollPeople" | "PayYears" | "PayRuns" | "RtiSubmissions" | "HmrcFilings" | "HmrcFilingLog"
   | "PortalUsers" | "PortalAccess" | "PortalAudit" | "PortalInvites" | "PortalDocuments" | "PortalSigning" | "PortalIdentity" | "PortalRequests" | "PortalMessages" | "PortalChanges" | "PortalNotices" | "PortalReminders" | "PortalSettings" | "PortalProposals"
   | "FilingConfig" | "FilingDevices" | "FilingJobs" | "FilingItems" | "FilingAudit";
 
@@ -522,6 +522,12 @@ export const LISTS: ListDef[] = [
     // Append-only: status changes, submissions, verifications, chases and reassignments on tasks (client actions especially). Never edited or deleted.
     key: "TaskEvents", displayName: "PP Task History", description: "Practice Planner: the permanent history of changes to tasks (never edited)",
     columns: [t("Key", true), t("PracticeId", true), t("TaskKey", true), t("EventType"), t("Created"), t("CreatedBy"), t("Before"), t("After"), note("Reason")],
+  },
+  {
+    // Comments on a task or a job, for the practice's own staff only (never shown in the client portal). Mentions are the names @mentioned;
+    // AssignedTo makes the comment something that person must tick off. A comment is never deleted: its author can withdraw it (Withdrawn), which keeps the row.
+    key: "Comments", displayName: "PP Comments", description: "Practice Planner: staff comments on tasks and jobs, with @mentions (internal only)",
+    columns: [t("Key", true), t("PracticeId", true), t("Kind", true), t("EntityKey", true), t("ClientKey", true), note("Body"), t("Mentions"), t("AssignedTo", true), t("Resolved"), t("ResolvedBy"), t("ResolvedOn"), note("SeenBy"), note("Files"), t("Created"), t("CreatedBy"), t("Edited"), t("Withdrawn")],
   },
   {
     // Values of the practice's own custom fields, one row per client or job. Json maps field key to value. The fields themselves are the Settings key custom-fields.
