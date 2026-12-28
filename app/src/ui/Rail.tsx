@@ -1,7 +1,7 @@
 // The left rail: workspace switch at the top, the workspace's pages as icon-over-label items, pages with several views open a panel beside them.
 import { VERSION } from "../version";
 import { favouritesIn, menuHref, sectionOf, useMenuPrefs } from "../lib/menuPrefs";
-import { Icon, IconName, useRoute } from "./bits";
+import { Icon, IconName, VIEW_BUTTONS, useRoute } from "./bits";
 import { goToMode } from "./navPrefs";
 import { useClientHref } from "./WorkClientBar";
 import { modeModules } from "./AreaMenu";
@@ -40,6 +40,8 @@ export function Rail({ section, mode, kind, chase, at, look }: { section: string
   useEffect(() => { if (!peek) return; const f = (e: KeyboardEvent) => { if (e.key === "Escape") setPeek(null); }; window.addEventListener("keydown", f); return () => window.removeEventListener("keydown", f); }, [peek]);
   const peeked = peek ? navItem(peek) : undefined;
   const spot = peeked ? locate(parts) : undefined;
+  const btns = peeked ? VIEW_BUTTONS[peeked.key] : undefined;
+  const lit = (key: string) => (peeked && spot?.item === peeked.key && spot.key === key ? "page" as const : undefined);
   const switcher = (
         <div className="lrail-modes" role="radiogroup" aria-label="Workspace">
         {MODES.map((m) => (
@@ -65,12 +67,22 @@ export function Rail({ section, mode, kind, chase, at, look }: { section: string
     </nav>
     {peeked && (
       <div className="lrail-peek" role="menu" aria-label={`${peeked.label} pages`} onMouseEnter={stay} onMouseLeave={close} onFocus={stay} onBlur={close}>
-        <a className="lrail-peek-head" href={peeked.to} role="menuitem"><Icon name={ICONS[peeked.key] || "list"} size={16} /><strong>{peeked.label}</strong></a>
-        {peeked.views.map((g) => (
+        <a className="lrail-peek-head" href={peeked.to} role="menuitem"><span className="rail-icon" aria-hidden="true"><Icon name={ICONS[peeked.key] || "list"} size={16} /></span><strong>{peeked.label}</strong></a>
+        {/* the same as the page list itself: the views as buttons, then the other pages under them */}
+        {btns && (
+          <div className="rail-btns lrail-peek-btns" role="group" aria-label={`${peeked.label} views`}>
+            {peeked.views.flatMap((g) => g.items).filter((o) => btns[o.key]).map((o) => (
+              <a key={o.key} role="menuitem" className="rail-btn" href={o.to} aria-current={lit(o.key)}>
+                <Icon name={btns[o.key]} size={15} /><span>{o.label}</span>
+              </a>
+            ))}
+          </div>
+        )}
+        {peeked.views.map((g) => ({ ...g, items: btns ? g.items.filter((o) => !btns[o.key]) : g.items })).filter((g) => g.items.length).map((g) => (
           <div key={g.label} className="lrail-peek-group">
             {g.items.length > 1 && <div className="lrail-peek-label">{g.label}</div>}
             {g.items.map((o) => (
-              <a key={o.key} role="menuitem" className="lrail-peek-link" href={o.to} aria-current={spot?.item === peeked.key && spot.key === o.key ? "page" : undefined}>{o.label}</a>
+              <a key={o.key} role="menuitem" className="lrail-peek-link" href={o.to} aria-current={lit(o.key)}>{o.label}</a>
             ))}
           </div>
         ))}

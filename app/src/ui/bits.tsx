@@ -214,7 +214,7 @@ export type TabGroup = { label: string; items: TabItem[] };
 /** Two rows of tabs: the main row has a handful of groups, and the row under it has the views in the group you're in (shown only when the group has more than one).
  *  Every view keeps its own address, so older links and bookmarks still land on the right screen. */
 /** Sections whose views are ways of looking at the same thing: shown as a block of buttons rather than a list of pages. */
-const VIEW_BUTTONS: Record<string, Record<string, IconName>> = {
+export const VIEW_BUTTONS: Record<string, Record<string, IconName>> = {
   jobs: { list: "list", board: "layout", workload: "clients" },
   // the Tasks views are buttons; Projects, Done and Notes stay as pages listed under them
   tasks: { tasks: "list", board: "layout", timeline: "chart", map: "spark" },

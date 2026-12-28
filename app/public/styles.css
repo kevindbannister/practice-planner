@@ -9614,3 +9614,7 @@ html[data-look3] #root .sh-bar i { border-radius: 3px !important; background: va
   .sx-hit { padding: 11px 8px; }
   .sx-esc kbd { display: none; } .sx-cancel { display: inline; color: var(--blue-ink); font-weight: 600; font-size: 15px; }
 }
+/* V45.63: the panel that opens on hovering the left menu matches the page list itself: views as buttons, the head's icon in a box */
+.lrail-peek .rail-btns.lrail-peek-btns { margin: 2px 0 8px; }
+.lrail-peek .lrail-peek-head .rail-icon { width: 24px; height: 24px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; background: var(--line-2); box-shadow: none; flex: none; }
+.lrail-peek .lrail-peek-head strong { font-size: 15px; font-weight: 700; }
