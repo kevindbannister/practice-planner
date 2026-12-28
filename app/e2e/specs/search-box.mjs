@@ -1,0 +1,67 @@
+// The search box: with a preview by default, or Spotlight (chosen in Settings > Appearance). Recent items, quick actions,
+// filter chips, a client's jobs under it, buttons that only open things, and a full screen on a phone.
+import { boot, url } from '../harness.mjs';
+const results = []; const check = (n, ok, x = '') => results.push(`${ok ? 'PASS' : 'FAIL'} ${n}${x ? ` — ${x}` : ''}`);
+const { b, page, errs, base } = await boot({ width: 1440, height: 900 });
+const sx = page.locator('.sx');
+const openSearch = async () => { await page.locator('button.search-btn').click(); await page.waitForTimeout(500); };
+await page.goto(url('#/')); await page.waitForTimeout(2500);
+await openSearch();
+check('the icon opens the search box, with a preview by default', await sx.count() === 1 && await page.locator('.sx-pane').count() === 1 && await sx.getAttribute('data-style') === 'preview', `${await sx.count()} ${await page.locator('.sx-pane').count()} ${await sx.getAttribute('data-style').catch(()=>'?')}`);
+check('before typing: quick actions, and late work', await page.locator('.sx-quick').count() === 4 && await page.locator('.sx-gh', { hasText: /^Late/ }).count() === 1);
+check('the preview shows the selected late job', (await page.locator('.sx-pv h3').innerText()).length > 0 && await page.locator('.sx-pv-acts button').count() >= 2);
+await page.screenshot({ path: `${base}/search-preview-empty.png` });
+await page.locator('.sx-field input').fill('acme'); await page.waitForTimeout(500);
+const chips = (await page.locator('.sx-chip').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
+check('filter chips with counts, empty ones hidden', chips.length >= 3 && chips.length < 7 && /^All ?\d+$/.test(chips[0]) && /^Clients ?1$/.test(chips[1]), chips.join('|'));
+check('the client comes first, with its open jobs under it', /Acme/.test(await page.locator('.sx-hit').first().innerText()) && await page.locator('.sx-hit.child').count() >= 1 && await page.locator('.sx-more').count() === 1);
+check('the words typed are picked out', await page.locator('.sx-hit').first().locator('.sx-title b', { hasText: /acme/i }).count() === 1);
+check('a client\'s jobs show their period, not just the service', /·/.test(await page.locator('.sx-hit.child').first().innerText()));
+const pv = await page.locator('.sx-pv').innerText();
+check('the preview shows the client: deadlines and buttons', /Next deadlines/.test(pv) && /Open client/.test(pv) && /New task/.test(pv) && /Draft email/.test(pv));
+check('late jobs carry a chip', await page.locator('.sx-tag.late').count() >= 1);
+await page.screenshot({ path: `${base}/search-preview-acme.png` });
+await page.keyboard.press('ArrowDown'); await page.waitForTimeout(200);
+check('↓ moves to the job, and the preview follows', /Deadline|Stage|Period/.test(await page.locator('.sx-pv').innerText()));
+await page.keyboard.press('Tab'); await page.waitForTimeout(300);
+check('Tab moves to the next filter', (await page.locator('.sx-chip[aria-pressed="true"]').innerText()).startsWith('Clients'));
+await page.keyboard.press('Tab'); await page.waitForTimeout(300);
+const jobsOnly = await page.locator('.sx-gh').allInnerTexts();
+check('Jobs shows only jobs, all of them', jobsOnly.length === 1 && /Jobs/.test(jobsOnly[0]) && await page.locator('.sx-hit').count() >= 4, jobsOnly.join('|'));
+await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Shift+Tab'); await page.waitForTimeout(300);
+await page.keyboard.press('Enter'); await page.waitForTimeout(1200);
+check('Enter opens the client', /#\/clients\//.test(page.url()));
+await openSearch();
+check('it remembers what you opened', await page.locator('.sx-gh', { hasText: 'Recent' }).count() === 1 && /Acme/.test(await page.locator('.sx-group').first().innerText()));
+await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+check('Esc closes it', await sx.count() === 0);
+// switch to Spotlight in Settings
+await page.goto(url('#/settings/appearance')); await page.waitForTimeout(1800);
+const card = page.locator('[data-card="search-style"]');
+check('Settings > Appearance has the search choice', await card.count() === 1 && await card.locator('input[type=radio]').count() === 2);
+await card.locator('label', { hasText: 'Spotlight' }).click(); await page.waitForTimeout(1200);
+const saved = await page.evaluate(() => window.__fakeGraph.state.lists.find((x) => x.displayName === 'PP Settings').items.map((i) => i.fields).find((f) => String(f.Key).startsWith('search.style.')));
+check('it saves straight away, to your account', saved && JSON.parse(saved.Value) === 'spotlight', JSON.stringify(saved && saved.Value));
+await openSearch();
+check('the icon now opens Spotlight: no preview', await sx.getAttribute('data-style') === 'spotlight' && await page.locator('.sx-pane').count() === 0);
+await page.locator('.sx-field input').fill('acme'); await page.waitForTimeout(500);
+const acts = await page.locator('.sx-hit.on .sx-ab').allInnerTexts();
+check('the selected row has its buttons', acts.join('|') === 'Open|New task|New job', acts.join('|'));
+await page.screenshot({ path: `${base}/search-spotlight-acme.png` });
+await page.locator('.sx-hit.on .sx-ab', { hasText: 'New task' }).click(); await page.waitForTimeout(900);
+check('New task opens a task form, nothing is sent', await page.locator('.drawer').count() === 1 && await sx.count() === 0);
+await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+// > commands
+await openSearch(); await page.keyboard.type('>'); await page.waitForTimeout(300);
+check('> lists every command', await page.locator('.sx-gh', { hasText: 'Commands' }).count() === 1 && await page.locator('.sx-hit').count() > 8 && await page.locator('.sx-chip').count() === 0);
+await page.keyboard.press('Escape');
+// phone
+await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(600);
+await openSearch(); await page.locator('.sx-field input').fill('acme'); await page.waitForTimeout(500);
+const box = await sx.boundingBox();
+check('on a phone it fills the screen, with Cancel', box && box.width >= 389 && box.height >= 800 && await page.locator('.sx-cancel').isVisible());
+check('nothing is wider than the phone', await page.evaluate(() => { const d = document.querySelector('.sx'); return d.scrollWidth <= d.clientWidth + 1; }));
+await page.screenshot({ path: `${base}/search-phone.png` });
+check('no page errors', errs.length === 0, errs.slice(0, 3).join(' | '));
+console.log(results.join('\n'));
+await b.close();

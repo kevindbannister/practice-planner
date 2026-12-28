@@ -17,6 +17,8 @@ import { Icon } from "./bits";
 import { useData } from "./data";
 import { useStaff } from "./staffKit";
 import { ThemeChoice } from "./theme";
+import { useSearchStyle } from "./Search";
+import { SEARCH_STYLES } from "../lib/searchModel";
 
 type Mine = { workView: WorkViewChoice; theme: ThemeChoice; palette: PaletteChoice; sideMenu: SideChoice; railColour: RailColour; tips: boolean; rail: boolean; railAt: RailModesAt; railLook: RailLook; phoneMenu: PhoneMenu };
 
@@ -157,6 +159,8 @@ export function AppearanceSettings() {
           </div>
         </section>
 
+        <SearchStyleCard onSaved={say} />
+
         <section className="card ap-card" aria-labelledby="ap-look-h">
           <h2 id="ap-look-h">Practice look</h2>
           <p className="muted ap-lead">
@@ -247,5 +251,33 @@ function Swatches({ name, list, value, onPick, wide = false }: { name: string; l
         </label>
       ))}
     </div>
+  );
+}
+
+/** Which search box opens from the magnifier or Ctrl+K. Saved straight away, to your account. */
+function SearchStyleCard({ onSaved }: { onSaved: (t: string) => void }) {
+  const [style, setStyle] = useSearchStyle();
+  const [busy, setBusy] = useState(false);
+  const pick = async (s: typeof style) => {
+    if (s === style) return;
+    setBusy(true);
+    try { await setStyle(s); onSaved("Search style saved"); } finally { setBusy(false); }
+  };
+  return (
+    <section className="card ap-card" aria-labelledby="ap-search-h" data-card="search-style">
+      <h2 id="ap-search-h">Search</h2>
+      <p className="muted ap-lead">What opens when you click the magnifier or press Ctrl+K. Just for you; it saves as soon as you pick.</p>
+      <fieldset className="ap-field" disabled={busy}>
+        <legend>Search box</legend>
+        <div className="ap-choices ap-choices-1">
+          {SEARCH_STYLES.map(([k, label, hint]) => (
+            <label key={k} className={`ap-choice${style === k ? " on" : ""}`}>
+              <input type="radio" name="ap-search" checked={style === k} onChange={() => pick(k)} />
+              <span><strong>{label}</strong><span className="muted ap-choice-hint">{hint}</span></span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+    </section>
   );
 }

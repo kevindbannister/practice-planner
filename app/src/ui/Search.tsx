@@ -1,12 +1,15 @@
 // Search everything: clients, jobs, tasks, letters and emails, meetings. Opens from the top bar
 // or with Ctrl+K (⌘K on a Mac). Arrow keys to move, Enter to open, Esc to close.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { fmtDate } from "../lib/domain";
+import { Client, fmtDate, todayIso } from "../lib/domain";
+import { ownerOf } from "../lib/jobBands";
+import { Filter, FILTERS, Found, Kind, RECENT_KEY, Recent, SearchStyle, arrange, dueChip, highlight, nextFilter, pushRecent, readRecent, readSearchStyle, searchStyleKeyFor, snippet } from "../lib/searchModel";
+import type { Row as Row_ } from "../lib/schema";
 import { templateFor } from "../lib/meetings";
 import { plainText } from "../lib/richText";
 import { Icon, IconName, go } from "./bits";
-import { useData, useIndex } from "./data";
+import { readSetting, useData, useIndex } from "./data";
 import { useEditor } from "./Editors";
 import { matchScore } from "./searchScore";
 import { SHORTCUT_HELP, ShortcutAction, ignoreKey, keyAction, matchCommands } from "../lib/shortcuts";
@@ -19,9 +22,16 @@ export function runShortcut(a: ShortcutAction, open: ReturnType<typeof useEditor
   else if (a.do === "help") window.dispatchEvent(new Event("pp-shortcuts"));
 }
 
-type Hit = { key: string; group: string; icon: IconName; title: string; sub: string; score: number; open: () => void };
-
 const norm = (s: unknown) => String(s ?? "").toLowerCase();
+const ICON: Record<Kind, IconName> = { client: "clients", job: "list", task: "check", comm: "mail", meeting: "groups", command: "right" };
+
+/** Which search box this person uses (Settings, Appearance). With a preview unless they chose Spotlight. */
+export function useSearchStyle(): [SearchStyle, (s: SearchStyle) => Promise<void>] {
+  const { data, user, saveSetting } = useData();
+  const me = user || "";
+  const style = readSearchStyle(readSetting(data.settings, searchStyleKeyFor(me)));
+  return [style, async (s) => { await saveSetting(searchStyleKeyFor(me), s); }];
+}
 
 export function SearchButton() {
   const [open, setOpen] = useState(false);
@@ -49,112 +59,316 @@ export function SearchButton() {
   );
 }
 
+const QUICK: { key: string; title: string; icon: IconName; kbd?: string; action: ShortcutAction }[] = [
+  { key: "q-task", title: "New task", icon: "plus", kbd: "N", action: { do: "newTask" } },
+  { key: "q-inbox", title: "Inbox", icon: "mail", kbd: "G I", action: { go: "#/plan/inbox" } },
+  { key: "q-today", title: "Today's plan", icon: "plan", action: { go: "#/plan/today" } },
+  { key: "q-notify", title: "Notification settings", icon: "settings", action: { go: "#/actions?tab=notify" } },
+];
+
+type Row =
+  | { type: "hit"; id: string; found: Found; child?: boolean }
+  | { type: "more"; id: string; clientKey: string; count: number }
+  | { type: "quick"; id: string; q: (typeof QUICK)[number] };
+
 function SearchDialog({ onClose }: { onClose: () => void }) {
-  const { data } = useData();
+  const { data, user } = useData();
   const idx = useIndex();
   const { open } = useEditor();
+  const [style] = useSearchStyle();
   const [q, setQ] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
   const [at, setAt] = useState(0);
+  const [recent, setRecent] = useState<Recent[]>(() => { try { return readRecent(localStorage.getItem(RECENT_KEY)); } catch { return []; } });
   const input = useRef<HTMLInputElement>(null);
-  const listRef = useRef<HTMLUListElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   useEffect(() => input.current?.focus(), []);
+  const today = todayIso();
+  const client = (k?: unknown) => idx.clientByKey.get(String(k || ""))?.Title || "";
 
-  const hits = useMemo((): Hit[] => {
-    const words = norm(q).replace(/^>\s*/, "").split(/\s+/).filter(Boolean);
-    const cmds: Hit[] = matchCommands(q).map((c, i) => ({ key: `x-${c.key}`, group: "Commands", icon: "right", title: c.title, sub: c.sub, score: 1000 - i, open: () => runShortcut(c.action, open) }));
-    if (q.trim().startsWith(">") || !words.length) return cmds;
-    const client = (k?: unknown) => idx.clientByKey.get(String(k || ""))?.Title || "";
-    const out: Hit[] = [];
-    const add = (h: Omit<Hit, "score">, other: string) => {
-      const score = matchScore(words, h.title, other);
-      if (score) out.push({ ...h, score });
-    };
-    for (const c of data.clients) {
-      add({ key: `c-${c.Key}`, group: "Clients", icon: "clients", title: c.Title, sub: [c.Kind, c.CompanyNumber, [c.ContactFirst, c.ContactLast].filter(Boolean).join(" "), c.Email].filter(Boolean).join(" · "),
-        open: () => go(`/clients/${encodeURIComponent(c.Key)}`) },
-        `${c.CompanyNumber || ""} ${c.ContactFirst || ""} ${c.ContactPreferred || ""} ${c.ContactLast || ""} ${c.Email || ""} ${c.Phone || ""} ${c.Mobile || ""}`);
-    }
-    for (const j of idx.allOpenJobs) {
-      const name = client(j.ClientKey) || String(j.ClientName || "");
-      add({ key: `j-${j.Key}`, group: "Jobs", icon: "list", title: `${name}: ${idx.serviceName.get(j.ServiceKey || "") || j.Title}`,
-        sub: [j.PeriodEnd ? `period to ${fmtDate(j.PeriodEnd)}` : "", j.Deadline ? `due ${fmtDate(j.Deadline)}` : "", j.StageName].filter(Boolean).join(" · "),
-        open: () => open({ kind: "job", key: j.Key }) }, `${j.Title} ${j.CardNote || ""} ${j.Notes || ""}`);
-    }
-    for (const t of idx.allOpenTasks) {
-      add({ key: `t-${t.Key}`, group: "Tasks", icon: "check", title: t.Title, sub: [client(t.ClientKey), t.DueDate ? `due ${fmtDate(t.DueDate)}` : ""].filter(Boolean).join(" · "),
-        open: () => open({ kind: "task", key: t.Key }) }, `${client(t.ClientKey)} ${t.Notes || ""}`);
-    }
-    for (const m of data.comms) {
-      add({ key: `m-${m.Key}`, group: "Letters and emails", icon: m.Kind === "email" ? "mail" : "letter", title: String(m.Subject || "(no subject)"),
-        sub: [client(m.ClientKey), m.Kind === "email" ? "Email" : "Letter", fmtDate(String(m.Updated || m.Created || "").slice(0, 10))].filter(Boolean).join(" · "),
-        open: () => go(`/comms/${encodeURIComponent(String(m.Key))}`) }, `${client(m.ClientKey)} ${plainText(String(m.Body || ""))}`);
-    }
-    for (const m of data.meetings) {
-      const name = client(m.ClientKey);
-      add({ key: `g-${m.Key}`, group: "Meetings and calls", icon: "groups", title: `${templateFor(String(m.Template)).name}${name ? `: ${name}` : ""}`,
-        sub: fmtDate(String(m.When || "").slice(0, 10), { weekday: true }),
-        open: () => go(`/comms/meetings/${encodeURIComponent(String(m.Key))}`) }, `${name} ${m.Summary || ""} ${m.Notes || ""} ${m.Agenda || ""} ${m.Decisions || ""} ${m.Actions || ""}`);
-    }
-    out.push(...cmds);
-    const order = ["Commands", "Clients", "Jobs", "Tasks", "Letters and emails", "Meetings and calls"];
-    // best matches first within each group, a few per group
-    return order.flatMap((g) => out.filter((h) => h.group === g).sort((a, b) => b.score - a.score || a.title.localeCompare(b.title)).slice(0, g === "Clients" ? 8 : 6));
-  }, [q, data, idx, open]);
-
-  useEffect(() => setAt(0), [q]);
-  useEffect(() => {
-    listRef.current?.querySelector(`[data-i="${at}"]`)?.scrollIntoView({ block: "nearest" });
-  }, [at]);
-
-  const choose = (h?: Hit) => {
-    if (!h) return;
-    onClose();
-    h.open();
+  const jobFound = (j: (typeof idx.allOpenJobs)[number], score = 0): Found => {
+    const name = client(j.ClientKey) || String(j.ClientName || "");
+    return { kind: "job", key: String(j.Key), clientKey: String(j.ClientKey || ""), due: String(j.Deadline || "") || undefined, score,
+      title: `${name}: ${idx.serviceName.get(String(j.ServiceKey || "")) || j.Title}`,
+      short: `${idx.serviceName.get(String(j.ServiceKey || "")) || j.Title}${j.PeriodEnd ? ` · ${fmtDate(String(j.PeriodEnd))}` : ""}`,
+      sub: [j.PeriodEnd ? `period to ${fmtDate(String(j.PeriodEnd))}` : "", j.StageName].filter(Boolean).join(" · ") };
+  };
+  const clientFound = (c: Client, score = 0): Found => ({ kind: "client", key: c.Key, clientKey: c.Key, score, title: c.Title,
+    sub: [c.Kind, c.CompanyNumber, [c.ContactFirst, c.ContactLast].filter(Boolean).join(" "), c.Partner || c.Manager].filter(Boolean).join(" · ") });
+  const taskFound = (t: (typeof idx.allOpenTasks)[number], score = 0): Found => ({ kind: "task", key: String(t.Key), clientKey: String(t.ClientKey || ""), due: String(t.DueDate || "") || undefined, score,
+    title: String(t.Title || ""), sub: [client(t.ClientKey), t.AssignedUser].filter(Boolean).join(" · ") });
+  const commFound = (m: Row_, score = 0): Found => ({ kind: "comm", key: String(m.Key), clientKey: String(m.ClientKey || ""), score, title: String(m.Subject || "(no subject)"),
+    sub: [client(m.ClientKey), m.Kind === "email" ? "Email" : "Letter", fmtDate(String(m.Updated || m.Created || "").slice(0, 10))].filter(Boolean).join(" · ") });
+  const meetingFound = (m: Row_, score = 0): Found => {
+    const name = client(m.ClientKey);
+    return { kind: "meeting", key: String(m.Key), clientKey: String(m.ClientKey || ""), score, title: `${templateFor(String(m.Template)).name}${name ? `: ${name}` : ""}`,
+      sub: fmtDate(String(m.When || "").slice(0, 10), { weekday: true }) };
   };
 
+  const words = useMemo(() => norm(q).replace(/^>\s*/, "").split(/\s+/).filter(Boolean), [q]);
+  const commands = q.trim().startsWith(">");
+
+  const found = useMemo((): Found[] => {
+    const cmds: Found[] = matchCommands(q).map((c, i) => ({ kind: "command", key: c.key, title: c.title, sub: c.sub, score: 1000 - i }));
+    if (commands || !words.length) return cmds;
+    const out: Found[] = [...cmds];
+    const add = (f: Found, other: string) => { const score = matchScore(words, f.title, other); if (score) out.push({ ...f, score }); };
+    for (const c of data.clients) add(clientFound(c), `${c.CompanyNumber || ""} ${c.ContactFirst || ""} ${c.ContactPreferred || ""} ${c.ContactLast || ""} ${c.Email || ""} ${c.Phone || ""} ${c.Mobile || ""}`);
+    for (const j of idx.allOpenJobs) add(jobFound(j), `${j.Title} ${j.CardNote || ""} ${j.Notes || ""}`);
+    for (const t of idx.allOpenTasks) add(taskFound(t), `${client(t.ClientKey)} ${t.Notes || ""}`);
+    for (const m of data.comms) add(commFound(m), `${client(m.ClientKey)} ${plainText(String(m.Body || ""))}`);
+    for (const m of data.meetings) add(meetingFound(m), `${client(m.ClientKey)} ${m.Summary || ""} ${m.Notes || ""} ${m.Agenda || ""} ${m.Decisions || ""} ${m.Actions || ""}`);
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q, words, commands, data, idx]);
+
+  const jobsByClient = useMemo(() => {
+    const m = new Map<string, Found[]>();
+    for (const j of idx.allOpenJobs) { const k = String(j.ClientKey || ""); if (!m.has(k)) m.set(k, []); m.get(k)!.push(jobFound(j)); }
+    return m;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [idx]);
+  const typed = q.trim().length > 0;
+  const { sections, counts } = useMemo(() => arrange(found, commands ? "commands" : filter, (k) => jobsByClient.get(k) || []), [found, filter, commands, jobsByClient]);
+
+  // before anything is typed: recent things, quick actions and (with the preview) what's late
+  const empty = useMemo(() => {
+    const out: { title: string; rows: Row[] }[] = [];
+    const rec: Row[] = [];
+    for (const r of recent) {
+      let f: Found | undefined;
+      if (r.kind === "client") { const c = idx.clientByKey.get(r.key); if (c) f = clientFound(c); }
+      else if (r.kind === "job") { const j = idx.allOpenJobs.find((x) => x.Key === r.key); if (j) f = jobFound(j); }
+      else if (r.kind === "task") { const t = idx.allOpenTasks.find((x) => x.Key === r.key); if (t) f = taskFound(t); }
+      else if (r.kind === "comm") { const m = data.comms.find((x) => x.Key === r.key); if (m) f = commFound(m); }
+      else if (r.kind === "meeting") { const m = data.meetings.find((x) => x.Key === r.key); if (m) f = meetingFound(m); }
+      if (f && rec.length < 5) rec.push({ type: "hit", id: `r-${r.kind}:${r.key}`, found: f });
+    }
+    if (rec.length) out.push({ title: "Recent", rows: rec });
+    if (style === "preview") {
+      const late = idx.allOpenJobs.filter((j) => j.Deadline && String(j.Deadline).slice(0, 10) < today);
+      const me = norm(user);
+      const mine = late.filter((j) => me && norm(ownerOf(j, idx.clientByKey.get(String(j.ClientKey || "")))) === me);
+      const list = (mine.length ? mine : late).map((j) => jobFound(j)).sort((a, b) => String(a.due).localeCompare(String(b.due))).slice(0, 4);
+      if (list.length) out.push({ title: mine.length ? "Late and yours" : "Late across the practice", rows: list.map((f) => ({ type: "hit", id: `l-job:${f.key}`, found: f })) });
+    }
+    out.push({ title: "Quick actions", rows: QUICK.map((x) => ({ type: "quick", id: x.key, q: x })) });
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recent, idx, data, style, user, today]);
+
+  const rows: Row[] = typed ? sections.flatMap((s) => s.lines as Row[]) : empty.flatMap((g) => g.rows);
+  const sel = rows[Math.min(at, rows.length - 1)];
+  useEffect(() => setAt(0), [q, filter]);
+  useEffect(() => { listRef.current?.querySelector(`[data-i="${at}"]`)?.scrollIntoView({ block: "nearest" }); }, [at]);
+
+  const remember = (f: Found) => {
+    const next = pushRecent(recent, { kind: f.kind, key: f.key });
+    setRecent(next);
+    try { localStorage.setItem(RECENT_KEY, JSON.stringify(next)); } catch { /* private window: just not remembered */ }
+  };
+  const openFound = (f: Found) => {
+    onClose();
+    remember(f);
+    if (f.kind === "client") go(`/clients/${encodeURIComponent(f.key)}`);
+    else if (f.kind === "job") open({ kind: "job", key: f.key });
+    else if (f.kind === "task") open({ kind: "task", key: f.key });
+    else if (f.kind === "comm") go(`/comms/${encodeURIComponent(f.key)}`);
+    else if (f.kind === "meeting") go(`/comms/meetings/${encodeURIComponent(f.key)}`);
+    else { const c = matchCommands(">").find((x) => x.key === f.key); if (c) runShortcut(c.action, open); }
+  };
+  const act = (r?: Row) => {
+    if (!r) return;
+    if (r.type === "hit") openFound(r.found);
+    else if (r.type === "more") { onClose(); go(`/clients/${encodeURIComponent(r.clientKey)}`); }
+    else { onClose(); runShortcut(r.q.action, open); }
+  };
+  /** the buttons for a client, job or task: they only open things or start a draft; nothing is sent from here */
+  const actions = (f: Found): { label: string; run: () => void }[] => {
+    const ck = f.clientKey;
+    const out: { label: string; run: () => void }[] = [{ label: f.kind === "client" ? "Open client" : "Open", run: () => openFound(f) }];
+    if (ck && f.kind !== "client" && f.kind !== "command") out.push({ label: "Open client", run: () => { onClose(); go(`/clients/${encodeURIComponent(ck)}`); } });
+    if (ck && (f.kind === "client" || f.kind === "job")) out.push({ label: "New task", run: () => { onClose(); remember(f); open({ kind: "task", clientKey: ck }); } });
+    if (ck && f.kind === "client") out.push({ label: "New job", run: () => { onClose(); remember(f); open({ kind: "newJob", clientKey: ck }); } });
+    if (ck && f.kind === "client") out.push({ label: "Draft email", run: () => { onClose(); remember(f); window.location.hash = `/comms/new?kind=email&client=${encodeURIComponent(ck)}`; } });
+    return out;
+  };
+
+  let i = -1;
+  const hitRow = (r: Row) => {
+    i += 1;
+    const n = i;
+    const on = sel === r;
+    if (r.type === "more") {
+      return <div key={r.id} id={`sr-${n}`} data-i={n} role="option" aria-selected={on} className={`sx-more${on ? " on" : ""}`} onMouseEnter={() => setAt(n)} onClick={() => act(r)}>Show all {r.count} jobs ›</div>;
+    }
+    if (r.type === "quick") {
+      return (
+        <div key={r.id} id={`sr-${n}`} data-i={n} role="option" aria-selected={on} className={`sx-quick${on ? " on" : ""}`} onMouseEnter={() => setAt(n)} onClick={() => act(r)}>
+          <Icon name={r.q.icon} size={15} />{r.q.title}{r.q.kbd && <kbd>{r.q.kbd}</kbd>}
+        </div>
+      );
+    }
+    const f = r.found;
+    const chip = f.kind === "client" ? null : dueChip(f.due, today);
+    const lateJobs = f.kind === "client" ? (jobsByClient.get(f.key) || []).filter((j) => j.due && j.due.slice(0, 10) < today).length : 0;
+    return (
+      <div key={r.id} id={`sr-${n}`} data-i={n} role="option" aria-selected={on} className={`sx-hit${r.child ? " child" : ""}${on ? " on" : ""}`} onMouseEnter={() => setAt(n)} onClick={() => act(r)}>
+        <span className="sx-icon" aria-hidden="true"><Icon name={ICON[f.kind]} size={r.child ? 13 : 15} /></span>
+        <span className="sx-main">
+          <span className="sx-title">{highlight(r.child ? f.short || f.title : f.title, words).map((p, k) => p.hit ? <b key={k}>{p.text}</b> : <span key={k}>{p.text}</span>)}</span>
+          {f.sub && !r.child && <span className="sx-sub">{f.sub}</span>}
+        </span>
+        {lateJobs > 0 && <span className="sx-tag late">{lateJobs} late</span>}
+        {chip && <span className={`sx-tag ${chip.tone}`}>{chip.text}</span>}
+        {style === "spotlight" && on && !r.child && f.kind !== "command" && (
+          <span className="sx-acts">
+            {actions(f).slice(0, 3).map((a, k) => <button key={a.label} type="button" className={`sx-ab${k === 0 ? " main" : ""}`} onClick={(e) => { e.stopPropagation(); a.run(); }}>{a.label === "Open client" && k === 0 ? "Open" : a.label}</button>)}
+          </span>
+        )}
+      </div>
+    );
+  };
+
+  const list = (
+    <div className="sx-list" id="search-results" role="listbox" aria-label="Results" ref={listRef}>
+      {typed ? (
+        <>
+          {sections.map((s) => (
+            <div key={s.filter} className="sx-group" role="presentation">
+              <div className="sx-gh" role="presentation"><span>{s.title}</span>{s.seeAll && <button type="button" className="linkbtn" onClick={() => setFilter(s.filter)}>See all {s.total}</button>}</div>
+              {s.lines.map((l) => hitRow(l as Row))}
+            </div>
+          ))}
+          {!rows.length && <p className="sx-none">Nothing {filter === "all" ? "" : `in ${FILTERS.find(([k]) => k === filter)?.[1]} `}matches “{q}”.</p>}
+        </>
+      ) : (
+        <>
+          {empty.map((g) => (
+            <div key={g.title} className={`sx-group${g.title === "Quick actions" ? " sx-quicks" : ""}`} role="presentation">
+              <div className="sx-gh" role="presentation"><span>{g.title}</span></div>
+              {g.title === "Quick actions" ? <div className="sx-quick-grid">{g.rows.map(hitRow)}</div> : g.rows.map(hitRow)}
+            </div>
+          ))}
+          <p className="sx-hint">Type a name, a company number, a contact, or words from a letter or meeting notes. Type <kbd>&gt;</kbd> for commands.</p>
+        </>
+      )}
+    </div>
+  );
+
   return (
-    <div className="search-wrap" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="search-dialog" role="dialog" aria-modal="true" aria-label="Search">
-        <label className="search search-big">
+    <div className="search-wrap sx-wrap" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className={`search-dialog sx sx-${style}`} role="dialog" aria-modal="true" aria-label="Search" data-style={style}>
+        <label className="sx-field">
           <Icon name="search" />
-          <span className="sr-only">Search clients, jobs, tasks, letters and meetings</span>
+          <span className="sr-only">Search clients, jobs, tasks, emails, letters and meetings</span>
           <input
             ref={input}
             type="search"
-            placeholder="Search clients, jobs, tasks, letters, meetings"
+            placeholder="Search clients, jobs, tasks, emails, meetings"
             value={q}
             role="combobox"
-            aria-expanded={hits.length > 0}
+            aria-expanded={rows.length > 0}
             aria-controls="search-results"
-            aria-activedescendant={hits[at] ? `sr-${at}` : undefined}
+            aria-activedescendant={sel ? `sr-${Math.min(at, rows.length - 1)}` : undefined}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Escape") onClose();
-              else if (e.key === "ArrowDown") { e.preventDefault(); setAt((a) => Math.min(hits.length - 1, a + 1)); }
+              else if (e.key === "ArrowDown") { e.preventDefault(); setAt((a) => Math.min(rows.length - 1, a + 1)); }
               else if (e.key === "ArrowUp") { e.preventDefault(); setAt((a) => Math.max(0, a - 1)); }
-              else if (e.key === "Enter") choose(hits[at]);
+              else if (e.key === "Enter") act(sel);
+              else if (e.key === "Tab" && typed && !commands) { e.preventDefault(); setFilter((f) => { let n = nextFilter(f, e.shiftKey); while (n !== "all" && !counts[n]) n = nextFilter(n, e.shiftKey); return n; }); }
             }}
           />
-          <button type="button" className="linkbtn" onClick={onClose} style={{ minHeight: 0 }}>Close</button>
+          {q && <button type="button" className="sx-clear" aria-label="Clear" onClick={() => { setQ(""); input.current?.focus(); }}><Icon name="close" size={15} /></button>}
+          <button type="button" className="sx-esc" onClick={onClose} aria-label="Close"><kbd>Esc</kbd><span className="sx-cancel">Cancel</span></button>
         </label>
-        <ul id="search-results" className="search-results" role="listbox" ref={listRef}>
-          {hits.map((h, i) => (
-            <li key={h.key} role="presentation">
-              {(i === 0 || hits[i - 1].group !== h.group) && <div className="search-group" role="presentation">{h.group}</div>}
-              <button type="button" id={`sr-${i}`} data-i={i} role="option" aria-selected={i === at} className={`search-hit${i === at ? " on" : ""}`}
-                onMouseEnter={() => setAt(i)} onClick={() => choose(h)}>
-                <span className="search-icon" aria-hidden="true"><Icon name={h.icon} size={15} /></span>
-                <span className="stack" style={{ gap: 1, minWidth: 0 }}>
-                  <span className="search-title">{h.title}</span>
-                  {h.sub && <span className="search-sub">{h.sub}</span>}
-                </span>
+        {typed && !commands && (
+          <div className="sx-chips" role="group" aria-label="Show">
+            {FILTERS.filter(([k]) => k === "all" || k === filter || counts[k] > 0).map(([k, label]) => (
+              <button key={k} type="button" className="sx-chip" aria-pressed={filter === k} onClick={() => { setFilter(k); input.current?.focus(); }}>
+                {label}<span>{counts[k]}</span>
               </button>
-            </li>
-          ))}
-          {q.trim() && !hits.length && <li className="muted" style={{ padding: 16 }}>Nothing matches "{q}".</li>}
-          {!q.trim() && <li className="muted" style={{ padding: 16, fontSize: 13 }}>Type a client's name, a company number, a contact, or words from a letter or meeting notes. Type <kbd>&gt;</kbd> for commands, such as New task or Go to Jobs.</li>}
-        </ul>
+            ))}
+          </div>
+        )}
+        {style === "preview" ? (
+          <div className="sx-split">
+            {list}
+            <div className="sx-pane" aria-live="polite">
+              {sel && sel.type === "hit" ? <SearchPreview f={sel.found} actions={actions(sel.found)} today={today} />
+                : sel && sel.type === "more" ? <SearchPreview f={clientFound(idx.clientByKey.get(sel.clientKey) as Client)} actions={actions(clientFound(idx.clientByKey.get(sel.clientKey) as Client))} today={today} />
+                : <p className="muted sx-pv-empty">{sel?.type === "quick" ? sel.q.title : "Pick a result to see it here."}</p>}
+            </div>
+          </div>
+        ) : list}
+        <div className="sx-foot" aria-hidden="true">
+          <span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>Enter</kbd> open</span>{typed && <span><kbd>Tab</kbd> filter</span>}<span><kbd>&gt;</kbd> commands</span>
+          <a className="sx-set" href="#/settings/appearance" onClick={onClose}>{style === "preview" ? "Preview on" : "Spotlight"} · change</a>
+        </div>
       </div>
+    </div>
+  );
+}
+
+/** The right side of the search box: the selected client, job, task, email or meeting, with buttons. Text from records is shown as plain text. */
+function SearchPreview({ f, actions, today }: { f: Found; actions: { label: string; run: () => void }[]; today: string }) {
+  const { data } = useData();
+  const idx = useIndex();
+  const clientRow = f.clientKey ? idx.clientByKey.get(f.clientKey) : undefined;
+  const kv = (pairs: [string, unknown][]) => (
+    <dl className="sx-kv">{pairs.filter(([, v]) => v !== undefined && v !== null && String(v).trim() !== "").map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd>{String(v)}</dd></Fragment>)}</dl>
+  );
+  const chipFor = (d?: string) => { const c = dueChip(d, today); return c ? <span className={`sx-tag ${c.tone}`}>{c.text}</span> : null; };
+  let body: ReactNode = null;
+  if (f.kind === "client" && clientRow) {
+    const c = clientRow;
+    const jobs = idx.allOpenJobs.filter((j) => j.ClientKey === c.Key).sort((a, b) => String(a.Deadline || "9999").localeCompare(String(b.Deadline || "9999")));
+    const tasks = idx.allOpenTasks.filter((t) => t.ClientKey === c.Key);
+    body = (<>
+      <p className="sx-pv-sub">{[c.Kind, c.CompanyNumber, c.YearEnd ? `year end ${c.YearEnd}` : ""].filter(Boolean).join(" · ")}</p>
+      {kv([["Partner", c.Partner], ["Manager", c.Manager], ["Contact", [c.ContactFirst, c.ContactLast].filter(Boolean).join(" ")], ["Email", c.Email], ["Phone", c.Phone || c.Mobile], ["Open tasks", tasks.length || ""]])}
+      <h4>Next deadlines</h4>
+      {jobs.length ? <ul className="sx-dl">{jobs.slice(0, 5).map((j) => <li key={String(j.Key)}><span>{idx.serviceName.get(String(j.ServiceKey || "")) || String(j.Title)}{j.PeriodEnd ? ` · ${fmtDate(String(j.PeriodEnd))}` : ""}</span>{chipFor(String(j.Deadline || ""))}</li>)}</ul> : <p className="muted">No open jobs.</p>}
+      {jobs.length > 5 && <p className="muted sx-pv-more">and {jobs.length - 5} more</p>}
+    </>);
+  } else if (f.kind === "job") {
+    const j = idx.allOpenJobs.find((x) => x.Key === f.key);
+    if (j) body = (<>
+      <p className="sx-pv-sub">{clientRow?.Title}</p>
+      {kv([["Period to", j.PeriodEnd ? fmtDate(String(j.PeriodEnd)) : ""], ["Deadline", j.Deadline ? fmtDate(String(j.Deadline)) : ""], ["Stage", j.StageName], ["Who has it", ownerOf(j, clientRow)]])}
+      {chipFor(String(j.Deadline || ""))}
+      {j.CardNote ? <><h4>Note</h4><p className="sx-pv-text">{snippet(String(j.CardNote))}</p></> : null}
+    </>);
+  } else if (f.kind === "task") {
+    const t = idx.allOpenTasks.find((x) => x.Key === f.key);
+    if (t) body = (<>
+      <p className="sx-pv-sub">{clientRow?.Title || "Practice task"}</p>
+      {kv([["Due", t.DueDate ? fmtDate(String(t.DueDate)) : "No date"], ["Who has it", t.AssignedUser], ["Status", t.Status]])}
+      {chipFor(String(t.DueDate || ""))}
+      {t.Notes ? <><h4>Notes</h4><p className="sx-pv-text">{snippet(plainText(String(t.Notes)))}</p></> : null}
+    </>);
+  } else if (f.kind === "comm") {
+    const m = data.comms.find((x) => x.Key === f.key);
+    if (m) body = (<>
+      <p className="sx-pv-sub">{f.sub}</p>
+      {kv([["Status", m.Status]])}
+      {m.Body ? <p className="sx-pv-text">{snippet(plainText(String(m.Body)))}</p> : null}
+    </>);
+  } else if (f.kind === "meeting") {
+    const m = data.meetings.find((x) => x.Key === f.key);
+    if (m) body = (<>
+      <p className="sx-pv-sub">{f.sub}</p>
+      {m.Summary ? <p className="sx-pv-text">{snippet(String(m.Summary))}</p> : <p className="muted">No summary yet.</p>}
+    </>);
+  } else if (f.kind === "command") {
+    body = <p className="sx-pv-sub">{f.sub}</p>;
+  }
+  return (
+    <div className="sx-pv">
+      <h3>{f.title}</h3>
+      {body}
+      {f.kind !== "command" && <div className="sx-pv-acts">{actions.map((a, k) => <button key={a.label} type="button" className={`sx-ab big${k === 0 ? " main" : ""}`} onClick={a.run}>{a.label}</button>)}</div>}
     </div>
   );
 }

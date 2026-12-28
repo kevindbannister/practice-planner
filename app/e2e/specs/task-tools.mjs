@@ -34,9 +34,9 @@ await page.keyboard.press('Escape'); await page.evaluate(() => document.activeEl
 // Ctrl+K commands
 await page.keyboard.press('Control+k'); await page.waitForTimeout(400);
 await page.keyboard.type('>'); await page.waitForTimeout(200);
-check('> in the search box lists commands', await page.locator('.search-group', { hasText: 'Commands' }).count() === 1 && await page.locator('.search-hit').count() > 8);
-await page.locator('.search-big input').fill('new task'); await page.waitForTimeout(200);
-check('a command is found by its words', /New task/.test(await page.locator('.search-hit').first().innerText()));
+check('> in the search box lists commands', await page.locator('.sx-gh', { hasText: 'Commands' }).count() === 1 && await page.locator('.sx-hit').count() > 8);
+await page.locator('.sx-field input').fill('new task'); await page.waitForTimeout(200);
+check('a command is found by its words', /New task/.test(await page.locator('.sx-hit').first().innerText()));
 await page.keyboard.press('Enter'); await page.waitForTimeout(800);
 check('Enter runs it: a new task form opens', await page.locator('.drawer').count() === 1, await page.locator('.drawer h2, .drawer h1').first().innerText().catch(() => ''));
 await page.keyboard.press('Escape'); await page.waitForTimeout(400);
