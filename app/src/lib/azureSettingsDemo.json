@@ -543,7 +543,7 @@
   {
    "key": "digest",
    "title": "Morning email",
-   "what": "Each person's work for the day, by email at 06:41.",
+   "what": "Each person's work for the day, by email at 9am UK time.",
    "needs": [
     "server"
    ],

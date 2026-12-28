@@ -198,7 +198,7 @@ Drafting letters and emails, the assistant, voice dictation, and reading letters
 
 ### Morning email
 
-Each person's work for the day, by email at 06:41.
+Each person's work for the day, by email at 9am UK time.
 
 Needs: [Server app and practice mailbox](#server-app-and-practice-mailbox), set up first.
 

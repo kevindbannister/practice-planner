@@ -133,7 +133,7 @@ const GROUPS = [
   },
   {
     key: "digest", heading: "12. Morning email", title: "Morning email", needs: ["server"],
-    what: "Each person's work for the day, by email at 06:41.",
+    what: "Each person's work for the day, by email at 9am UK time.",
     settings: [
       { name: "DIGEST_KEY", need: "required", check: "random", secret: true, github: true, about: "Lets the morning timer send." },
       { name: "PLANNER_URL", need: "optional", check: "https", about: "Where the email's link goes. Otherwise your site." },
