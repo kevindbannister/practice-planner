@@ -16,6 +16,20 @@ for (const [label, to] of [['Jobs', '#/jobs'], ['Tasks', '#/plan/tasks'], ['Plan
   const real = await btnText('.rail-slot .rail-btn');
   check(`${label}: the hover panel shows the same view buttons as the page list`, peek.length > 0 && peek === real, `${peek} vs ${real}`);
 }
+// the panel looks like the list it previews: same colour and width
+await page.goto(url('#/home')); await page.waitForTimeout(1200);
+await page.locator('.lrail-item', { hasText: /^Clients/ }).first().hover(); await page.waitForTimeout(600);
+const peekLook = await page.evaluate(() => { const p = document.querySelector('.lrail-peek'); const c = getComputedStyle(p); return [c.backgroundColor, Math.round(p.getBoundingClientRect().width)]; });
+check('Clients: the hover panel lists saved views, as the page list does', await page.locator('.lrail-peek .sx-section').count() === 1);
+await page.locator('.lrail-item', { hasText: /^Clients/ }).first().click(); await page.waitForTimeout(1800);
+const listLook = await page.evaluate(() => { const p = document.querySelector('.rail-slot'); const c = getComputedStyle(p); return [c.backgroundColor, Math.round(p.getBoundingClientRect().width)]; });
+check('the hover panel is the same colour as the page list', peekLook[0] === listLook[0], `${peekLook[0]} vs ${listLook[0]}`);
+check('and the same width', Math.abs(peekLook[1] - listLook[1]) <= 2, `${peekLook[1]} vs ${listLook[1]}`);
+check('once on Clients, hovering Clients doesn\'t lay a second copy over its list', await page.locator('.lrail-peek').count() === 0);
+await page.locator('.lrail-item', { hasText: /^Clients/ }).first().hover(); await page.waitForTimeout(600);
+check('… even when the pointer comes back to it', await page.locator('.lrail-peek').count() === 0);
+await page.screenshot({ path: `${base}/rail-clients.png` });
+check('the Groups page says when there are no groups, instead of showing nothing', await page.locator('.groups-empty').count() === 1 && /See all clients/.test(await page.locator('.groups-empty').innerText()));
 await page.goto(url('#/home')); await page.waitForTimeout(1200);
 await page.locator('.lrail-item', { hasText: /^Jobs/ }).first().hover(); await page.waitForTimeout(600);
 await page.locator('.lrail-peek .rail-btn', { hasText: 'Board' }).click(); await page.waitForTimeout(1500);

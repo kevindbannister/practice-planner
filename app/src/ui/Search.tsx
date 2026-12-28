@@ -200,11 +200,11 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
     const n = i;
     const on = sel === r;
     if (r.type === "more") {
-      return <div key={r.id} id={`sr-${n}`} data-i={n} role="option" aria-selected={on} className={`sx-more${on ? " on" : ""}`} onMouseEnter={() => setAt(n)} onClick={() => act(r)}>Show all {r.count} jobs ›</div>;
+      return <div key={r.id} id={`sr-${n}`} data-i={n} role="option" aria-selected={on} className={`qs-more${on ? " on" : ""}`} onMouseEnter={() => setAt(n)} onClick={() => act(r)}>Show all {r.count} jobs ›</div>;
     }
     if (r.type === "quick") {
       return (
-        <div key={r.id} id={`sr-${n}`} data-i={n} role="option" aria-selected={on} className={`sx-quick${on ? " on" : ""}`} onMouseEnter={() => setAt(n)} onClick={() => act(r)}>
+        <div key={r.id} id={`sr-${n}`} data-i={n} role="option" aria-selected={on} className={`qs-quick${on ? " on" : ""}`} onMouseEnter={() => setAt(n)} onClick={() => act(r)}>
           <Icon name={r.q.icon} size={15} />{r.q.title}{r.q.kbd && <kbd>{r.q.kbd}</kbd>}
         </div>
       );
@@ -213,17 +213,17 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
     const chip = f.kind === "client" ? null : dueChip(f.due, today);
     const lateJobs = f.kind === "client" ? (jobsByClient.get(f.key) || []).filter((j) => j.due && j.due.slice(0, 10) < today).length : 0;
     return (
-      <div key={r.id} id={`sr-${n}`} data-i={n} role="option" aria-selected={on} className={`sx-hit${r.child ? " child" : ""}${on ? " on" : ""}`} onMouseEnter={() => setAt(n)} onClick={() => act(r)}>
-        <span className="sx-icon" aria-hidden="true"><Icon name={ICON[f.kind]} size={r.child ? 13 : 15} /></span>
-        <span className="sx-main">
-          <span className="sx-title">{highlight(r.child ? f.short || f.title : f.title, words).map((p, k) => p.hit ? <b key={k}>{p.text}</b> : <span key={k}>{p.text}</span>)}</span>
-          {f.sub && !r.child && <span className="sx-sub">{f.sub}</span>}
+      <div key={r.id} id={`sr-${n}`} data-i={n} role="option" aria-selected={on} className={`qs-hit${r.child ? " child" : ""}${on ? " on" : ""}`} onMouseEnter={() => setAt(n)} onClick={() => act(r)}>
+        <span className="qs-icon" aria-hidden="true"><Icon name={ICON[f.kind]} size={r.child ? 13 : 15} /></span>
+        <span className="qs-main">
+          <span className="qs-title">{highlight(r.child ? f.short || f.title : f.title, words).map((p, k) => p.hit ? <b key={k}>{p.text}</b> : <span key={k}>{p.text}</span>)}</span>
+          {f.sub && !r.child && <span className="qs-sub">{f.sub}</span>}
         </span>
-        {lateJobs > 0 && <span className="sx-tag late">{lateJobs} late</span>}
-        {chip && <span className={`sx-tag ${chip.tone}`}>{chip.text}</span>}
+        {lateJobs > 0 && <span className="qs-tag late">{lateJobs} late</span>}
+        {chip && <span className={`qs-tag ${chip.tone}`}>{chip.text}</span>}
         {style === "spotlight" && on && !r.child && f.kind !== "command" && (
-          <span className="sx-acts">
-            {actions(f).slice(0, 3).map((a, k) => <button key={a.label} type="button" className={`sx-ab${k === 0 ? " main" : ""}`} onClick={(e) => { e.stopPropagation(); a.run(); }}>{a.label === "Open client" && k === 0 ? "Open" : a.label}</button>)}
+          <span className="qs-acts">
+            {actions(f).slice(0, 3).map((a, k) => <button key={a.label} type="button" className={`qs-ab${k === 0 ? " main" : ""}`} onClick={(e) => { e.stopPropagation(); a.run(); }}>{a.label === "Open client" && k === 0 ? "Open" : a.label}</button>)}
           </span>
         )}
       </div>
@@ -231,35 +231,35 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
   };
 
   const list = (
-    <div className="sx-list" id="search-results" role="listbox" aria-label="Results" ref={listRef}>
+    <div className="qs-list" id="search-results" role="listbox" aria-label="Results" ref={listRef}>
       {typed ? (
         <>
           {sections.map((s) => (
-            <div key={s.filter} className="sx-group" role="presentation">
-              <div className="sx-gh" role="presentation"><span>{s.title}</span>{s.seeAll && <button type="button" className="linkbtn" onClick={() => setFilter(s.filter)}>See all {s.total}</button>}</div>
+            <div key={s.filter} className="qs-group" role="presentation">
+              <div className="qs-gh" role="presentation"><span>{s.title}</span>{s.seeAll && <button type="button" className="linkbtn" onClick={() => setFilter(s.filter)}>See all {s.total}</button>}</div>
               {s.lines.map((l) => hitRow(l as Row))}
             </div>
           ))}
-          {!rows.length && <p className="sx-none">Nothing {filter === "all" ? "" : `in ${FILTERS.find(([k]) => k === filter)?.[1]} `}matches “{q}”.</p>}
+          {!rows.length && <p className="qs-none">Nothing {filter === "all" ? "" : `in ${FILTERS.find(([k]) => k === filter)?.[1]} `}matches “{q}”.</p>}
         </>
       ) : (
         <>
           {empty.map((g) => (
-            <div key={g.title} className={`sx-group${g.title === "Quick actions" ? " sx-quicks" : ""}`} role="presentation">
-              <div className="sx-gh" role="presentation"><span>{g.title}</span></div>
-              {g.title === "Quick actions" ? <div className="sx-quick-grid">{g.rows.map(hitRow)}</div> : g.rows.map(hitRow)}
+            <div key={g.title} className={`qs-group${g.title === "Quick actions" ? " qs-quicks" : ""}`} role="presentation">
+              <div className="qs-gh" role="presentation"><span>{g.title}</span></div>
+              {g.title === "Quick actions" ? <div className="qs-quick-grid">{g.rows.map(hitRow)}</div> : g.rows.map(hitRow)}
             </div>
           ))}
-          <p className="sx-hint">Type a name, a company number, a contact, or words from a letter or meeting notes. Type <kbd>&gt;</kbd> for commands.</p>
+          <p className="qs-hint">Type a name, a company number, a contact, or words from a letter or meeting notes. Type <kbd>&gt;</kbd> for commands.</p>
         </>
       )}
     </div>
   );
 
   return (
-    <div className="search-wrap sx-wrap" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={`search-dialog sx sx-${style}`} role="dialog" aria-modal="true" aria-label="Search" data-style={style}>
-        <label className="sx-field">
+    <div className="search-wrap qs-wrap" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className={`search-dialog qs qs-${style}`} role="dialog" aria-modal="true" aria-label="Search" data-style={style}>
+        <label className="qs-field">
           <Icon name="search" />
           <span className="sr-only">Search clients, jobs, tasks, emails, letters and meetings</span>
           <input
@@ -280,31 +280,31 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
               else if (e.key === "Tab" && typed && !commands) { e.preventDefault(); setFilter((f) => { let n = nextFilter(f, e.shiftKey); while (n !== "all" && !counts[n]) n = nextFilter(n, e.shiftKey); return n; }); }
             }}
           />
-          {q && <button type="button" className="sx-clear" aria-label="Clear" onClick={() => { setQ(""); input.current?.focus(); }}><Icon name="close" size={15} /></button>}
-          <button type="button" className="sx-esc" onClick={onClose} aria-label="Close"><kbd>Esc</kbd><span className="sx-cancel">Cancel</span></button>
+          {q && <button type="button" className="qs-clear" aria-label="Clear" onClick={() => { setQ(""); input.current?.focus(); }}><Icon name="close" size={15} /></button>}
+          <button type="button" className="qs-esc" onClick={onClose} aria-label="Close"><kbd>Esc</kbd><span className="qs-cancel">Cancel</span></button>
         </label>
         {typed && !commands && (
-          <div className="sx-chips" role="group" aria-label="Show">
+          <div className="qs-chips" role="group" aria-label="Show">
             {FILTERS.filter(([k]) => k === "all" || k === filter || counts[k] > 0).map(([k, label]) => (
-              <button key={k} type="button" className="sx-chip" aria-pressed={filter === k} onClick={() => { setFilter(k); input.current?.focus(); }}>
+              <button key={k} type="button" className="qs-chip" aria-pressed={filter === k} onClick={() => { setFilter(k); input.current?.focus(); }}>
                 {label}<span>{counts[k]}</span>
               </button>
             ))}
           </div>
         )}
         {style === "preview" ? (
-          <div className="sx-split">
+          <div className="qs-split">
             {list}
-            <div className="sx-pane" aria-live="polite">
+            <div className="qs-pane" aria-live="polite">
               {sel && sel.type === "hit" ? <SearchPreview f={sel.found} actions={actions(sel.found)} today={today} />
                 : sel && sel.type === "more" ? <SearchPreview f={clientFound(idx.clientByKey.get(sel.clientKey) as Client)} actions={actions(clientFound(idx.clientByKey.get(sel.clientKey) as Client))} today={today} />
-                : <p className="muted sx-pv-empty">{sel?.type === "quick" ? sel.q.title : "Pick a result to see it here."}</p>}
+                : <p className="muted qs-pv-empty">{sel?.type === "quick" ? sel.q.title : "Pick a result to see it here."}</p>}
             </div>
           </div>
         ) : list}
-        <div className="sx-foot" aria-hidden="true">
+        <div className="qs-foot" aria-hidden="true">
           <span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>Enter</kbd> open</span>{typed && <span><kbd>Tab</kbd> filter</span>}<span><kbd>&gt;</kbd> commands</span>
-          <a className="sx-set" href="#/settings/appearance" onClick={onClose}>{style === "preview" ? "Preview on" : "Spotlight"} · change</a>
+          <a className="qs-set" href="#/settings/appearance" onClick={onClose}>{style === "preview" ? "Preview on" : "Spotlight"} · change</a>
         </div>
       </div>
     </div>
@@ -317,58 +317,58 @@ function SearchPreview({ f, actions, today }: { f: Found; actions: { label: stri
   const idx = useIndex();
   const clientRow = f.clientKey ? idx.clientByKey.get(f.clientKey) : undefined;
   const kv = (pairs: [string, unknown][]) => (
-    <dl className="sx-kv">{pairs.filter(([, v]) => v !== undefined && v !== null && String(v).trim() !== "").map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd>{String(v)}</dd></Fragment>)}</dl>
+    <dl className="qs-kv">{pairs.filter(([, v]) => v !== undefined && v !== null && String(v).trim() !== "").map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd>{String(v)}</dd></Fragment>)}</dl>
   );
-  const chipFor = (d?: string) => { const c = dueChip(d, today); return c ? <span className={`sx-tag ${c.tone}`}>{c.text}</span> : null; };
+  const chipFor = (d?: string) => { const c = dueChip(d, today); return c ? <span className={`qs-tag ${c.tone}`}>{c.text}</span> : null; };
   let body: ReactNode = null;
   if (f.kind === "client" && clientRow) {
     const c = clientRow;
     const jobs = idx.allOpenJobs.filter((j) => j.ClientKey === c.Key).sort((a, b) => String(a.Deadline || "9999").localeCompare(String(b.Deadline || "9999")));
     const tasks = idx.allOpenTasks.filter((t) => t.ClientKey === c.Key);
     body = (<>
-      <p className="sx-pv-sub">{[c.Kind, c.CompanyNumber, c.YearEnd ? `year end ${c.YearEnd}` : ""].filter(Boolean).join(" · ")}</p>
+      <p className="qs-pv-sub">{[c.Kind, c.CompanyNumber, c.YearEnd ? `year end ${c.YearEnd}` : ""].filter(Boolean).join(" · ")}</p>
       {kv([["Partner", c.Partner], ["Manager", c.Manager], ["Contact", [c.ContactFirst, c.ContactLast].filter(Boolean).join(" ")], ["Email", c.Email], ["Phone", c.Phone || c.Mobile], ["Open tasks", tasks.length || ""]])}
       <h4>Next deadlines</h4>
-      {jobs.length ? <ul className="sx-dl">{jobs.slice(0, 5).map((j) => <li key={String(j.Key)}><span>{idx.serviceName.get(String(j.ServiceKey || "")) || String(j.Title)}{j.PeriodEnd ? ` · ${fmtDate(String(j.PeriodEnd))}` : ""}</span>{chipFor(String(j.Deadline || ""))}</li>)}</ul> : <p className="muted">No open jobs.</p>}
-      {jobs.length > 5 && <p className="muted sx-pv-more">and {jobs.length - 5} more</p>}
+      {jobs.length ? <ul className="qs-dl">{jobs.slice(0, 5).map((j) => <li key={String(j.Key)}><span>{idx.serviceName.get(String(j.ServiceKey || "")) || String(j.Title)}{j.PeriodEnd ? ` · ${fmtDate(String(j.PeriodEnd))}` : ""}</span>{chipFor(String(j.Deadline || ""))}</li>)}</ul> : <p className="muted">No open jobs.</p>}
+      {jobs.length > 5 && <p className="muted qs-pv-more">and {jobs.length - 5} more</p>}
     </>);
   } else if (f.kind === "job") {
     const j = idx.allOpenJobs.find((x) => x.Key === f.key);
     if (j) body = (<>
-      <p className="sx-pv-sub">{clientRow?.Title}</p>
+      <p className="qs-pv-sub">{clientRow?.Title}</p>
       {kv([["Period to", j.PeriodEnd ? fmtDate(String(j.PeriodEnd)) : ""], ["Deadline", j.Deadline ? fmtDate(String(j.Deadline)) : ""], ["Stage", j.StageName], ["Who has it", ownerOf(j, clientRow)]])}
       {chipFor(String(j.Deadline || ""))}
-      {j.CardNote ? <><h4>Note</h4><p className="sx-pv-text">{snippet(String(j.CardNote))}</p></> : null}
+      {j.CardNote ? <><h4>Note</h4><p className="qs-pv-text">{snippet(String(j.CardNote))}</p></> : null}
     </>);
   } else if (f.kind === "task") {
     const t = idx.allOpenTasks.find((x) => x.Key === f.key);
     if (t) body = (<>
-      <p className="sx-pv-sub">{clientRow?.Title || "Practice task"}</p>
+      <p className="qs-pv-sub">{clientRow?.Title || "Practice task"}</p>
       {kv([["Due", t.DueDate ? fmtDate(String(t.DueDate)) : "No date"], ["Who has it", t.AssignedUser], ["Status", t.Status]])}
       {chipFor(String(t.DueDate || ""))}
-      {t.Notes ? <><h4>Notes</h4><p className="sx-pv-text">{snippet(plainText(String(t.Notes)))}</p></> : null}
+      {t.Notes ? <><h4>Notes</h4><p className="qs-pv-text">{snippet(plainText(String(t.Notes)))}</p></> : null}
     </>);
   } else if (f.kind === "comm") {
     const m = data.comms.find((x) => x.Key === f.key);
     if (m) body = (<>
-      <p className="sx-pv-sub">{f.sub}</p>
+      <p className="qs-pv-sub">{f.sub}</p>
       {kv([["Status", m.Status]])}
-      {m.Body ? <p className="sx-pv-text">{snippet(plainText(String(m.Body)))}</p> : null}
+      {m.Body ? <p className="qs-pv-text">{snippet(plainText(String(m.Body)))}</p> : null}
     </>);
   } else if (f.kind === "meeting") {
     const m = data.meetings.find((x) => x.Key === f.key);
     if (m) body = (<>
-      <p className="sx-pv-sub">{f.sub}</p>
-      {m.Summary ? <p className="sx-pv-text">{snippet(String(m.Summary))}</p> : <p className="muted">No summary yet.</p>}
+      <p className="qs-pv-sub">{f.sub}</p>
+      {m.Summary ? <p className="qs-pv-text">{snippet(String(m.Summary))}</p> : <p className="muted">No summary yet.</p>}
     </>);
   } else if (f.kind === "command") {
-    body = <p className="sx-pv-sub">{f.sub}</p>;
+    body = <p className="qs-pv-sub">{f.sub}</p>;
   }
   return (
-    <div className="sx-pv">
+    <div className="qs-pv">
       <h3>{f.title}</h3>
       {body}
-      {f.kind !== "command" && <div className="sx-pv-acts">{actions.map((a, k) => <button key={a.label} type="button" className={`sx-ab big${k === 0 ? " main" : ""}`} onClick={a.run}>{a.label}</button>)}</div>}
+      {f.kind !== "command" && <div className="qs-pv-acts">{actions.map((a, k) => <button key={a.label} type="button" className={`qs-ab big${k === 0 ? " main" : ""}`} onClick={a.run}>{a.label}</button>)}</div>}
     </div>
   );
 }

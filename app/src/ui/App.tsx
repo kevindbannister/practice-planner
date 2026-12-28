@@ -519,6 +519,14 @@ function GroupsPage() {
   return (
     <div className="page">
       <ClientsTabs current="groups" />
+      {/* with no groups the page was blank: say why, and point to the clients */}
+      {!data.groups.length && (
+        <section className="card pad stack groups-empty" style={{ maxWidth: 640 }}>
+          <h2>No client groups yet</h2>
+          <p className="muted" style={{ margin: 0 }}>A group keeps related clients together, such as a family, or a company with its directors. Groups come in with the client import.</p>
+          <div><a className="btn primary" href="#/clients/all">See all clients</a></div>
+        </section>
+      )}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))", gap: 16 }}>
         {data.groups.map((g) => {
           const members = idx.membersByGroup.get(g.Key as string) || [];

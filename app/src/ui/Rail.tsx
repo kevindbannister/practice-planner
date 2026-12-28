@@ -11,6 +11,7 @@ import { createPortal } from "react-dom";
 import { itemHref, locate, navItem } from "../lib/navItems";
 import { useRailLook, useRailModesAt, type RailLook, type RailModesAt } from "../lib/railPref";
 import { UnfoldSide } from "./RailExtras";
+import { ClientViewsSection } from "./SideMenuExtras";
 
 const ICONS: Record<string, IconName> = { tasks: "check", compliance: "scale", reports: "chart", plan: "plan", jobs: "briefcase", clients: "clients", sales: "chart", comms: "letter", files: "folder", practice: "layout", aml: "scale", papers: "list", tax: "calc", payroll: "coins", cosec: "building", reporting: "chart", advisory: "flag", taxplan: "calc" };
 const SHORT: Record<string, string> = { papers: "Papers", advisory: "Plans", practice: "Practice", taxplan: "Tax plan", reporting: "Reports", comms: "Email", compliance: "Comply" };
@@ -29,10 +30,11 @@ export function Rail({ section, mode, kind, chase, at, look }: { section: string
   const [savedLook] = useRailLook();
   const shows = look || savedLook;
   // hovering over another item shows its pages in a panel beside the rail, so one can be opened straight away
+  // (not the item you are on: its list is already there, and a second copy over it looked like a different menu)
   const [peek, setPeek] = useState<string | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const later = (f: () => void, ms: number) => { window.clearTimeout(timer.current); timer.current = window.setTimeout(f, ms); };
-  const open = (k: string) => { if (look || mode !== "practice" || !navItem(k)) { later(() => setPeek(null), 150); return; } later(() => setPeek(k), peek ? 0 : 120); };
+  const open = (k: string) => { if (look || mode !== "practice" || !navItem(k) || k === here) { later(() => setPeek(null), 150); return; } later(() => setPeek(k), peek ? 0 : 120); };
   const close = () => later(() => setPeek(null), 220);
   const stay = () => window.clearTimeout(timer.current);
   useEffect(() => { setPeek(null); }, [parts.join("/")]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -86,6 +88,7 @@ export function Rail({ section, mode, kind, chase, at, look }: { section: string
             ))}
           </div>
         ))}
+        {peeked.key === "clients" && <div className="lrail-peek-extra"><ClientViewsSection /></div>}
       </div>
     )}
     </>
