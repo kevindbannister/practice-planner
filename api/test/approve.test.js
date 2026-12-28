@@ -70,7 +70,7 @@ test("verify: sealed approvals pass, changed ones are caught, unsealed ones say 
   assert.equal((await call(h, "verify")).body.results.A2, "sealed");
 });
 
-test("digest: each person gets their own clients' work; managers also get AML; runs once a day, weekdays, only when on", async () => {
+test("digest: each person gets their own clients' work; managers also get AML; runs once a day from 9am UK time, only when on", async () => {
   const w = world();
   w.Settings.push({ Key: "digest.settings", Value: JSON.stringify({ enabled: true }) });
   const p = fakePlanner(w);
@@ -82,19 +82,31 @@ test("digest: each person gets their own clients' work; managers also get AML; r
   const r = await run();
   assert.equal(r.status, 200); assert.equal(r.body.sent, 2);
   const ann = sent.find((m) => m.to === "ann@example.com");
-  assert.match(ann.text, /Overdue work \(1\)/); assert.match(ann.text, /Solo Trader: Tax return/); assert.match(ann.text, /AML assessments in progress/);
+  assert.match(ann.text, /Overdue \(1\)/); assert.match(ann.text, /Solo Trader: Tax return/); assert.match(ann.text, /AML assessments in progress/);
   assert.match(ann.text, /https:\/\/planner\.example/);
   assert.equal((await run()).body.skipped, "already-sent");
   const sat = digest.createHandler({ fetch, env: ENV, now: () => Date.UTC(2026, 10, 14, 9), planner: fakePlanner(world()), mailer });
   const w2 = world(); w2.Settings.push({ Key: "digest.settings", Value: JSON.stringify({ enabled: false }) });
   const off = digest.createHandler({ fetch, env: ENV, now: () => NOW, planner: fakePlanner(w2), mailer });
   assert.equal((await call(off, "run", { headers: { "x-digest-key": ENV.DIGEST_KEY } })).body.skipped, "off");
-  const w3 = world(); w3.Settings.push({ Key: "digest.settings", Value: JSON.stringify({ enabled: true }) });
+  // every day by default, weekends included; Monday to Friday only if chosen
+  const w3 = world(); w3.Settings.push({ Key: "digest.settings", Value: JSON.stringify({ enabled: true, days: "weekdays" }) });
   const weekend = digest.createHandler({ fetch, env: ENV, now: () => Date.UTC(2026, 10, 14, 9), planner: fakePlanner(w3), mailer });
   assert.equal((await call(weekend, "run", { headers: { "x-digest-key": ENV.DIGEST_KEY } })).body.skipped, "weekend");
+  const w4 = world(); w4.Settings.push({ Key: "digest.settings", Value: JSON.stringify({ enabled: true }) });
+  const saturday = digest.createHandler({ fetch, env: ENV, now: () => Date.UTC(2026, 10, 14, 9, 3), planner: fakePlanner(w4), mailer });
+  assert.ok((await call(saturday, "run", { headers: { "x-digest-key": ENV.DIGEST_KEY } })).body.sent >= 1);
+  // 9am UK time: in winter 08:03 UTC is too early and 09:03 UTC sends; in summer 08:03 UTC is 09:03 BST and sends
+  const at = (ms) => { const w = world(); w.Settings.push({ Key: "digest.settings", Value: JSON.stringify({ enabled: true }) }); return digest.createHandler({ fetch, env: ENV, now: () => ms, planner: fakePlanner(w), mailer }); };
+  assert.equal((await call(at(Date.UTC(2026, 11, 7, 8, 3)), "run", { headers: { "x-digest-key": ENV.DIGEST_KEY } })).body.skipped, "too-early");
+  assert.ok((await call(at(Date.UTC(2026, 11, 7, 9, 3)), "run", { headers: { "x-digest-key": ENV.DIGEST_KEY } })).body.sent >= 1);
+  assert.ok((await call(at(Date.UTC(2026, 5, 8, 8, 3)), "run", { headers: { "x-digest-key": ENV.DIGEST_KEY } })).body.sent >= 1);
+  // the email is laid out like the app, with a link back to it
+  assert.match(ann.html, /Good morning, Ann/); assert.match(ann.html, /Open Xproflow/); assert.match(ann.html, /days? late/);
   // preview and test need a sign-in; test goes to the signed-in person only
   const pv = await call(h, "preview", { name: "Ann Lee" });
   assert.equal(pv.body.digests.length, 2);
+  assert.match(pv.body.digests[0].html, /^<!DOCTYPE html>/);
   sent.length = 0;
   const t = await call(h, "test", { name: "Ann Lee" });
   assert.equal(t.body.to, "ann@example.com"); assert.equal(sent.length, 1); assert.match(sent[0].subject, /\(test\)/);

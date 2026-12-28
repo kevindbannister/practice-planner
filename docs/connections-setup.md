@@ -248,13 +248,13 @@ Drafts and rewrites letters and emails, powers the assistant, and transcribes vo
 
 ## 12. Morning email
 
-Each person gets their own work for the day at 06:41 UK time (05:41 in winter). Needs section 2.
+Each person gets their own work at 9am UK time, every day including weekends (or Monday to Friday, if chosen in Settings). It is laid out like the app: overdue work, the next 7 days, their tasks, and what's coming up in the next 30 days. GitHub calls the server at 08:03 and 09:03 UTC, and the server sends on the first call at or after 9am UK time, so it is 9am in summer and winter. GitHub can start scheduled runs a few minutes late. Needs section 2.
 
 1. Azure setting `DIGEST_KEY` = a long random string. Optional: `PLANNER_URL` if the link in the email should go somewhere other than your site.
 2. GitHub secret `DIGEST_KEY` = the same string.
 3. Settings › Your firm › **Morning email**: switch it on and choose who gets it. Each person's address comes from the staff list.
 
-**Check it:** **Preview what each person would get** shows each email without sending; **Send me a test** sends yours.
+**Check it:** **Preview what each person would get** shows each email as it will look, without sending; **Send me a test** sends yours.
 
 ---
 

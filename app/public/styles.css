@@ -9623,3 +9623,5 @@ html[data-look3] #root .sh-bar i { border-radius: 3px !important; background: va
   html[data-rail] .lrail-peek { width: var(--side-w, 218px); }
   html[data-side-bg][data-side-bg][data-rail] .lrail-peek { background: var(--wt-side); }
 }
+/* V45.65: the morning email's preview in Settings */
+.digest-frame { width: 100%; max-width: 700px; height: 720px; border: 1px solid var(--line); border-radius: 12px; background: #F2F2F7; display: block; margin-top: 6px; }

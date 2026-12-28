@@ -1,4 +1,5 @@
-// The morning digest email. A scheduled GitHub Action (.github/workflows/digest.yml) calls /run each morning with a shared key; the
+// The morning digest email. A scheduled GitHub Action (.github/workflows/digest.yml) calls /run twice each morning (08:03 and 09:03 UTC)
+// with a shared key, and it goes out on the first call at or after 9am UK time (so 9am in summer and winter), once a day. The
 // server reads the planner's lists itself (the portal's Graph app registration), builds each person's digest with the planner's own
 // rules (api/shared/plannerlib.js), and sends it from the practice mailbox. Who gets it, and whether it is on, is set in the planner
 // (Settings > Your firm > Morning email); each person's address is in the staff roles list.
@@ -19,6 +20,9 @@ const NEEDED = ["PORTAL_MAIL_FROM", "PORTAL_GRAPH_TENANT_ID", "PORTAL_GRAPH_CLIE
 const SETTINGS_KEY = "digest.settings", LAST_KEY = "digest.lastRun", STAFF_KEY = "checklist-config";
 const london = (ms) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(ms));
 const weekday = (iso) => new Date(`${iso}T12:00:00Z`).getUTCDay();
+/** The hour in the UK now (0-23), summer time included. */
+const londonHour = (ms) => Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", hour: "2-digit", hourCycle: "h23" }).format(new Date(ms)));
+const SEND_HOUR = 9;
 const read = (rows, key) => { const r = rows.find((x) => x.Key === key); try { return r && r.Value ? JSON.parse(String(r.Value)) : undefined; } catch { return undefined; } };
 const sameKey = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -44,8 +48,8 @@ function createHandler({ fetch = globalThis.fetch, env = process.env, now = () =
 
   async function data() {
     const s = store();
-    const [clients, jobs, assessments, onboardings, settings, records] = await Promise.all(["Clients", "Jobs", "AmlAssessments", "Onboardings", "Settings", "AmlRecords"].map((k) => s.rows(k, true).catch(() => [])));
-    return { clients, jobs, assessments, onboardings, settings, records };
+    const [clients, jobs, assessments, onboardings, settings, records, tasks, services] = await Promise.all(["Clients", "Jobs", "AmlAssessments", "Onboardings", "Settings", "AmlRecords", "Tasks", "Services"].map((k) => s.rows(k, true).catch(() => [])));
+    return { clients, jobs, assessments, onboardings, settings, records, tasks, services };
   }
   async function saveLast(settings, value) {
     const s = store(), row = settings.find((x) => x.Key === LAST_KEY), v = JSON.stringify(value);
@@ -63,7 +67,7 @@ function createHandler({ fetch = globalThis.fetch, env = process.env, now = () =
     const ds = read(d.settings, SETTINGS_KEY) || {};
     const people = recipients(d.settings);
 
-    if (action === "preview") return reply(200, { digests: people.map((x) => L.digestFor(x, d, today)) });
+    if (action === "preview") return reply(200, { digests: people.map((x) => { const g = L.digestFor(x, d, today); return { ...g, html: L.digestText(g, link()).html }; }) });
     if (action === "test") {
       const me = who(req);
       const mine = people.find((x) => x.name && x.name.toLowerCase() === me.toLowerCase()) || (people.length === 1 ? people[0] : null);
@@ -73,10 +77,11 @@ function createHandler({ fetch = globalThis.fetch, env = process.env, now = () =
       return reply(200, { ok: true, to: g.to, count: g.count });
     }
 
-    // run: once a day, on the days chosen, only when switched on
+    // run: once a day from 9am UK time, every day unless Monday to Friday was chosen, only when switched on
     const last = read(d.settings, LAST_KEY) || {};
     if (!ds.enabled) return reply(200, { skipped: "off" });
-    if (ds.days !== "daily" && [0, 6].includes(weekday(today))) return reply(200, { skipped: "weekend" });
+    if (ds.days === "weekdays" && [0, 6].includes(weekday(today))) return reply(200, { skipped: "weekend" });
+    if (londonHour(now()) < SEND_HOUR) return reply(200, { skipped: "too-early" });
     if (last.date === today) return reply(200, { skipped: "already-sent", at: last.at });
     const out = { date: today, at: new Date(now()).toISOString(), sent: 0, empty: 0, errors: [] };
     for (const x of people) {

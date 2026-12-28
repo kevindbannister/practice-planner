@@ -22,10 +22,10 @@ export function DigestSettings() {
   return (
     <section className="card pad stack" aria-label="Morning email">
       <h2 className="sec-h">Morning email</h2>
-      <p className="muted tip" style={{ margin: 0 }}>Each morning the server emails each person what is overdue or due in the next 7 days on their clients' work (clients where they are the manager or partner). Managers and partners also get AML reviews, assessments in progress and sanctions re-screens. It is sent from the practice mailbox the client portal uses, and only when there is something to say.</p>
+      <p className="muted tip" style={{ margin: 0 }}>At 9am (UK time) the server emails each person a summary laid out like the app: what is overdue, due in the next 7 days and coming up in the next 30, on their clients' work (clients where they are the manager or partner), and their own tasks that are late or due this week. Managers and partners also get AML reviews, assessments in progress and sanctions re-screens. It is sent from the practice mailbox the client portal uses. Unless you tick the box below, it is only sent when something is overdue or due this week.</p>
       <label className="row" style={{ gap: 8 }}><input type="checkbox" checked={!!v.enabled} onChange={(e) => save({ enabled: e.target.checked })} /> Send the morning email</label>
       <label className="row" style={{ gap: 8 }}>Days
-        <select className="input" style={{ maxWidth: 220 }} value={v.days || "weekdays"} onChange={(e) => save({ days: e.target.value as "weekdays" | "daily" })}><option value="weekdays">Monday to Friday</option><option value="daily">Every day</option></select>
+        <select className="input" style={{ maxWidth: 220 }} value={v.days || "daily"} onChange={(e) => save({ days: e.target.value as "weekdays" | "daily" })}><option value="weekdays">Monday to Friday</option><option value="daily">Every day</option></select>
       </label>
       <label className="row" style={{ gap: 8 }}><input type="checkbox" checked={!!v.sendEmpty} onChange={(e) => save({ sendEmpty: e.target.checked })} /> Also send when there is nothing due</label>
       <div className="muted" style={{ fontSize: 13 }}>
@@ -41,7 +41,10 @@ export function DigestSettings() {
       {msg && <p className="muted" role="status" style={{ margin: 0 }}>{msg}</p>}
       {preview && (preview.length ? preview.map((g) => (
         <details key={g.to}><summary>{g.name || g.to}: {g.count} item{g.count === 1 ? "" : "s"}</summary>
-          {g.sections.map((s) => <div key={s.title} style={{ marginTop: 6 }}><strong>{s.title}</strong><ul style={{ margin: "2px 0 0", paddingLeft: 18 }}>{s.items.map((i) => <li key={i}>{i}</li>)}</ul></div>)}
+          <p className="muted" style={{ margin: "6px 0" }}>Subject: {g.subject}</p>
+          {/* the email as it will look; shown in a locked-down frame (no scripts, no links followed) */}
+          {g.html ? <iframe className="digest-frame" title={`Morning email for ${g.name || g.to}`} sandbox="" srcDoc={g.html} />
+            : g.sections.map((s) => <div key={s.title} style={{ marginTop: 6 }}><strong>{s.title}</strong><ul style={{ margin: "2px 0 0", paddingLeft: 18 }}>{s.items.map((i) => <li key={i}>{i}</li>)}</ul></div>)}
         </details>
       )) : <p className="muted" style={{ margin: 0 }}>Nobody would get one yet: add email addresses to the staff roles list.</p>)}
     </section>

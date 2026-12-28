@@ -8,7 +8,10 @@ name: Morning email
 
 on:
   schedule:
-    - cron: "41 5 * * *"  # 05:41 UTC: 05:41 in winter, 06:41 in summer
+    # 9am UK time every day. GitHub's clock is UTC, so it calls twice: 08:03 UTC (9:03 in summer) and 09:03 UTC (9:03 in winter).
+    # The server sends on the first call at or after 9am UK time and skips the other ("too-early" or "already-sent").
+    # GitHub can start scheduled runs a few minutes late.
+    - cron: "3 8,9 * * *"
   workflow_dispatch:
 
 permissions: {}
