@@ -107,8 +107,11 @@ export function ClientSideMenu({ client: c, sections, tab }: { client: Client; s
     <nav className="rail cm-rail" aria-label={`${c.Title} menu`}>
       <a className="cm-back" href={href("clients", "all")}><Icon name="left" size={12} />All clients</a>
       <div className="cm-head"><ClientMark client={c} /><strong title={c.Title}>{c.Title}</strong></div>
-      <SideFavourites />
-      <List sections={sections} tab={tab} />
+      {/* only the pages scroll: "All clients" and the client's name stay put at the top */}
+      <div className="cm-scroll">
+        <SideFavourites />
+        <List sections={sections} tab={tab} />
+      </div>
     </nav>,
     slot,
   );
