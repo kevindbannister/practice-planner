@@ -1,6 +1,6 @@
 // Co Sec: company secretarial. Overview of what needs attention, every filing, and each company's statutory records.
 // Everything that changes a record goes through lib/cosec.ts, which also writes the audit line and the timeline entry.
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { fmtDate , todayIso } from "../lib/domain";
 import { GROUP_LABEL, NOT_FILED, OPEN_STATUSES, SOURCE_LABEL, STATUS_LABEL, TxStatus, act, canSubmitVia, coSecItems, historyOf, isOpenTx, txIssues, txStatus, verifiedFrom, verifiedOf, officersFromCh, pscsFromCh, TxAction, TxInput, Verified } from "../lib/cosec";
 import { filingRows, filingsFrom } from "../lib/cosecHistory";
@@ -11,7 +11,8 @@ import { ArdInput, EXTENSION_REASONS, WHICH_LABEL, ardAdvice, ardFromPayload, da
 import { GatewayError } from "../lib/cosecGateway";
 import { Row } from "../lib/schema";
 import { href, useRoute } from "./bits";
-import { useCoSec, nameOfClient, isCoSecDemo } from "./cosecKit";
+import { useCoSec, useCosecInClient, nameOfClient, isCoSecDemo } from "./cosecKit";
+import { cosecRedirect } from "../lib/cosecInClient";
 import { useCosecSeals } from "./sealKit";
 import { SEAL_LABEL } from "../lib/amlSeal";
 import { approveCosecOnServer } from "../lib/serverCalls";
@@ -34,6 +35,11 @@ export function CoSecPage() {
   const { parts } = useRoute();
   const k = useCoSec();
   const sub = parts[1] || "";
+  // test: with Co Sec on the client page, a company's address here moves to the client page (so every existing link lands there)
+  const [inClient] = useCosecInClient();
+  const moveTo = cosecRedirect(parts, inClient);
+  useEffect(() => { if (moveTo) location.replace(moveTo); }, [moveTo]);
+  if (moveTo) return null;
   if (!k.can("view")) return <div className="page"><div className="card empty"><p>Co Sec isn't open to your role. Ask a manager or partner if you need it.</p></div></div>;
   const current = sub === "filing" ? "filings" : sub === "company" ? "companies" : sub;
   const title = sub === "filing" ? "Filing" : TABS.find(([key]) => key === current)?.[1] || "Overview";

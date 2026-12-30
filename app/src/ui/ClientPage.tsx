@@ -12,7 +12,7 @@ import { CustomDetailsCard } from "./CustomFields";
 import { XamaClientPanel } from "./XamaClientPanel";
 import { CisCard } from "./CisCard";
 import { cisStatus } from "../lib/cis";
-import { ReactNode, useEffect, useRef, useState } from "react";
+import { ReactNode, Suspense, lazy, useEffect, useRef, useState } from "react";
 import {
   Client, IMPORTANCE, Importance, Job, KIND_LABEL, importanceLabel, importanceOf, contactName, fmtDate, fmtMoney, jobState, loeLabel, todayIso,
 } from "../lib/domain";
@@ -23,6 +23,7 @@ import { ClientLogoMark } from "./LogoMenu";
 import { BoardView, ListView, useJobCtx } from "./JobsPage";
 import { DEFAULT_PREFS, JobLine, Prefs, lineOf, sortLines } from "../lib/jobsView";
 import { ClientOverview } from "./ClientOverview";
+import { useCoSec, useCosecInClient } from "./cosecKit";
 import { ClientPhoneMenu, ClientSideMenu, ClientTab, MenuEntry, clientMenu, clientTools, useClientMenuPlace } from "./ClientMenu";
 import { readScheme } from "../lib/payroll/records";
 import { STAGE_CHIP, STAGE_LABEL, clientStage, currentOnboarding, currentOpportunity } from "../lib/clientStage";
@@ -70,7 +71,10 @@ import { personClient } from "../lib/personLinks";
 import type { OverviewCard } from "./OverviewGrid";
 import { waitingOnClient } from "../lib/workGroups";
 
-export function ClientPage({ clientKey, tab }: { clientKey: string; tab: ClientTab }) {
+/** The Co Sec company screens, loaded only when a client's Co Sec page is opened (test: Settings › Appearance). */
+const CoSecCompany = lazy(() => import("./CoSecCompany").then((m) => ({ default: m.CoSecCompany })));
+
+export function ClientPage({ clientKey, tab, view }: { clientKey: string; tab: ClientTab; view?: string }) {
   const idx = useIndex();
   const { data: allData } = useData();
   const commsCount = allData.comms.filter((m) => m.ClientKey === clientKey).length;
@@ -84,6 +88,8 @@ export function ClientPage({ clientKey, tab }: { clientKey: string; tab: ClientT
   const place = useClientMenuPlace();
   const xero = useXeroLinks();
   const sales = useSales();
+  const cosec = useCoSec();
+  const [cosecInClient] = useCosecInClient();
   const c = idx.clientByKey.get(clientKey);
   if (!c) {
     return (
@@ -104,7 +110,7 @@ export function ClientPage({ clientKey, tab }: { clientKey: string; tab: ClientT
   const accountsWork = jobs.some((j) => String(j.ServiceKey || "").startsWith("ACCS_"))
     || allData.clientServices.some((s) => s.ClientKey === c.Key && String(s.ServiceKey || "").startsWith("ACCS_") && s.Off !== true && s.Off !== "true")
     || allData.papers.some((r) => r.ClientKey === c.Key);
-  const show = { papers: company || !!c.CompanyNumber || accountsWork, numbers: !!xero.tenantFor(c.Key), cis: hasCis, sales: sales.can("view"), tools: clientTools(c, allData.payrollSchemes.map(readScheme)) };
+  const show = { papers: company || !!c.CompanyNumber || accountsWork, numbers: !!xero.tenantFor(c.Key), cis: hasCis, sales: sales.can("view"), cosec: cosecInClient && company && cosec.can("view"), tools: clientTools(c, allData.payrollSchemes.map(readScheme)) };
   const sections = clientMenu(c, { jobs: jobs.length, tasks: openTaskCount, letters: commsCount, meetings: meetingsCount, owing: owingCount }, extra, show);
   const ch = company ? companiesHouseUrl(c.CompanyNumber) : undefined;
 
@@ -227,6 +233,14 @@ export function ClientPage({ clientKey, tab }: { clientKey: string; tab: ClientT
         </div>
       )}
       {tab === "engagement" && <EngagementTab client={c} jobs={jobs} />}
+      {tab === "cosec" && (show.cosec ? (
+        <div className="stack">
+          <PageHead title="Co Sec" sub="The company's officers, shares, registers and filings." />
+          <Suspense fallback={<div className="card pad muted">Loading Co Sec…</div>}><CoSecCompany clientKey={c.Key} tab={view || "overview"} embedded /></Suspense>
+        </div>
+      ) : (
+        <div className="card empty"><p>{company ? <>Co Sec on the client page is a test. Switch it on in <a href={href("settings", "appearance")}>Settings › Appearance</a>, or open <a href={href("cosec", "company", c.Key)}>this company in Co Sec</a>.</> : "Only limited companies and LLPs have a Co Sec record."}</p></div>
+      ))}
     </div>
   );
 }

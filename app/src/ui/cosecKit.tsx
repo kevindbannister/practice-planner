@@ -7,7 +7,8 @@ import { CoSecAction, CoSecWritten, Snapshot, cosecCan, scanDifferences } from "
 import { CoSecGateway, FakeGateway, HttpGateway } from "../lib/cosecGateway";
 import { Row, ListKey } from "../lib/schema";
 import { getAccessToken } from "../lib/auth";
-import { useData } from "./data";
+import { cosecInClientKeyFor, readCosecInClient } from "../lib/cosecInClient";
+import { readSetting, useData } from "./data";
 
 let demoMode = false;
 /** The demo build has no server, so filings are accepted by a stand-in. Set once by the app. */
@@ -66,4 +67,11 @@ export function CoSecSync() {
     return () => clearTimeout(timer);
   }, [sig, k.ready]); // eslint-disable-line react-hooks/exhaustive-deps
   return null;
+}
+
+/** Test: whether this person has Co Sec on the client page (Settings › Appearance › Test pages), and a way to change it. */
+export function useCosecInClient(): [boolean, (on: boolean) => Promise<void>] {
+  const { data, user, saveSetting } = useData();
+  const key = cosecInClientKeyFor(user || "");
+  return [readCosecInClient(readSetting(data.settings, key)), async (on) => { await saveSetting(key, on); }];
 }

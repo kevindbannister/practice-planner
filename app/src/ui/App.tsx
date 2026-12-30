@@ -154,7 +154,7 @@ export function App({ demo }: { demo: boolean }) {
   } else if (section === "clients" && ["all", "active", "prospects", "archived"].includes(parts[1]) && !parts[2]) {
     body = <ClientsPage />;
   } else if (section === "clients" && parts[1]) {
-    body = <ClientPage clientKey={parts[1]} tab={clientTabOf(parts[2])} />;
+    body = <ClientPage clientKey={parts[1]} tab={clientTabOf(parts[2])} view={parts[3]} />;
   } else if (section === "groups" || section === "clients") {
     body = <GroupsPage />;
   } else if (section === "work" && ["tax", "payroll", "cosec"].includes(parts[1]) && parts[2]) {

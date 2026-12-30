@@ -10,7 +10,8 @@ import { Row } from "../lib/schema";
 import { href } from "./bits";
 import { AddressField } from "./AddressField";
 import { useCompaniesHouse } from "./CompaniesHouse";
-import { useCoSec } from "./cosecKit";
+import { useCoSec, useCosecInClient } from "./cosecKit";
+import { cosecCompanyHref } from "../lib/cosecInClient";
 import { useData } from "./data";
 import { newKey } from "../lib/planning";
 import { chipFor } from "./CoSecPage";
@@ -29,31 +30,35 @@ const TABS: [string, string][] = [["overview", "Overview"], ["officers", "Office
 const SCREENS: Record<string, string> = { classes: "Share classes and ownership", ledger: "Share ledger", certificates: "Share certificates", dividends: "Dividends", accounts: "Dormant accounts (earlier jobs)", ard: "Change accounting reference date", cs01: "Confirmation statement", import: "Import history" };
 const s = (v: unknown) => (v === undefined || v === null ? "" : String(v));
 
-export function CoSecCompany({ clientKey, tab: tabIn }: { clientKey: string; tab: string }) {
-  const tab = tabIn === "details" ? "overview" : tabIn;
+/** A company's Co Sec record. `embedded`: shown as a page of the client (Compliance › Co Sec), so it has no head of its own and its
+ *  view buttons stay on the client page. */
+export function CoSecCompany({ clientKey, tab: tabIn, embedded = false }: { clientKey: string; tab: string; embedded?: boolean }) {
+  const tab = tabIn === "details" || !tabIn ? "overview" : tabIn;
+  const base = cosecCompanyHref(clientKey, undefined, embedded);
   const k = useCoSec();
   const client = k.data.clients.find((c) => c.Key === clientKey);
   if (!client) return <div className="card empty"><p>That company isn't here. <a href="#/cosec/companies">Back to companies</a></p></div>;
   const kind = companyKind(client);
   if (!kind) return <div className="card empty"><p>{s(client.Title)} isn't a company or LLP, so it has no statutory record in Co Sec.</p></div>;
+  const views = SCREENS[tab] ? (
+    <nav className={`cs-tabs${embedded ? " cs-tabs-light" : ""}`} aria-label="Company views">
+      <a href={base}>← Overview</a>
+      <a aria-current="page" href={`${base}/${tab}`}>{SCREENS[tab]}</a>
+    </nav>
+  ) : (
+    <nav className={`cs-tabs${embedded ? " cs-tabs-light" : ""}`} aria-label="Company views">
+      {TABS.filter(([key]) => (key !== "shares" && key !== "chart") || kind === "limited").map(([key, label]) => <a key={key} href={key === "overview" ? base : `${base}/${key}`} aria-current={tab === key ? "page" : undefined}>{label}</a>)}
+    </nav>
+  );
   return (
     <div className="stack" style={{ gap: 14 }}>
-      <header className="cs-hero">
+      {embedded ? <div className="stack" style={{ gap: 10 }}><div className="row-wrap" style={{ gap: 8 }}><LevelChip client={client} /></div>{views}</div> : <header className="cs-hero">
         <span className="cs-eyebrow"><a href="#/cosec/companies">Co Sec</a> · {kind === "llp" ? "LLP" : "Limited company"}{s(client.CompanyNumber) ? ` · ${s(client.CompanyNumber)}` : ""}</span>
         <h1>{s(client.Title)}</h1>
         <div className="cs-sub"><LevelChip client={client} /><a href={href("clients", clientKey)}>Open the client record</a></div>
-        {SCREENS[tab] ? (
-          <nav className="cs-tabs" aria-label="Company views">
-            <a href={`#/cosec/company/${clientKey}/overview`}>← Overview</a>
-            <a aria-current="page" href={`#/cosec/company/${clientKey}/${tab}`}>{SCREENS[tab]}</a>
-          </nav>
-        ) : (
-          <nav className="cs-tabs" aria-label="Company views">
-            {TABS.filter(([key]) => (key !== "shares" && key !== "chart") || kind === "limited").map(([key, label]) => <a key={key} href={`#/cosec/company/${clientKey}/${key}`} aria-current={tab === key ? "page" : undefined}>{label}</a>)}
-          </nav>
-        )}
-      </header>
-      {tab === "overview" && <Overview client={client} base={`#/cosec/company/${clientKey}`}><ServiceLevel client={client} /><Details client={client} /></Overview>}
+        {views}
+      </header>}
+      {tab === "overview" && <Overview client={client} base={base}><ServiceLevel client={client} /><Details client={client} /></Overview>}
       {tab === "officers" && <People client={client} entity="officer" />}
       {tab === "pscs" && <People client={client} entity="psc" />}
       {tab === "shares" && kind === "limited" && <Shares client={client} />}
@@ -241,6 +246,7 @@ function PersonLink({ row }: { row: Row }) {
 // ------------------------------------------------------------------ shares
 
 function Shares({ client }: { client: Row }) {
+  const [inClient] = useCosecInClient();
   const k = useCoSec();
   const list = k.data.cosecShares.filter((x) => x.ClientKey === client.Key);
   const [a, setA] = useState<Row | null>(null);
@@ -256,7 +262,7 @@ function Shares({ client }: { client: Row }) {
         <h3 style={{ margin: 0 }}>Shareholders <span className="muted">{total.toLocaleString("en-GB")} shares in issue</span></h3>
         <button type="button" className="btn" disabled={!k.can("edit") || !classes.length} title={classes.length ? undefined : "Set up a share class first"} onClick={() => { const c = classes[0]; setA({ Class: s(c.Name), Currency: s(c.Currency) || "GBP", NominalValue: s(c.NominalValue) || "1", PaidPerShare: s(c.NominalValue) || "1", Date: todayIso() }); }}>Allot shares</button>
       </div>
-      {!classes.length && <p className="alert amber" role="status" style={{ margin: 0 }}>Shares can't be allotted until a share class is set up. <a href={`#/cosec/company/${s(client.Key)}/classes`}>Set up share classes</a></p>}
+      {!classes.length && <p className="alert amber" role="status" style={{ margin: 0 }}>Shares can't be allotted until a share class is set up. <a href={cosecCompanyHref(s(client.Key), "classes", inClient)}>Set up share classes</a></p>}
       <div className="table-wrap"><table className="grid" style={{ minWidth: 620 }}>
         <thead><tr><th scope="col">Holder</th><th scope="col">Class</th><th scope="col">Shares</th><th scope="col">Nominal</th><th scope="col">Status</th><th scope="col">From</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
         <tbody>{list.length ? list.map((x) => (
@@ -426,6 +432,7 @@ function ShareClasses({ client }: { client: Row }) {
 // ------------------------------------------------------------------ registers and filings
 
 function Filings({ client }: { client: Row }) {
+  const [inClient] = useCosecInClient();
   const k = useCoSec();
   const [closed, setClosed] = useState(false);
   const rows = useMemo(() => filingRows(k.data.cosecTx.filter((t) => t.ClientKey === client.Key), [client], verifiedOf, { showClosed: closed }), [k.data.cosecTx, client, closed]);
@@ -434,7 +441,7 @@ function Filings({ client }: { client: Row }) {
     <section className="card pad stack" aria-label="Company filings">
       <div className="row-wrap" style={{ justifyContent: "space-between" }}>
         <h3 style={{ margin: 0 }}>Filings</h3>
-        <a className="btn" href={`#/cosec/company/${s(client.Key)}/ard`}>Change accounting reference date</a>
+        <a className="btn" href={cosecCompanyHref(s(client.Key), "ard", inClient)}>Change accounting reference date</a>
       </div>
       <p className="muted" style={{ margin: 0 }}>What Companies House shows as filed has no status. Only filings being prepared here show a status (draft, or approved and waiting to be filed).</p>
       <label className="row-wrap"><input type="checkbox" checked={closed} onChange={(e) => setClosed(e.target.checked)} /> Also show earlier filings prepared here that are closed</label>

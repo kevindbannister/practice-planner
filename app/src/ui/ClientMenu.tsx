@@ -9,7 +9,7 @@ import { Icon, IconName, href } from "./bits";
 import { usePracticeLayout, useStripSlot } from "./StripSlot";
 import { SideFavourites } from "./SideMenuExtras";
 
-export type ClientTab = "overview" | "details" | "work" | "papers" | "activity" | "comms" | "files" | "portal" | "fees" | "tax" | "numbers" | "cis" | "aml" | "engagement" | "sales";
+export type ClientTab = "overview" | "details" | "work" | "papers" | "activity" | "comms" | "files" | "portal" | "fees" | "tax" | "numbers" | "cis" | "aml" | "engagement" | "sales" | "cosec";
 /** Work tools that open their own page for this client: Advisory, Tax planning or Tax return, Payroll. */
 export type ToolKey = "advisory" | "taxplan" | "taxreturn" | "payroll";
 export type MenuEntry = { key: ClientTab | "stage" | ToolKey; label: string; icon: IconName; to: string; count?: number; tone?: "amber" | "blue" };
@@ -20,7 +20,7 @@ export const TAB_ALIAS: Record<string, ClientTab> = {
   people: "details", tasks: "work", timeline: "activity", memos: "activity", meetings: "activity",
   signing: "portal", forms: "portal", invoices: "fees", clearance: "engagement", disengage: "engagement",
 };
-const TABS: ClientTab[] = ["overview", "details", "work", "papers", "activity", "comms", "files", "portal", "fees", "tax", "numbers", "cis", "aml", "engagement", "sales"];
+const TABS: ClientTab[] = ["overview", "details", "work", "papers", "activity", "comms", "files", "portal", "fees", "tax", "numbers", "cis", "aml", "engagement", "sales", "cosec"];
 /** The client page a URL's third part asks for (an old, merged page goes to the one it is now part of). */
 export function clientTabOf(part?: string): ClientTab {
   if (!part) return "overview";
@@ -45,7 +45,7 @@ export function clientTools(c: Client, schemes: { key: string; clientKey: string
 }
 
 /** Pages that only apply to some clients. Working papers: a company, or anyone with accounts work or papers already started. Numbers: a Xero organisation linked to the client. CIS: in the scheme. */
-export type MenuShow = { papers?: boolean; numbers?: boolean; cis?: boolean; sales?: boolean; tools?: MenuEntry[] };
+export type MenuShow = { papers?: boolean; numbers?: boolean; cis?: boolean; sales?: boolean; tools?: MenuEntry[]; cosec?: boolean };
 
 export function clientMenu(c: Client, counts: { jobs: number; tasks: number; letters: number; meetings: number; owing: number }, extra?: MenuEntry, show: MenuShow = {}): MenuSection[] {
   const to = (k: ClientTab) => (k === "overview" ? href("clients", c.Key) : href("clients", c.Key, k));
@@ -59,7 +59,7 @@ export function clientMenu(c: Client, counts: { jobs: number; tasks: number; let
     { label: "Client portal", items: [e("portal", "Portal", "user")] },
     { label: "Finance", items: [e("fees", "Fees & invoices", "coins"), e("tax", "Tax payments", "bank", counts.owing), ...(show.numbers ? [e("numbers", "Numbers", "calc")] : []), ...(show.cis ? [e("cis", "CIS", "building")] : [])] },
     ...(show.sales ? [{ label: "Sales", items: [e("sales", "Opportunities & proposals", "chart")] }] : []),
-    { label: "Compliance", items: [e("aml", "AML", "scale"), e("engagement", "Engagement", "letter")] },
+    { label: "Compliance", items: [e("aml", "AML", "scale"), e("engagement", "Engagement", "letter"), ...(show.cosec ? [e("cosec", "Co Sec", "building")] : [])] },
   );
   return out;
 }

@@ -3,6 +3,7 @@
 //   account, so it follows you to any computer.
 // - Practice look: the colours everyone sees. Only a partner or manager can change them (anyone, until people are set up).
 // The preview on the right shows the choices before they are saved. Nothing changes in the app until Save is pressed.
+import { useCosecInClient } from "./cosecKit";
 import { useEffect, useMemo, useState } from "react";
 import { ADVISORY_BARS, BACKGROUNDS, CANVASES, LOOK_KEY, SIDE_MENUS, RAIL_COLOURS, type PaletteChoice, type RailColour, type SideChoice, PRACTICE_BARS, PracticeLook, Preset, SLOT_NAMES, WORK_BARS, WorkViewChoice } from "../lib/appearance";
 import { DEFAULT_MENU, Mode } from "../lib/navAreas";
@@ -160,6 +161,7 @@ export function AppearanceSettings() {
         </section>
 
         <SearchStyleCard onSaved={say} />
+        <TestPagesCard onSaved={say} />
 
         <section className="card ap-card" aria-labelledby="ap-look-h">
           <h2 id="ap-look-h">Practice look</h2>
@@ -278,6 +280,23 @@ function SearchStyleCard({ onSaved }: { onSaved: (t: string) => void }) {
           ))}
         </div>
       </fieldset>
+    </section>
+  );
+}
+
+/** Pages being tried out before they replace what's there. Each is just for you and saves straight away. */
+function TestPagesCard({ onSaved }: { onSaved: (t: string) => void }) {
+  const [on, setOn] = useCosecInClient();
+  const [busy, setBusy] = useState(false);
+  const flip = async (v: boolean) => { setBusy(true); try { await setOn(v); onSaved(v ? "Co Sec test switched on" : "Co Sec test switched off"); } finally { setBusy(false); } };
+  return (
+    <section className="card ap-card" aria-labelledby="ap-test-h" data-card="test-pages">
+      <h2 id="ap-test-h">Test pages</h2>
+      <p className="muted ap-lead">New layouts to try before they replace what's there. Just for you; switch them off any time and everything goes back as it was.</p>
+      <label className={`ap-choice${on ? " on" : ""}`}>
+        <input type="checkbox" checked={on} disabled={busy} onChange={(e) => void flip(e.target.checked)} />
+        <span><strong>Co Sec on the client page</strong><span className="muted ap-choice-hint">Limited companies and LLPs get a Co Sec page in their client menu, under Compliance. Company links in Co Sec open it there.</span></span>
+      </label>
     </section>
   );
 }

@@ -9625,3 +9625,11 @@ html[data-look3] #root .sh-bar i { border-radius: 3px !important; background: va
 }
 /* V45.65: the morning email's preview in Settings */
 .digest-frame { width: 100%; max-width: 700px; height: 720px; border: 1px solid var(--line); border-radius: 12px; background: #F2F2F7; display: block; margin-top: 6px; }
+/* V45.66: Co Sec's view buttons on the client page (test), and the overview's Actions boxes sized to their two lines */
+.cs-tabs-light a { background: var(--surface, #fff); color: var(--ink-2); border: 1px solid var(--line, #DDE2E9); }
+.cs-tabs-light a:hover { background: var(--line-2, #EEF1F5); }
+.cs-tabs-light a[aria-current] { background: var(--navy, #1E3550); color: #fff; border-color: var(--navy, #1E3550); }
+.ov-actions { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+/* the page-wide rule makes every .btn 32px high (#root … .btn), which cut these two-line boxes in half */
+#root .ov-actions .ov-action, .ov-actions .ov-action { flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; height: auto; min-height: 60px !important; padding: 10px 14px !important; text-align: left; white-space: normal; line-height: 1.3; }
+.ov-actions .ov-action .muted { font-weight: 400; font-size: 13px; }
