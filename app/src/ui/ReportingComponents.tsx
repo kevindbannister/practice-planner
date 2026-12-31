@@ -136,7 +136,8 @@ function one(b: B<"table">, c: Ctx, which: "pl" | "bs") {
   const keys = new Set(tableCols(b));
   const base = (compare: "none" | "prior" | "lastYear" | "months", i: number) => periodCols(c.kind, c.anchor, c.endMonth, compare)[i];
   const monthly = keys.has("months");
-  let cols = monthly ? periodCols(c.kind, c.anchor, c.endMonth, "months") : [keys.has("this") && base("none", 0), keys.has("prior") && base("prior", 1), keys.has("lastYear") && base("lastYear", 1)].filter(Boolean) as ReturnType<typeof periodCols>;
+  // month by month: the months of the financial year up to the report's month (later ones would be blank), then the total to date
+  let cols = monthly ? periodCols(c.kind, c.anchor, c.endMonth, "months").filter((x) => x.total || x.months.length > 0) : [keys.has("this") && base("none", 0), keys.has("prior") && base("prior", 1), keys.has("lastYear") && base("lastYear", 1)].filter(Boolean) as ReturnType<typeof periodCols>;
   if (!cols.length && !(which === "pl" && (keys.has("ytd") || keys.has("ytdLast")))) cols = [base("none", 0)];
   // the year to date so far (this financial year up to the month), and the same months a year earlier: profit and loss only
   const ytdOn = !monthly && which === "pl";
@@ -387,7 +388,9 @@ export function TopView({ b, c }: { b: B<"top">; c: Ctx }) {
   const rows = topAccounts(cc.d, b.group, periodMonths(cc.kind, cc.anchor, cc.endMonth), b.n, b.order, b.hideNil);
   if (!rows.length) return none("No accounts have a balance for this period.");
   const nz = nice(0, Math.max(...rows.map((r) => r.amount), 1));
-  const pos = (v: number) => `${Math.max(0, Math.min(100, (v / (nz.hi * 1.12)) * 100))}%`;
+  // room at the right for the amount beside the longest bar: more of the width when the chart is narrow
+  const room = spanOf(b) <= 6 ? 1.42 : spanOf(b) <= 8 ? 1.25 : 1.12;
+  const pos = (v: number) => `${Math.max(0, Math.min(100, (v / (nz.hi * room)) * 100))}%`;
   const red = b.group === "expense" || b.group === "cos";
   const P = pal(cc), mo = modern(cc), colour = (i: number) => (mo ? (i === 0 ? b.color || M.bar1 : b.color2 || M.bar2) : red ? b.color || P[1] : i === 0 ? b.color || P[0] : b.color2 || GREY);
   const LAB = "28%";

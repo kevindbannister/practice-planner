@@ -72,6 +72,7 @@ import type { OverviewCard } from "./OverviewGrid";
 import { waitingOnClient } from "../lib/workGroups";
 
 /** The Co Sec company screens, loaded only when a client's Co Sec page is opened (test: Settings › Appearance). */
+const ReportsScreen = lazy(() => import("./ReportingReports").then((m) => ({ default: m.ReportsScreen })));
 const CoSecCompany = lazy(() => import("./CoSecCompany").then((m) => ({ default: m.CoSecCompany })));
 
 export function ClientPage({ clientKey, tab, view }: { clientKey: string; tab: ClientTab; view?: string }) {
@@ -223,6 +224,11 @@ export function ClientPage({ clientKey, tab, view }: { clientKey: string; tab: C
           <ClientNumbers client={c} />
         </div>
       )}
+      {tab === "reports" && (xero.tenantFor(c.Key) ? (
+        <div className="stack">
+          <Suspense fallback={<div className="card pad muted">Loading reports…</div>}><ReportsScreen clientKey={c.Key} clientName={String(c.Title)} yearEnd={c.YearEnd as string | undefined} tenant={xero.tenantFor(c.Key)!} /></Suspense>
+        </div>
+      ) : <div className="card pad muted">Link this client to their Xero organisation (Settings › Xero) to build reports from their figures.</div>)}
       {tab === "cis" && <ClientCards client={c} jobs={jobs} ids={["cis"]} />}
       {tab === "sales" && <ClientCards client={c} jobs={jobs} ids={["sales"]} />}
       {tab === "aml" && (

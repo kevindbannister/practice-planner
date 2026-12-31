@@ -9,7 +9,7 @@ import { Icon, IconName, href } from "./bits";
 import { usePracticeLayout, useStripSlot } from "./StripSlot";
 import { SideFavourites } from "./SideMenuExtras";
 
-export type ClientTab = "overview" | "details" | "work" | "papers" | "activity" | "comms" | "files" | "portal" | "fees" | "tax" | "numbers" | "cis" | "aml" | "engagement" | "sales" | "cosec";
+export type ClientTab = "overview" | "details" | "work" | "papers" | "activity" | "comms" | "files" | "portal" | "fees" | "tax" | "numbers" | "reports" | "cis" | "aml" | "engagement" | "sales" | "cosec";
 /** Work tools that open their own page for this client: Advisory, Tax planning or Tax return, Payroll. */
 export type ToolKey = "advisory" | "taxplan" | "taxreturn" | "payroll";
 export type MenuEntry = { key: ClientTab | "stage" | ToolKey; label: string; icon: IconName; to: string; count?: number; tone?: "amber" | "blue" };
@@ -20,7 +20,7 @@ export const TAB_ALIAS: Record<string, ClientTab> = {
   people: "details", tasks: "work", timeline: "activity", memos: "activity", meetings: "activity",
   signing: "portal", forms: "portal", invoices: "fees", clearance: "engagement", disengage: "engagement",
 };
-const TABS: ClientTab[] = ["overview", "details", "work", "papers", "activity", "comms", "files", "portal", "fees", "tax", "numbers", "cis", "aml", "engagement", "sales", "cosec"];
+const TABS: ClientTab[] = ["overview", "details", "work", "papers", "activity", "comms", "files", "portal", "fees", "tax", "numbers", "reports", "cis", "aml", "engagement", "sales", "cosec"];
 /** The client page a URL's third part asks for (an old, merged page goes to the one it is now part of). */
 export function clientTabOf(part?: string): ClientTab {
   if (!part) return "overview";
@@ -57,7 +57,7 @@ export function clientMenu(c: Client, counts: { jobs: number; tasks: number; let
     { label: "Work", items: [e("work", "Jobs & tasks", "briefcase", counts.jobs + counts.tasks), ...(show.papers ? [e("papers", "Working papers", "book")] : []), ...(show.tools || [])] },
     { label: "Communication", items: [e("activity", "Activity", "refresh"), e("comms", "Letters & documents", "mail", counts.letters), e("files", "Files", "folder")] },
     { label: "Client portal", items: [e("portal", "Portal", "user")] },
-    { label: "Finance", items: [e("fees", "Fees & invoices", "coins"), e("tax", "Tax payments", "bank", counts.owing), ...(show.numbers ? [e("numbers", "Numbers", "calc")] : []), ...(show.cis ? [e("cis", "CIS", "building")] : [])] },
+    { label: "Finance", items: [e("fees", "Fees & invoices", "coins"), e("tax", "Tax payments", "bank", counts.owing), ...(show.numbers ? [e("numbers", "Numbers", "calc"), e("reports", "Reports", "chart")] : []), ...(show.cis ? [e("cis", "CIS", "building")] : [])] },
     ...(show.sales ? [{ label: "Sales", items: [e("sales", "Opportunities & proposals", "chart")] }] : []),
     { label: "Compliance", items: [e("aml", "AML", "scale"), e("engagement", "Engagement", "letter"), ...(show.cosec ? [e("cosec", "Co Sec", "building")] : [])] },
   );
