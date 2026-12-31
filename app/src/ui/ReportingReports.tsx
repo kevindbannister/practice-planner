@@ -19,7 +19,8 @@ import { pdfName, reportPdf, saveBytes } from "./reportPdf";
 import { usePortal } from "./portalKit";
 import { brandOf, readBranding } from "../lib/docBranding";
 import { AgedView, useAgedData } from "./ReportingAged";
-import { ChartView, ComponentEditor, Ctx, KeyView, LINE, MovementsView, NAVY, ObservationView, Swatch, T, TableView, TopView, observationHidden } from "./ReportingComponents";
+import { ChartView, ComponentEditor, Ctx, KeyView, LINE, MovementsView, NAVY, ObservationView, Swatch, T, TableView, TopView, modern, observationHidden, pal } from "./ReportingComponents";
+import { AgedModern, CashWaterfall, KpiScorecard, KpiTrendView, KpiWheel, M, MixView, RevExpView } from "./ReportingModern";
 import { Seg, useReportData } from "./reportingKit";
 import { Thumb } from "./ReportingThumbs";
 
@@ -109,9 +110,11 @@ function BlockView({ b, c, edit, tone }: { b: Block; c?: Ctx; edit?: Edit; tone?
     );
   }
   const tagOf = (cx: Ctx, p?: PeriodKind) => periodCols(p || cx.kind, cx.anchor, cx.endMonth, "none")[0]?.label;
+  // the modern look titles a component in plain 15px type rather than a small grey caption
+  const cap: React.CSSProperties = modern(c) ? { margin: "14px 0 8px", fontSize: 14, fontWeight: 400, color: M.text } : T.cap;
   const title = (t: string, suffix?: string) => (edit
-    ? <input aria-label="Block title" value={t} onChange={(e) => edit.change({ ...b, title: e.target.value } as Block)} style={{ ...T.cap, width: "100%", boxSizing: "border-box", border: 0, background: "transparent" }} />
-    : <div style={T.cap}>{t}{suffix && <span style={{ color: "#a5a8b0" }}> ({suffix})</span>}</div>);
+    ? <input aria-label="Block title" value={t} onChange={(e) => edit.change({ ...b, title: e.target.value } as Block)} style={{ ...cap, width: "100%", boxSizing: "border-box", border: 0, background: "transparent" }} />
+    : <div style={cap}>{t}{suffix && <span style={{ color: "#a5a8b0" }}> ({suffix})</span>}</div>);
   if (!c) return null;
   // "hide when empty": in the finished report a part with nothing to show is left out rather than shown with a placeholder
   if (!edit && "hideEmpty" in b && b.hideEmpty) {
@@ -125,13 +128,22 @@ function BlockView({ b, c, edit, tone }: { b: Block; c?: Ctx; edit?: Edit; tone?
   return (
     <div style={{ margin: "6px 0", pageBreakInside: "avoid", breakInside: "avoid", opacity: hidden ? 0.45 : 1 }} title={hidden ? "Hidden in the published report by its extra condition" : undefined}>
       {b.type !== "observation" && b.type !== "key" && title(b.title, b.type === "top" ? tagOf(c, b.period) : undefined)}
-      {b.type === "key" ? <KeyView b={b} c={c} tone={tone} label={edit ? <input aria-label="Block title" value={b.title} onChange={(e) => edit.change({ ...b, title: e.target.value })} style={{ font: "inherit", textTransform: "inherit", color: "inherit", letterSpacing: "inherit", border: 0, background: "transparent", width: "70%" }} /> : undefined} /> : b.type === "observation" ? <ObservationView b={b} c={c} /> : b.type === "top" ? <TopView b={b} c={c} /> : b.type === "aged" ? (c.aged ? <AgedView data={c.aged} kind={b.which} limit={15} /> : <p style={{ ...T.p, color: "#7a8591" }}>The unpaid invoices and bills haven't been read from Xero yet (Reporting › Receivables).</p>) : b.type === "chart" ? <ChartView b={b} c={c} /> : b.type === "table" ? <TableView b={b} c={c} /> : b.type === "kpis" ? <KpiView c={c} /> : b.type === "movements" ? <MovementsView b={b} c={c} onNotes={edit ? (notes) => edit.change({ ...b, notes }) : undefined} /> : <CashFlowView c={c} />}
+      {b.type === "key" ? <KeyView b={b} c={c} tone={tone} label={edit ? <input aria-label="Block title" value={b.title} onChange={(e) => edit.change({ ...b, title: e.target.value })} style={{ font: "inherit", textTransform: "inherit", color: "inherit", letterSpacing: "inherit", border: 0, background: "transparent", width: "70%" }} /> : undefined} />
+        : b.type === "observation" ? <ObservationView b={b} c={c} /> : b.type === "top" ? <TopView b={b} c={c} />
+        : b.type === "aged" ? (c.aged ? (modern(c) ? <AgedModern data={c.aged} kind={b.which} /> : <AgedView data={c.aged} kind={b.which} limit={15} />) : <p style={{ ...T.p, color: "#7a8591" }}>The unpaid invoices and bills haven't been read from Xero yet (Reporting › Receivables).</p>)
+        : b.type === "chart" ? <ChartView b={b} c={c} /> : b.type === "table" ? <TableView b={b} c={c} />
+        : b.type === "kpis" ? (b.view === "scorecard" ? <KpiScorecard c={c} /> : b.view === "wheel" ? <KpiWheel c={c} /> : <KpiView c={c} />)
+        : b.type === "movements" ? <MovementsView b={b} c={c} onNotes={edit ? (notes) => edit.change({ ...b, notes }) : undefined} />
+        : b.type === "mix" ? <MixView b={b} c={c} /> : b.type === "revexp" ? <RevExpView b={b} c={c} /> : b.type === "kpitrend" ? <KpiTrendView b={b} c={c} />
+        : b.view === "waterfall" ? <CashWaterfall c={c} /> : <CashFlowView c={c} />}
     </div>
   );
 }
 
 // the report's look (the print rules in publishedHtml are written "html body …" so they win over these): a cover page, then one page per section, in a restrained navy / red / amber palette
-const REPORT_CSS = `@import url('https://fonts.googleapis.com/css2?family=Figtree:wght@300;400;500;600;700;800&display=swap');
+const REPORT_CSS = `@import url('https://fonts.googleapis.com/css2?family=Figtree:wght@300;400;500;600;700;800&family=Inter:wght@300;400;500;600;700&display=swap');
+.rp.rp-modern{font-family:Inter,"Segoe UI",system-ui,-apple-system,Arial,sans-serif;font-feature-settings:"tnum" 1;color:#1a1a1a}
+.rp-modern .rp-band{background:#0e2044}.rp-modern .rp-logo{letter-spacing:-.03em}.rp-modern .rp-title{font-weight:400}
 .rp{font-family:Figtree,"Avenir Next","Segoe UI",system-ui,-apple-system,Arial,sans-serif;color:#111;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .rp *{box-sizing:border-box}
 .rp{container-type:inline-size;--ph:141.42cqw}
@@ -186,13 +198,14 @@ export function ReportView({ doc, c, clientName, edit, sectionTools, blockTools,
   sectionTools?: (s: Section, i: number) => ReactNode; blockTools?: (s: Section, b: Block, i: number) => ReactNode; addButtons?: (s: Section) => ReactNode;
 }) {
   const words = periodWords(doc.kind, c?.anchor || doc.anchor);
-  const baseC = c && { ...c, palette: doc.palette ?? c.palette };
+  const baseC = c && { ...c, palette: doc.palette ?? c.palette, look: doc.look };
+  const mo = doc.look === "modern";
   // a report with both kinds of page is drawn as wide as its landscape pages, the portrait ones narrower and centred
   const lands = doc.sections.map((s) => sectionOrientation(doc, s) === "landscape");
   const coverL = doc.orientation === "landscape";
   const mixed = [coverL, ...lands].some(Boolean) && [coverL, ...lands].some((x) => !x); // the cover counts: a landscape cover with portrait pages is mixed too
   return (
-    <div className={`rp${mixed ? " rp-mix" : ""}`}>
+    <div className={`rp${mixed ? " rp-mix" : ""}${mo ? " rp-modern" : ""}`}>
       <style>{REPORT_CSS}</style>
       <div className={`rp-cover ${coverL ? "L" : "P"}`}>
         <div className="rp-cover-body">
@@ -224,7 +237,7 @@ export function ReportView({ doc, c, clientName, edit, sectionTools, blockTools,
             <div className="rp-break" aria-hidden="true"><span>Page break</span></div>
             <section className={`rp-sec rb-section ${land ? "L" : "P"}`} style={{ "--ph": land ? "70.71cqw" : mixed ? "100cqw" : "141.42cqw" } as React.CSSProperties}>
               <div className="rp-in">
-                {sectionTools ? sectionTools(s, si) : <h2 style={doc.look === "management" ? { ...T.h2, color: NAVY, fontWeight: 600, fontSize: 21, borderBottom: `2px solid ${NAVY}` } : T.h2}>{s.title}{doc.look === "management" && words && <span style={{ fontWeight: 400, color: "#6b6f7a", fontSize: 15 }}> · {words}</span>}</h2>}
+                {sectionTools ? sectionTools(s, si) : <h2 style={doc.look === "management" ? { ...T.h2, color: NAVY, fontWeight: 600, fontSize: 21, borderBottom: `2px solid ${NAVY}` } : mo ? { ...T.h2, fontWeight: 400, fontSize: 22, color: M.text, borderBottom: "1px solid #e6e6e6" } : T.h2}>{s.title}{doc.look === "management" && words && <span style={{ fontWeight: 400, color: "#6b6f7a", fontSize: 15 }}> · {words}</span>}</h2>}
                 <div className="rp-grid">{items}</div>
                 {addButtons?.(s)}
                 {doc.disclaimer && si === doc.sections.length - 1 && <p className="rp-foot">{doc.disclaimerText}</p>}
@@ -509,9 +522,9 @@ export function Editor({ doc: initial, d, busy, clientKey, clientName, endMonth,
   const anchor = anchorFor(doc, months);
   const { data: app } = useData();
   const brand = useMemo(() => { const b = brandOf(readBranding(app.settings)); return b ? { name: b.tradingName || b.practiceName, logo: b.logo } : undefined; }, [app.settings]);
-  const c: Ctx | undefined = d && anchor ? { d, kind: doc.kind, anchor, endMonth, kpi, aged, palette: doc.palette, brand } : undefined;
+  const c: Ctx | undefined = d && anchor ? { d, kind: doc.kind, anchor, endMonth, kpi, aged, palette: doc.palette, brand, look: doc.look } : undefined;
   const shown: ReportDoc = draft ? { ...doc, sections: doc.sections.map((s) => ({ ...s, blocks: s.blocks.map((x) => (x.id === draft.id ? draft : x)) })) } : doc;
-  const EDITABLE = ["key", "observation", "top", "chart", "table", "kpis", "cashflow", "aged"];
+  const EDITABLE = ["key", "observation", "top", "chart", "table", "kpis", "cashflow", "aged", "mix", "revexp", "kpitrend"];
   const WIDTHS: [number, string][] = [[3, "¼"], [4, "⅓"], [6, "½"], [8, "⅔"], [9, "¾"], [12, "Full"]];
   const sec = (id: string, fn: (s: Section) => Section) => update((x) => ({ ...x, sections: x.sections.map((s) => (s.id === id ? fn(s) : s)) }));
   const add = (blocks: Block[]) => {
@@ -667,11 +680,12 @@ export function Editor({ doc: initial, d, busy, clientKey, clientName, endMonth,
               {doc.template && <label>What it is for<textarea aria-label="What this template is for" rows={3} value={doc.note || ""} onChange={(e) => update((x) => ({ ...x, note: e.target.value }))} /></label>}
               <label>Period<Seg value={doc.kind} set={(k) => update((x) => ({ ...x, kind: k }))} opts={[["month", "Month"], ["quarter", "Quarter"], ["year", "Year"]]} label="Period" /></label>
               <label>Ending in<select aria-label="Month" value={anchor} onChange={(e) => update((x) => ({ ...x, anchor: e.target.value }))}>{[...months].reverse().map((m) => <option key={m} value={m}>{monthLong(m)}</option>)}</select></label>
+              <label>Look<Seg value={doc.look || "standard"} set={(l) => update((x) => ({ ...x, look: l === "standard" ? undefined : l }))} opts={[["modern", "Modern"], ["standard", "Standard"], ["management", "Management"]]} label="Look" /></label>
               <label>Orientation<Seg value={doc.orientation} set={(o) => update((x) => ({ ...x, orientation: o }))} opts={[["portrait", "Portrait"], ["landscape", "Landscape"]]} label="Orientation" /></label>
               <div className="rb-colours">
                 <span>Colours</span>
-                <div className="rb-presets">{PALETTES.map((p) => <button key={p.name} type="button" className={`rb-preset${(doc.palette || PALETTES[0].colors).join() === p.colors.join() ? " on" : ""}`} title={p.name} aria-label={p.name} onClick={() => update((x) => ({ ...x, palette: p.name === PALETTES[0].name ? undefined : p.colors }))}>{p.colors.slice(0, 4).map((k) => <i key={k} style={{ background: k }} />)}</button>)}</div>
-                {(doc.palette || LINE).slice(0, 6).map((k, i) => <Swatch key={i} label={`Colour ${i + 1}`} value={doc.palette?.[i]} fallback={k} set={(v) => update((x) => { const base = [...(x.palette || LINE)]; base[i] = v || LINE[i]; return { ...x, palette: base.join() === LINE.join() ? undefined : base }; })} />)}
+                <div className="rb-presets">{PALETTES.map((p) => <button key={p.name} type="button" className={`rb-preset${pal(doc).join() === p.colors.join() ? " on" : ""}`} title={p.name} aria-label={p.name} onClick={() => update((x) => ({ ...x, palette: p.colors.join() === pal({ look: x.look }).join() ? undefined : p.colors }))}>{p.colors.slice(0, 4).map((k) => <i key={k} style={{ background: k }} />)}</button>)}</div>
+                {pal(doc).slice(0, 6).map((k, i) => <Swatch key={i} label={`Colour ${i + 1}`} value={doc.palette?.[i]} fallback={k} set={(v) => update((x) => { const def = pal({ look: x.look }), base = [...(x.palette || def)]; base[i] = v || def[i]; return { ...x, palette: base.join() === def.join() ? undefined : base }; })} />)}
               </div>
               <label className="rb-check"><input type="checkbox" checked={doc.disclaimer} onChange={(e) => update((x) => ({ ...x, disclaimer: e.target.checked }))} /> Include a disclaimer at the end</label>
               {doc.disclaimer && <textarea aria-label="Disclaimer" rows={6} value={doc.disclaimerText} onChange={(e) => update((x) => ({ ...x, disclaimerText: e.target.value }))} />}

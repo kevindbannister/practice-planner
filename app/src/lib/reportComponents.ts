@@ -128,3 +128,33 @@ export function splitSeries(d: Src, group: TopGroup, periods: { months: string[]
   if (rest.length) { labels.push("Other"); series.push(periods.map((p) => (p.months.length ? r2(rest.reduce((a, x) => a + (val(x.r, p.months) || 0), 0)) : undefined))); }
   return { labels, series };
 }
+
+/** What a group of accounts is made of, for a pie: the biggest `n - 1` with a positive amount, then the rest together as Other, each with its share. */
+export type Slice = { name: string; amount: number; pct: number };
+export function mixSlices(d: Src, group: TopGroup, months: string[], n: number): Slice[] {
+  // the current assets include the bank, as one slice
+  const cash = group === "curAsset" ? r2(topAccounts(d, "bank", months, 999, "top", true).reduce((a, r) => a + r.amount, 0)) : 0;
+  const rows = [...(cash > 0 ? [{ name: "Cash & Equivalents", amount: cash }] : []), ...topAccounts(d, group, months, 999, "top", true)].filter((r) => r.amount > 0).sort((x, y) => y.amount - x.amount);
+  const total = rows.reduce((a, r) => a + r.amount, 0);
+  if (!total) return [];
+  const keep = Math.max(1, n);
+  const shown = rows.length > keep ? rows.slice(0, keep - 1) : rows;
+  const rest = rows.slice(shown.length).reduce((a, r) => a + r.amount, 0);
+  const out = shown.map((r) => ({ name: r.name, amount: r.amount, pct: (r.amount / total) * 100 }));
+  if (rest > 0) out.push({ name: "Other", amount: r2(rest), pct: (rest / total) * 100 });
+  return out;
+}
+
+/** Revenue, expenses (cost of sales and overheads) and expenses as a share of revenue, month by month up to the anchor. */
+export type RevExp = { month: string; label: string; revenue: number; expenses: number; ratio?: number };
+export function revExpSeries(d: Src, anchor: string, count: number): RevExp[] {
+  const out: RevExp[] = [];
+  for (let i = count - 1; i >= 0; i--) {
+    const m = addMonths(anchor, -i);
+    if (!d.months.includes(m)) continue;
+    const f = figuresFor(d, [m]);
+    const expenses = r2(f.cos + f.expenses);
+    out.push({ month: m, label: monthLabel(m), revenue: f.revenue, expenses, ratio: f.revenue ? (expenses / f.revenue) * 100 : undefined });
+  }
+  return out;
+}

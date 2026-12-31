@@ -109,6 +109,12 @@ const KINDS: Record<string, ReactNode> = {
   kpis: kpis(), waterfall: waterfall(),
   table3: table(2, 6), table_var: tableVar(), table_months: table(6, 6), table_bs: table(2, 7),
   aged: aged(),
+  pie: <>{path("M38,40 L38,14 A26,26 0 1 1 15.5,53 Z", "#fff", "#0e2044", 1)}{path("M38,40 L15.5,53 A26,26 0 0 1 19.6,21.6 Z", "#fff", "#5056a4", 1)}{path("M38,40 L19.6,21.6 A26,26 0 0 1 38,14 Z", "#fff", "#4da2d9", 1)}{[0, 1, 2].map((i) => <g key={i}><rect x={74} y={26 + i * 10} width={6} height={6} fill={["#0e2044", "#5056a4", "#4da2d9"][i]} />{line(84, 27.5 + i * 10, 24)}</g>)}</>,
+  combo: <>{[0, 1, 2, 3].map((i) => <rect key={i} x={10} y={12 + i * 15} width={100} height={0.6} fill={C.grey} />)}{bars(14, 57, [26, 24, 30, 27, 34, 31, 36, 33], "#4da2d9", 4, 7)}{bars(18.5, 57, [16, 15, 17, 16, 18, 17, 19, 18], "#49bfa9", 4, 7)}{path("M16,30 L27,33 L38,29 L49,34 L60,30 L71,33 L82,29 L93,31", "#0e2044", "none", 1.6)}</>,
+  tablebars: <>{[52, 22, 16, 9, 6].map((w, i) => <g key={i}><rect x={10} y={12 + i * 12} width={w * 1.9} height={10} fill="#e8ecf8" />{line(13, 15.5 + i * 12, 30, C.ink, 2.5)}{line(88, 15.5 + i * 12, 18, C.ink, 2.5)}</g>)}</>,
+  scorecard: <>{[0, 1].map((g) => <g key={g}><rect x={8} y={10 + g * 32} width={104} height={8} fill={C.soft} /><rect x={10} y={11.5 + g * 32} width={5} height={5} fill={g ? "#a0be66" : "#4fb3e8"} />{line(18, 12.5 + g * 32, 26, C.navy, 2.5)}{[0, 1].map((r) => <g key={r}>{line(14, 24 + g * 32 + r * 8, 30)}{line(56, 24 + g * 32 + r * 8, 14)}{line(76, 24 + g * 32 + r * 8, 12)}<text x={98} y={26.5 + g * 32 + r * 8} fontSize={7} fill={(g + r) % 2 ? "#dc232b" : "#8cb35a"}>{(g + r) % 2 ? "✘" : "✔"}</text></g>)}</g>)}</>,
+  wheel: <><circle cx={60} cy={42} r={22} fill="none" stroke="#f0f0f0" strokeWidth={4} />{Array.from({ length: 12 }, (_, i) => { const t = ((i * 30 - 90) * Math.PI) / 180; return <rect key={i} x={60 + 28 * Math.cos(t) - 3} y={42 + 28 * Math.sin(t) - 3} width={6} height={6} fill={i % 4 === 1 ? "#dc232b" : "#a0be66"} />; })}<circle cx={60} cy={42} r={10} fill="none" stroke="#a0be66" strokeWidth={2} /></>,
+  waterfall_bars: <>{[[40, 60, "#a0be66"], [70, 30, "#dc232b"], [62, 8, "#dc232b"], [62, 6, "#a0be66"], [44, 18, "#dc232b"]].map(([x, w, col], i) => <g key={i}>{line(8, 13 + i * 11, 22)}<rect x={x as number} y={11 + i * 11} width={w as number} height={7} fill={col as string} /></g>)}<rect x={8} y={66} width={70} height={7} fill="#e2e2e2" /></>,
 };
 
 function kindOf(name: string, group: string): string {
@@ -119,12 +125,14 @@ function kindOf(name: string, group: string): string {
   }
   if (group === "charts") {
     if (n === "key number") return "key"; if (n.startsWith("top 10")) return n.includes("expense") ? "top_exp" : "top_rev";
+    if (n.endsWith(" mix")) return "pie"; if (n === "revenue v expenses") return "combo"; if (n === "revenue breakdown") return "tablebars"; if (n === "income breakdown") return "top_rev";
+    if (n === "kpi scorecard") return "scorecard"; if (n === "kpi wheel") return "wheel"; if (n === "cash flow waterfall") return "waterfall_bars"; if (n.includes("stacked")) return "bars_two";
     if (n.startsWith("kpi")) return "kpis"; if (n === "cash flow") return "waterfall"; if (n === "margins") return "line_margins";
     if (n.includes("24")) return "line1"; if (n.includes("debtors")) return "line2"; if (n === "costs") return "bars_two"; if (n.startsWith("cash")) return "bars_blue";
     if (n === "revenue") return "bars_green"; return "line3";
   }
   if (group === "tables") {
-    if (n.startsWith("aged")) return "aged"; if (n.includes("by month")) return "table_months"; if (n.startsWith("balance")) return "table_bs"; if (n.includes(" vs ") || n.startsWith("detailed") || n.startsWith("both")) return "table_var"; return "table3";
+    if (n.startsWith("aged")) return "aged"; if (n === "kpi trends") return "table_months"; if (n.includes("by month")) return "table_months"; if (n.startsWith("balance")) return "table_bs"; if (n.includes(" vs ") || n.startsWith("detailed") || n.startsWith("both")) return "table_var"; return "table3";
   }
   return "table3";
 }

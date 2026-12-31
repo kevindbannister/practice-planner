@@ -4,15 +4,17 @@ import { Fragment, ReactNode, useEffect, useState } from "react";
 import { MEASURES, measureById } from "../lib/analysis";
 import { AgedData } from "../lib/aged";
 import { figuresFor, KpiSettings } from "../lib/kpis";
-import { Block, ChartOpts, chartH, spanOf, Fmt, Icon, Op, Operand, TopGroup, When } from "../lib/reportBuilder";
+import { Block, ChartOpts, CashView, KpiView, Look, MODERN_COLORS, chartH, spanOf, Fmt, Icon, Op, Operand, TopGroup, TopView as TopShape, When } from "../lib/reportBuilder";
 import { OP_LABEL, TOP_GROUPS, cumulate, WHEN_LABEL, buckets, evalRule, fmtValue, keyData, measureValue, movements, periodMonthsFor, splitSeries, tableCols, topAccounts } from "../lib/reportComponents";
 import { PeriodKind, ReportData, StRow, addMonths, bsStatement, monthLabel, periodCols, periodMonths, plStatement, yearEndCol } from "../lib/reportData";
 import { Seg } from "./reportingKit";
+import { M, TopTableView } from "./ReportingModern";
 
-export type Ctx = { d: ReportData; kind: PeriodKind; anchor: string; endMonth: number; kpi: KpiSettings; aged?: AgedData; land?: boolean; palette?: string[]; /** the practice's name and logo, from its document branding */ brand?: { name: string; logo: string } };
+export type Ctx = { d: ReportData; kind: PeriodKind; anchor: string; endMonth: number; kpi: KpiSettings; aged?: AgedData; land?: boolean; palette?: string[]; /** the practice's name and logo, from its document branding */ brand?: { name: string; logo: string }; /** the report's look */ look?: Look };
 export const NAVY = "#131b30", RED = "#d4300f", AMBER = "#f5a30a", GREY = "#b8bbc4", MUTED = "#6b6f7a", RULE = "#dcdde1";
 export const LINE = [NAVY, RED, AMBER, "#5b7bb3", "#6f9a3a", "#8a8f9a"];
-export const pal = (c: { palette?: string[] }) => (c.palette && c.palette.length ? c.palette : LINE);
+export const pal = (c: { palette?: string[]; look?: Look }) => (c.palette && c.palette.length ? c.palette : c.look === "modern" ? MODERN_COLORS : LINE);
+export const modern = (c?: { look?: Look }) => c?.look === "modern";
 export const labelsOn = (o: ChartOpts, n: number) => o.labels ?? n <= 13;
 export const T: Record<string, React.CSSProperties> = {
   h2: { margin: "0 0 24px", fontSize: 24, fontWeight: 500, letterSpacing: -0.25, borderBottom: "1px solid #8a8d94", paddingBottom: 7, color: "#111" },
@@ -85,13 +87,15 @@ export function ChartView({ b, c }: { b: B<"chart">; c: Ctx }) {
   const every = Math.max(bk.length > 13 ? 2 : 1, Math.ceil(40 / slot));
   const last = bk.length - 1, zero = Y(Math.max(lo, Math.min(hi, 0)));
   const halo = { stroke: "#fff", strokeWidth: 3, paintOrder: "stroke" } as const;
+  const mo = modern(c);
   return (
     <div>
-      {n > 1 && o.legend !== false && <div style={{ display: "flex", gap: 16, fontSize: 9.3, flexWrap: "wrap", justifyContent: "flex-end", margin: "0 0 4px" }}>{names.map((nm, k) => <span key={k} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><span style={{ width: 8, height: 8, background: col(k), display: "inline-block" }} />{nm}</span>)}</div>}
+      {n > 1 && o.legend !== false && <div style={{ display: "flex", gap: 16, fontSize: mo ? 10 : 9.3, flexWrap: "wrap", justifyContent: mo ? "flex-start" : "flex-end", margin: "0 0 4px" }}>{names.map((nm, k) => <span key={k} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><span style={{ width: 8, height: 8, background: col(k), display: "inline-block" }} />{nm}</span>)}</div>}
       <svg viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", height: "auto", display: "block" }} role="img" aria-label={b.title}>
-        {nz.ticks.map((v) => <g key={v}><line x1={L} x2={W - R} y1={Y(v)} y2={Y(v)} stroke="#e4e5e9" /><text x={L - 8} y={Y(v)} fontSize={9.4} fill={MUTED} textAnchor="end" dominantBaseline="middle">{axis(v)}</text></g>)}
-        {bk.map((_, i) => <line key={i} x1={X(i)} x2={X(i)} y1={Tp} y2={H - B2} stroke="#e4e5e9" strokeDasharray="1 3" />)}
-        {o.highlight && <rect x={bars ? L + slot * last : X(last) - 14} y={Tp} width={bars ? slot : 28} height={H - Tp - B2} fill="#f1f1f4" />}
+        {nz.ticks.map((v) => <g key={v}><line x1={L} x2={W - R} y1={Y(v)} y2={Y(v)} stroke={mo ? M.grid : "#e4e5e9"} /><text x={L - 8} y={Y(v)} fontSize={9.4} fill={mo ? "#333" : MUTED} textAnchor="end" dominantBaseline="middle">{axis(v)}</text></g>)}
+        {!mo && bk.map((_, i) => <line key={i} x1={X(i)} x2={X(i)} y1={Tp} y2={H - B2} stroke="#e4e5e9" strokeDasharray="1 3" />)}
+        {o.highlight && <rect x={bars ? L + slot * last : X(last) - 14} y={Tp} width={bars ? slot : 28} height={H - Tp - B2} fill={mo ? M.band : "#f1f1f4"} />}
+        {mo && <line x1={L} x2={W - R} y1={Y(Math.max(lo, 0))} y2={Y(Math.max(lo, 0))} stroke={M.heavy} />}
         {lo < 0 && hi > 0 && <line x1={L} x2={W - R} y1={zero} y2={zero} stroke="#8c8f97" />}
         {bk.map((x, i) => (last - i) % every === 0 && <text key={i} x={X(i)} y={H - 10} fontSize={9.4} fill={MUTED} textAnchor="middle">{x.label}</text>)}
         {bars
@@ -112,7 +116,7 @@ export function ChartView({ b, c }: { b: B<"chart">; c: Ctx }) {
             const lc = col(k);
             return (
               <g key={k}>
-                {pts.length > 1 && <polygon fill={lc} opacity={0.16} points={[`${pts[0][0]},${zero}`, ...pts.map((q) => q.join(",")), `${pts[pts.length - 1][0]},${zero}`].join(" ")} />}
+                {pts.length > 1 && !mo && <polygon fill={lc} opacity={0.16} points={[`${pts[0][0]},${zero}`, ...pts.map((q) => q.join(",")), `${pts[pts.length - 1][0]},${zero}`].join(" ")} />}
                 <polyline fill="none" stroke={lc} strokeWidth={2} strokeLinejoin="round" points={pts.map((q) => q.join(",")).join(" ")} />
                 {s.map((v, i) => v !== undefined && <g key={i}><circle cx={X(i)} cy={Y(v)} r={3} fill="#fff" stroke={lc} strokeWidth={1.6} />{showLabels && <text x={X(i)} y={v < 0 ? Y(v) + 14 : Y(v) - 7} fontSize={7.8} textAnchor="middle" fill="#2b2f36" {...halo}>{fmt(v)}</text>}</g>)}
               </g>
@@ -126,7 +130,7 @@ export function ChartView({ b, c }: { b: B<"chart">; c: Ctx }) {
 
 // ------------------------------------------------------------------ financial tables
 
-const COLS: [string, string][] = [["this", "This period"], ["prior", "Last period"], ["lastYear", "Same period last year"], ["ytd", "Financial year to date (profit and loss)"], ["ytdLast", "Year to date last year (profit and loss)"], ["budget", "Budget for the period (profit and loss, from Xero)"], ["ytdBudget", "Budget for the year to date (profit and loss)"], ["var", "Variance £"], ["varPct", "Variance %"], ["pctRev", "% of revenue"], ["yearEnd", "Last financial year end (balance sheet)"], ["months", "Every month of the year (instead of the others)"]];
+const COLS: [string, string][] = [["this", "This period"], ["prior", "Last period"], ["lastYear", "Same period last year"], ["ytd", "Financial year to date (profit and loss)"], ["ytdLast", "Year to date last year (profit and loss)"], ["budget", "Budget for the period (profit and loss, from Xero)"], ["ytdBudget", "Budget for the year to date (profit and loss)"], ["var", "Variance £"], ["varPct", "Variance %"], ["pctRev", "% of revenue (on the balance sheet, % of total assets)"], ["yearEnd", "Last financial year end (balance sheet)"], ["months", "Every month of the year (instead of the others)"]];
 
 function one(b: B<"table">, c: Ctx, which: "pl" | "bs") {
   const keys = new Set(tableCols(b));
@@ -167,7 +171,9 @@ function one(b: B<"table">, c: Ctx, which: "pl" | "bs") {
   }
   const showVar = groups.length > 0;
   const revenue = figuresFor(c.d, cols[0].months).revenue;
-  return { cols, rows, showVar, groups, budgetMissing: budgetWanted && !hasBudget, varCols: showVar && keys.has("var"), pctCols: showVar && keys.has("varPct"), pctRev: !monthly && which === "pl" && keys.has("pctRev"), revenue };
+  // "% of revenue" on the balance sheet is each line's share of total assets (common size)
+  const assets = which === "bs" ? (rows.find((r) => r.label === "Total Assets")?.vals[0] as number | undefined) : undefined;
+  return { cols, rows, showVar, groups, budgetMissing: budgetWanted && !hasBudget, varCols: showVar && keys.has("var"), pctCols: showVar && keys.has("varPct"), pctRev: !monthly && keys.has("pctRev"), revenue: which === "bs" ? assets || 0 : revenue };
 }
 
 // the management accounts table: negatives in brackets, £ or £000, percentages from the column totals, variances beside the comparison,
@@ -229,6 +235,8 @@ function MgmtTable({ b, c, which }: { b: B<"table">; c: Ctx; which: "pl" | "bs" 
   );
 }
 
+/** Lines where less is better, for the colour of a variance where the statement doesn't say: costs, expenses, liabilities, tax and interest. */
+const COSTLY = /cost|expense|liabilit|payable|creditor|\btax\b|interest|loan|overdraft/i;
 const NO_BUDGET = "There is no budget for this client yet: add the Budgets permission in Settings › Xero, connect again and read the figures again. (A budget has to exist in Xero too.)";
 export function TableView({ b, c }: { b: B<"table">; c: Ctx }) {
   const cc = withPeriod(c, b.period);
@@ -245,16 +253,18 @@ export function TableView({ b, c }: { b: B<"table">; c: Ctx }) {
       {parts.map((which) => {
         const t = one(b, cc, which);
         const hl = t.cols.findIndex((col) => !col.total && col.months.length === 1 && col.months[0] === cc.anchor && t.cols.length > 3) >= 0 ? t.cols.findIndex((col) => !col.total && col.months.length === 1 && col.months[0] === cc.anchor) : t.cols.length > 1 && t.cols.length <= 3 ? 0 : -1;
-        const tint = (j: number): React.CSSProperties => (j === hl ? { background: b.tint || "#efe7f1" } : {});
-        const size = t.cols.length > 10 ? (cc.land ? 8.8 : 7.8) : 8.8;
+        const mo = modern(cc);
+        const tint = (j: number): React.CSSProperties => (j === hl ? { background: b.tint || (mo ? M.tint : "#efe7f1") } : {});
+        const size = t.cols.length > 10 ? (cc.land ? 8.8 : 7.8) : mo ? 9.6 : 8.8;
         const many = t.cols.length > 6;
+        const thm: React.CSSProperties = mo ? { ...T.th, borderBottom: `1.5px solid ${M.heavy}`, color: M.ink, whiteSpace: "normal", verticalAlign: "bottom" } : T.th;
         return (
           <table key={which} style={{ width: "100%", borderCollapse: "collapse", fontSize: size, marginBottom: 16, color: "#111", tableLayout: many ? "fixed" : undefined }}>
             <thead><tr>
-              <th style={{ ...T.th, textAlign: "left", color: MUTED, fontSize: size, width: many ? "17%" : undefined }}>{b.hideTitles ? "" : which === "pl" ? "PROFIT & LOSS" : "BALANCE SHEET"}</th>
-              {t.cols.map((col, j) => <th key={col.key} style={{ ...T.th, ...tint(j), padding: many ? "4px 3px" : T.th.padding }}>{col.label}</th>)}
-              {t.pctRev && <th style={T.th}>% of Revenue</th>}
-              {t.varCols && <th style={T.th}>Variance £</th>}{t.pctCols && <th style={T.th}>Variance %</th>}
+              <th style={{ ...thm, textAlign: "left", color: mo ? M.ink : MUTED, fontSize: size, width: many ? "17%" : undefined }}>{b.hideTitles ? "" : which === "pl" ? "PROFIT & LOSS" : "BALANCE SHEET"}</th>
+              {t.cols.map((col, j) => <th key={col.key} style={{ ...thm, ...tint(j), padding: many ? "4px 3px" : T.th.padding }}>{col.label}</th>)}
+              {t.pctRev && <th style={thm}>{which === "bs" ? "Common Size" : "% of Revenue"}</th>}
+              {t.varCols && <th style={thm}>Variance £</th>}{t.pctCols && <th style={thm}>Variance %</th>}
             </tr></thead>
             <tbody>
               {t.rows.map((row, i) => {
@@ -262,15 +272,18 @@ export function TableView({ b, c }: { b: B<"table">; c: Ctx }) {
                 const ga = t.groups[0]?.a ?? 0, gb = t.groups[0]?.b ?? 1;
                 const v0 = row.vals[ga], v1 = row.vals[gb];
                 const v = t.showVar && v0 !== undefined && v1 !== undefined ? Math.round((v0 as number) - (v1 as number)) : undefined;
-                const pc = v1 ? `${Math.round((((v0 as number) - (v1 as number)) / Math.abs(v1 as number)) * 100)}%` : "";
-                const rule = strong ? "1px solid #111" : "1px solid #e6e6ea";
-                const rs: React.CSSProperties = { fontWeight: strong ? 600 : 400, borderBottom: rule, borderTop: row.kind === "total" || row.kind === "sub" ? "1px solid #111" : undefined };
+                const pcN = v1 ? (((v0 as number) - (v1 as number)) / Math.abs(v1 as number)) * 100 : undefined;
+                const pc = pcN === undefined ? "" : mo ? `${pcN.toFixed(1)}%` : `${Math.round(pcN)}%`;
+                // modern: a coloured variance %, green when the change is good for the business
+                const pcStyle: React.CSSProperties = mo && pcN !== undefined && v !== undefined && v !== 0 ? { color: (row.dir || (COSTLY.test(row.label) ? -1 : 1)) * v > 0 ? M.good : M.bad } : {};
+                const rule = mo ? (strong ? `1.5px solid ${M.heavy}` : `1px solid ${M.rule}`) : strong ? "1px solid #111" : "1px solid #e6e6ea";
+                const rs: React.CSSProperties = { fontWeight: strong ? 600 : 400, borderBottom: rule, borderTop: !mo && (row.kind === "total" || row.kind === "sub") ? "1px solid #111" : undefined, color: mo ? "#2f2f2f" : undefined };
                 return (
                   <tr key={i} style={rs}>
                     <td style={{ ...T.td, textAlign: "left", paddingLeft: row.kind === "line" ? 12 : 4, fontSize: size }}>{row.label}</td>
                     {t.cols.map((col, j) => <td key={col.key} style={{ ...T.td, ...tint(j), padding: many ? "3px 3px" : T.td.padding, whiteSpace: "nowrap" }}>{head ? "" : f(row.vals[j])}</td>)}
                     {t.pctRev && <td style={T.td}>{head || v0 === undefined || !t.revenue ? "" : `${(((v0 as number) / t.revenue) * 100).toFixed(1)}%`}</td>}
-                    {t.varCols && <td style={T.td}>{head ? "" : f(v)}</td>}{t.pctCols && <td style={T.td}>{head ? "" : pc}</td>}
+                    {t.varCols && <td style={T.td}>{head ? "" : f(v)}</td>}{t.pctCols && <td style={{ ...T.td, ...pcStyle }}>{head ? "" : pc}</td>}
                   </tr>
                 );
               })}
@@ -310,6 +323,28 @@ export function KeyView({ b, c, label, tone = 0 }: { b: B<"key">; c: Ctx; label?
     <div style={{ fontSize: 9.3, color: MUTED, marginTop: 6 }}><span style={{ color: good(d) ? "#5b8a2d" : RED }}>{d >= 0 ? "▲" : "▼"} {m.unit === "money" ? fmtValue(m.unit, Math.abs(d), b.fmt) : m.unit === "percent" ? `${Math.abs(d).toFixed(1)} pts` : m.unit === "ratio" ? Math.abs(d).toFixed(2) : fmtValue(m.unit, Math.abs(d), b.fmt)}</span> vs {lbl}</div>);
   const k2 = b.compare2 ? keyData(cc.d, b.measure, cc.kind, cc.anchor, cc.endMonth, b.compare2) : undefined;
   const lbl2 = b.compare2 ? periodCols(cc.kind, cc.anchor, cc.endMonth, b.compare2)[1]?.label : undefined;
+  if (modern(cc)) {
+    // the modern key number: a spaced capital title over a rule, a big figure, the change as a percentage, and a teal sparkline
+    const pct = (a?: number, z?: number) => (a === undefined || z === undefined || !z ? undefined : ((a - z) / Math.abs(z)) * 100);
+    const from = (lbl?: string, cmp?: string) => (cmp === "prior" ? (cc.kind === "month" ? "last month" : cc.kind === "quarter" ? "last quarter" : "last year") : cmp === "lastYear" ? "a year earlier" : lbl || "");
+    const mline = (a: number | undefined, z: number | undefined, cmp?: string, lbl?: string) => {
+      const d = a !== undefined && z !== undefined ? a - z : undefined;
+      if (d === undefined) return null;
+      const p = m.unit === "money" ? pct(a, z) : undefined;
+      const txt = p !== undefined ? `${Math.abs(p).toFixed(1)}%` : m.unit === "percent" ? `${Math.abs(d).toFixed(1)} pts` : fmtValue(m.unit, Math.abs(d), b.fmt);
+      return <div style={{ fontSize: 11.5, color: "#9a9a9a", marginTop: 6 }}><span style={{ color: good(d) ? M.up : M.cross }}>{d >= 0 ? "▲" : "▼"} {txt}</span> from {from(lbl, cmp)}</div>;
+    };
+    return (
+      <div>
+        <div style={{ fontSize: 12.5, fontWeight: 500, letterSpacing: 1.1, color: "#8a8a8a", textTransform: "uppercase", borderBottom: "1.5px solid #cfcfcf", paddingBottom: 7, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{label ?? b.title}</div>
+        <div style={{ fontSize: c.land ? 30 : 32, fontWeight: 600, letterSpacing: -0.5, color: "#000", lineHeight: 1, marginTop: 10 }}>{fmtValue(m.unit, k.value, b.fmt)}</div>
+        {b.compare !== "none" && mline(k.value, k.compare, b.compare, cmpLabel)}
+        {k2 && mline(k2.value, k2.compare, b.compare2, lbl2)}
+        {b.spark && <Spark values={k.spark} color={b.color || M.spark} shade={b.shade !== false} shadeColor={b.shadeColor || M.sparkFill} zeroLine={false} />}
+        {b.showDesc && b.desc && <div style={{ fontSize: 11, lineHeight: 1.5, color: "#3a3a3a", fontWeight: 300, marginTop: 4, whiteSpace: "pre-wrap" }}>{b.desc}</div>}
+      </div>
+    );
+  }
   return (
     <div>
       {head}
@@ -347,13 +382,14 @@ export function ObservationView({ b, c }: { b: B<"observation">; c: Ctx }) {
 }
 
 export function TopView({ b, c }: { b: B<"top">; c: Ctx }) {
+  if (b.view === "table") return <TopTableView b={b} c={c} />;
   const cc = withPeriod(c, b.period);
   const rows = topAccounts(cc.d, b.group, periodMonths(cc.kind, cc.anchor, cc.endMonth), b.n, b.order, b.hideNil);
   if (!rows.length) return none("No accounts have a balance for this period.");
   const nz = nice(0, Math.max(...rows.map((r) => r.amount), 1));
   const pos = (v: number) => `${Math.max(0, Math.min(100, (v / (nz.hi * 1.12)) * 100))}%`;
   const red = b.group === "expense" || b.group === "cos";
-  const P = pal(cc), colour = (i: number) => (red ? b.color || P[1] : i === 0 ? b.color || P[0] : b.color2 || GREY);
+  const P = pal(cc), mo = modern(cc), colour = (i: number) => (mo ? (i === 0 ? b.color || M.bar1 : b.color2 || M.bar2) : red ? b.color || P[1] : i === 0 ? b.color || P[0] : b.color2 || GREY);
   const LAB = "28%";
   return (
     <div style={{ fontSize: 9.3 }}>
@@ -365,7 +401,7 @@ export function TopView({ b, c }: { b: B<"top">; c: Ctx }) {
         <div key={r.name} style={{ display: "flex", alignItems: "center", height: 32, borderBottom: `1px solid ${RULE}` }}>
           <div style={{ width: LAB, paddingRight: 10, color: "#111", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.name}</div>
           <div style={{ position: "relative", flex: 1, height: "100%", borderLeft: `1px solid ${RULE}` }}>
-            <div style={{ position: "absolute", left: 0, top: 7, height: 18, width: pos(Math.max(0, r.amount)), background: colour(i), opacity: red ? Math.max(0.35, 1 - i * 0.09) : 1 }} />
+            <div style={{ position: "absolute", left: 0, top: 7, height: 18, width: pos(Math.max(0, r.amount)), background: colour(i), opacity: red && !mo ? Math.max(0.35, 1 - i * 0.09) : 1 }} />
             <span style={{ position: "absolute", left: `calc(${pos(Math.max(0, r.amount))} + 8px)`, top: 0, lineHeight: "32px", fontSize: 10.7, fontWeight: 500, color: "#3a3d45", fontVariantNumeric: "tabular-nums" }}>{fmtValue("money", r.amount)}</span>
           </div>
         </div>
@@ -570,7 +606,16 @@ export function ComponentEditor({ block, c, onSave, onCancel, preview, onDraft }
         <Sec title="Colour"><Swatch label="Current period column" value={b.tint} fallback="#efe7f1" set={(tint) => upd({ tint })} /></Sec>
       </>}
 
-      {(b.type === "kpis" || b.type === "cashflow" || b.type === "aged") && <p className="muted" style={{ margin: 0, fontSize: 12 }}>This component uses the report's period. Change its title above.</p>}
+      {b.type === "kpis" && <Sec title="Show as"><Seg value={b.view || "list"} set={(v: KpiView) => upd({ view: v === "list" ? undefined : v })} opts={[["list", "List"], ["scorecard", "Scorecard"], ["wheel", "Wheel"]]} label="Show KPIs as" /></Sec>}
+      {b.type === "cashflow" && <Sec title="Show as"><Seg value={b.view || "table"} set={(v: CashView) => upd({ view: v === "table" ? undefined : v })} opts={[["table", "Table"], ["waterfall", "Waterfall"]]} label="Show the cash flow as" /></Sec>}
+      {b.type === "top" && <Sec title="Show as"><Seg value={b.view || "bars"} set={(v: TopShape) => upd({ view: v === "bars" ? undefined : v })} opts={[["bars", "Bars"], ["table", "Table with bars behind"]]} label="Show the accounts as" /></Sec>}
+      {b.type === "mix" && <>
+        <PeriodSec value={b.period} set={(p) => upd({ period: p })} />
+        <Sec title="Accounts"><select aria-label="Accounts" value={b.group} onChange={(e) => upd({ group: e.target.value as TopGroup })}>{TOP_GROUPS.map(([g, l]) => <option key={g} value={g}>{l}{g === "curAsset" ? " (with cash)" : ""}</option>)}</select></Sec>
+        <Sec title="Slices"><label style={{ fontSize: 13 }}>Show <input type="number" min={2} max={6} aria-label="Slices" value={b.n} onChange={(e) => upd({ n: Math.max(2, Math.min(6, Number(e.target.value) || 4)) })} style={{ width: 56 }} /> slices, the smallest together as Other</label></Sec>
+      </>}
+      {(b.type === "revexp" || b.type === "kpitrend") && <Sec title="Date range"><label style={{ fontSize: 13 }}>Show the last <input type="number" min={3} max={b.type === "kpitrend" ? 12 : 24} aria-label="Months" value={b.months} onChange={(e) => upd({ months: Math.max(3, Math.min(b.type === "kpitrend" ? 12 : 24, Number(e.target.value) || 12)) })} style={{ width: 56 }} /> months</label></Sec>}
+      {(b.type === "kpis" || b.type === "cashflow" || b.type === "aged" || b.type === "revexp" || b.type === "kpitrend") && <p className="muted" style={{ margin: 0, fontSize: 12 }}>This component uses the report's period. Change its title above.</p>}
       {(b.type === "cashflow" || b.type === "aged") && <Check label="Leave out of the finished report when there are no figures" on={!!b.hideEmpty} set={(v) => upd({ hideEmpty: v })} />}
       {b.type === "movements" && <>
         <PeriodSec value={b.period} set={(p) => upd({ period: p })} />

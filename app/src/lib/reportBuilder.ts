@@ -21,24 +21,41 @@ export const PALETTES: { name: string; colors: string[] }[] = [
   { name: "Forest", colors: ["#1f3d2b", "#4f8a3c", "#b5c94a", "#d98b2b", "#3b7a8a", "#8a8f9a"] },
   { name: "Plum", colors: ["#3b1f4a", "#a23b72", "#f18f01", "#2e86ab", "#6a994e", "#8a8f9a"] },
   { name: "Greys", colors: ["#1b1f27", "#545b68", "#8b93a1", "#b8bbc4", "#d4300f", "#f5a30a"] },
+  { name: "Modern", colors: ["#4da2d9", "#49bfa9", "#0e2044", "#5056a4", "#ee5a5a", "#8f8f8f"] },
 ];
+/** The series colours of the modern look, used when a modern report has no colours of its own. */
+export const MODERN_COLORS = PALETTES[PALETTES.length - 1].colors;
+/** How a report looks: "standard" (navy, red and amber), "management" (navy section headings with the period beside them) or "modern"
+ *  (sky blue, teal and navy in Inter, with light table rules, a tinted current column and open key numbers). */
+export type Look = "standard" | "management" | "modern";
+/** How some components can be drawn: the top accounts as bars or as a table with a pale bar behind each row; the KPIs as a list, a scorecard
+ *  grouped by perspective or a wheel; the cash flow as a table or a waterfall. */
+export type TopView = "bars" | "table";
+export type KpiView = "list" | "scorecard" | "wheel";
+export type CashView = "table" | "waterfall";
 export type Freq = "month" | "quarter" | "year";
 export type Block =
   | { w?: number; h?: number; id: string; type: "text"; style: TextStyle; title?: string; text: string }
   | { w?: number; h?: number; id: string; type: "key"; color?: string; /** shade under the sparkline (default on) */ shade?: boolean; shadeColor?: string; /** draw a line at zero under the sparkline (default on) */ zeroLine?: boolean; title: string; measure: string; compare: "none" | "prior" | "lastYear"; /** a second comparison under the first */ compare2?: "prior" | "lastYear"; spark: boolean; showDesc: boolean; desc: string; fmt: Fmt; period?: PeriodKind; /** left out of the finished report when there is no figure */ hideEmpty?: boolean }
   | { w?: number; h?: number; id: string; type: "observation"; thenColor?: string; elseColor?: string; title: string; left: { measure: string; when: When }; op: Op; right: Operand; thenIcon: Icon; thenText: string; elseIcon: Icon; elseText: string; hideWhen: "never" | "true" | "false"; period?: PeriodKind }
-  | { w?: number; h?: number; id: string; type: "top"; color?: string; color2?: string; title: string; group: TopGroup; n: number; order: "top" | "bottom"; hideNil: boolean; period?: PeriodKind }
+  | { w?: number; h?: number; id: string; type: "top"; color?: string; color2?: string; title: string; group: TopGroup; n: number; order: "top" | "bottom"; hideNil: boolean; period?: PeriodKind; view?: TopView }
+  /** a pie of what a group of accounts is made of: the biggest few and the rest as Other */
+  | { w?: number; h?: number; id: string; type: "mix"; title: string; group: TopGroup; n: number; period?: PeriodKind }
+  /** revenue and expenses as bars month by month, with expenses as a share of revenue as a line on its own scale at the right */
+  | { w?: number; h?: number; id: string; type: "revexp"; title: string; months: number }
+  /** every KPI month by month, with the latest month shaded */
+  | { w?: number; h?: number; id: string; type: "kpitrend"; title: string; months: number }
   | { w?: number; h?: number; id: string; type: "columns"; left: string; right: string }
   | { w?: number; h?: number; id: string; type: "line" }
   | { w?: number; h?: number; id: string; type: "page" }
   | { w?: number; h?: number; id: string; type: "chart"; title: string; measures: string[]; months: 13 | 24 | 36; bars?: boolean; freq?: Freq; previous?: number; opts?: ChartOpts; /** add the same months a year earlier as a second, paler series */ lastYear?: boolean; /** instead of measures: the biggest accounts in a group, month by month, stacked, with the rest as Other */ split?: TopGroup }
   | { w?: number; h?: number; id: string; type: "table"; tint?: string; statement: "pl" | "bs" | "both"; compare: "none" | "prior" | "lastYear" | "months"; detail: "summary" | "detailed"; title: string; cols?: string[]; hidden?: string[]; fmt?: Fmt; hideTitles?: boolean; period?: PeriodKind; /** the management accounts rows (margins, finance costs, trade debtors, net current assets) */ layout?: StLayout; /** variances at least this big in both £ and % are highlighted */ material?: { amount: number; pct: number }; /** leave out lines that are nil in every column (default: on for the management layout) */ hideZero?: boolean }
-  | { w?: number; h?: number; id: string; type: "kpis"; title: string }
-  | { w?: number; h?: number; id: string; type: "cashflow"; title: string; hideEmpty?: boolean }
+  | { w?: number; h?: number; id: string; type: "kpis"; title: string; view?: KpiView }
+  | { w?: number; h?: number; id: string; type: "cashflow"; title: string; hideEmpty?: boolean; view?: CashView }
   | { w?: number; h?: number; id: string; type: "aged"; which: "rec" | "pay"; title: string; hideEmpty?: boolean }
   | { w?: number; h?: number; id: string; type: "movements"; title: string; group: TopGroup; n: number; /** shown only when the change is at least this much in £ and in % */ amount: number; pct: number; /** a comment against each account, by name */ notes?: Record<string, string>; period?: PeriodKind };
 /** How many of the section's 12 columns a block takes: its own width, else a third for key numbers and the full width for the rest. */
-export const spanOf = (b: Block): number => (b.type === "line" || b.type === "page" ? 12 : Math.max(2, Math.min(12, Math.round(b.w || (b.type === "key" ? 4 : 12)))));
+export const spanOf = (b: Block): number => (b.type === "line" || b.type === "page" ? 12 : Math.max(2, Math.min(12, Math.round(b.w || (b.type === "key" ? 4 : b.type === "mix" ? 6 : 12)))));
 export const CHART_H = 340;
 export const chartH = (b: Block): number => Math.max(160, Math.min(700, Math.round(b.h || CHART_H)));
 /** `orientation` is only set when this page differs from the report's own; blank follows the report. */
@@ -48,7 +65,7 @@ export const sectionOrientation = (doc: { orientation: Orientation }, s: { orien
 export type ReportDoc = {
   id: string; name: string; kind: PeriodKind; /** the month the period ends in; empty = the latest month read */ anchor: string;
   orientation: Orientation; /** series colours for the whole report; blank = the default set */ palette?: string[]; sections: Section[]; disclaimer: boolean; disclaimerText: string;
-  /** "management": navy section headings with the period beside them */ look?: "standard" | "management";
+  look?: Look;
   status: "draft" | "published"; createdAt: string; updatedAt: string; publishedAt?: string; /** where the published copy is kept on OneDrive */ file?: string;
   /** a saved layout to start reports from (kept for the whole practice, not for one client); `note` says what it is for */ template?: boolean; note?: string;
 };
@@ -59,7 +76,7 @@ export const uid = (p = "b") => `${p}${Date.now().toString(36)}${(seq++).toStrin
 export const DISCLAIMER = "This report has been prepared from the accounting records available to us at the date shown and has not been audited or reviewed. It is for the use of the business named above only.";
 
 export function newReport(name: string, kind: PeriodKind, anchor: string, orientation: Orientation, now: string): ReportDoc {
-  return { id: uid("r"), name: name.trim() || "Report", kind, anchor, orientation, sections: [{ id: uid("s"), title: "Introduction", blocks: [] }], disclaimer: false, disclaimerText: DISCLAIMER, status: "draft", createdAt: now, updatedAt: now };
+  return { id: uid("r"), name: name.trim() || "Report", kind, anchor, orientation, look: "modern", sections: [{ id: uid("s"), title: "Introduction", blocks: [] }], disclaimer: false, disclaimerText: DISCLAIMER, status: "draft", createdAt: now, updatedAt: now };
 }
 
 /** The period in words: "October 2026", "Quarter to October 2026", "Year to October 2026". */
@@ -79,7 +96,7 @@ export type BlockPick = { name: string; note: string; make: () => Block };
 export type Pick = BlockPick;
 const keyNumber = (title: string, measure: string): Block => ({ id: uid(), type: "key", title, measure, compare: "none", spark: false, showDesc: false, desc: "", fmt: {} });
 const observation = (): Block => ({ id: uid(), type: "observation", title: "Revenue", left: { measure: "revenue", when: "this" }, op: "gt", right: { measure: "revenue", when: "lastYear" }, thenIcon: "up", thenText: "Positive trend upwards.", elseIcon: "down", elseText: "Negative trend downwards.", hideWhen: "never" });
-const top = (title: string, group: TopGroup): Block => ({ id: uid(), type: "top", title, group, n: 10, order: "top", hideNil: true });
+const top = (title: string, group: TopGroup): Extract<Block, { type: "top" }> => ({ id: uid(), type: "top", title, group, n: 10, order: "top", hideNil: true });
 export const TEXT_BLOCKS: BlockPick[] = [
   { name: "Observation with a rule", note: "Says one thing or another depending on the numbers", make: observation },
   { name: "Text", note: "Write your own commentary", make: () => ({ id: uid(), type: "text", style: "paragraph", text: "" }) },
@@ -105,6 +122,15 @@ export const CHART_BLOCKS: BlockPick[] = [
   { name: "Top 10 Revenue accounts", note: "Where the income comes from", make: () => top("Top 10 Revenue Accounts", "income") },
   { name: "KPI results", note: "Every KPI against its target", make: () => ({ id: uid(), type: "kpis", title: "KPI results" }) },
   { name: "Cash flow", note: "Where the cash came from and went", make: () => ({ id: uid(), type: "cashflow", title: "Cash flow" }) },
+  { name: "Revenue v Expenses", note: "Bars month by month, with expenses as a share of revenue", make: () => ({ id: uid(), type: "revexp", title: "Revenue v Expenses", months: 13 }) },
+  { name: "Current assets mix", note: "A pie of what the current assets are made of", make: () => ({ id: uid(), type: "mix", title: "Current Assets Mix", group: "curAsset", n: 4 }) },
+  { name: "Expenses mix", note: "A pie of the biggest costs", make: () => ({ id: uid(), type: "mix", title: "Expenses Mix", group: "expense", n: 5 }) },
+  { name: "Revenue breakdown", note: "Revenue accounts as a table, with a pale bar behind each", make: () => ({ ...top("Revenue breakdown", "income"), n: 6, view: "table" as const, w: 6 }) },
+  { name: "Income breakdown", note: "Revenue accounts as bars, the largest picked out", make: () => ({ ...top("Income breakdown", "income"), n: 5, w: 6 }) },
+  { name: "KPI scorecard", note: "Every KPI by perspective, with result, target and tick or cross", make: () => ({ id: uid(), type: "kpis", title: "KPI scorecard", view: "scorecard" as const }) },
+  { name: "KPI wheel", note: "Every KPI round a wheel, with how many are on track", make: () => ({ id: uid(), type: "kpis", title: "KPI explorer", view: "wheel" as const }) },
+  { name: "Cash flow waterfall", note: "The cash flow as bars, with the three totals as headlines", make: () => ({ id: uid(), type: "cashflow", title: "Cash flow", view: "waterfall" as const }) },
+  { name: "Revenue by account, stacked", note: "The five biggest revenue accounts stacked, month by month", make: () => ({ id: uid(), type: "chart", title: "Revenue by account", measures: ["revenue"], months: 13, freq: "month", previous: 12, bars: true, split: "income", opts: { stack: true, highlight: true } }) },
 ];
 const table = (title: string, statement: "pl" | "bs", compare: "none" | "prior" | "lastYear" | "months", detail: "summary" | "detailed" = "summary"): Block => ({ id: uid(), type: "table", title, statement, compare, detail });
 export const TABLE_BLOCKS: Pick[] = [
@@ -116,6 +142,9 @@ export const TABLE_BLOCKS: Pick[] = [
   { name: "Both statements", note: "Profit & Loss and Balance Sheet, with last year", make: () => ({ ...table("Financials", "pl", "lastYear"), statement: "both" as const, cols: ["this", "lastYear", "varPct"] }) },
   { name: "Balance Sheet", note: "At the end of the period", make: () => table("Balance Sheet", "bs", "none") },
   { name: "Balance Sheet vs last period", note: "With the movement", make: () => table("Balance Sheet vs last period", "bs", "prior") },
+  { name: "Balance Sheet, common size", note: "Against last month, with the change and each line's share of total assets", make: () => ({ ...table("Balance Sheet", "bs", "prior"), cols: ["this", "prior", "var", "varPct", "pctRev"] }) },
+  { name: "Profit & Loss vs budget", note: "The month against its budget, with the year to date and its budget beside", make: () => ({ ...table("Profit & Loss", "pl", "none"), cols: ["this", "budget", "var", "varPct", "ytd", "ytdBudget"] }) },
+  { name: "KPI trends", note: "Every KPI month by month, the latest shaded", make: () => ({ id: uid(), type: "kpitrend", title: "KPI trends", months: 12 }) },
 ];
 
 const aged = (which: "rec" | "pay"): Block => ({ id: uid(), type: "aged", which, title: which === "rec" ? "Aged Receivables" : "Aged Payables" });
@@ -148,11 +177,11 @@ export const LAYOUTS: Layout[] = [
 
 /** A ready-made report: its sections (one page each), period and orientation. The figures, dates and headings come from the client's figures
  *  and the chosen month when it is drawn, so nothing in a template names a client, a date or an amount. */
-export type Template = { name: string; note: string; kind: PeriodKind; orientation: Orientation; disclaimer: boolean; sections: () => Section[] };
+export type Template = { name: string; note: string; kind: PeriodKind; orientation: Orientation; disclaimer: boolean; look?: Look; sections: () => Section[] };
 
 const sec = (title: string, blocks: Block[]): Section => ({ id: uid("s"), title, blocks });
 const note = (title: string, w = 12): Block => ({ id: uid(), type: "text", style: "summary", title, text: "", w });
-const card = (title: string, measure: string, compare: "prior" | "lastYear", compare2?: "prior" | "lastYear", w = 4): Block =>
+const card = (title: string, measure: string, compare: "prior" | "lastYear", compare2?: "prior" | "lastYear", w = 4): Extract<Block, { type: "key" }> =>
   ({ id: uid(), type: "key", title, measure, compare, ...(compare2 ? { compare2 } : {}), spark: true, showDesc: false, desc: "", fmt: {}, w, hideEmpty: true });
 const mgmt = (title: string, statement: "pl" | "bs", cols: string[], period?: PeriodKind, detail: "summary" | "detailed" = "summary"): Block =>
   ({ id: uid(), type: "table", title, statement, compare: "none", detail, cols, layout: "management", material: { ...MATERIAL }, hideTitles: true, ...(period ? { period } : {}) });
@@ -198,9 +227,31 @@ export const TEMPLATES: Template[] = [
   },
 ];
 
+const pick = (list: Pick[], name: string): Block => (list.find((p) => p.name === name) as Pick).make();
+const w = (b: Block, width: number, h?: number): Block => ({ ...b, w: width, ...(h ? { h } : {}) });
+TEMPLATES.push({
+  name: "Monthly report, modern",
+  note: "Eight portrait pages in the modern look: headline numbers and charts, debtors and creditors, the cash flow waterfall, profit and loss against budget, the year month by month, the KPI wheel and scorecard, and the balance sheet",
+  kind: "month", orientation: "portrait", disclaimer: true, look: "modern",
+  sections: () => [
+    sec("Overview", [
+      w(pick(CHART_BLOCKS, "Revenue v Expenses"), 8, 300), { ...card("Total revenue", "revenue", "prior", undefined, 4), showDesc: true, desc: "The money received for goods sold or services provided in the period." },
+      w(pick(CHART_BLOCKS, "Current assets mix"), 6), w(chart("Revenue this financial year", ["revenue"], 13), 6, 250),
+      pick(CHART_BLOCKS, "Income breakdown"), pick(CHART_BLOCKS, "Revenue breakdown"),
+    ]),
+    sec("Debtors and creditors", [aged("rec"), aged("pay")]),
+    sec("Cash flow", [pick(CHART_BLOCKS, "Cash flow waterfall"), pick(CHART_BLOCKS, "Revenue by account, stacked")]),
+    sec("Profit and loss", [pick(TABLE_BLOCKS, "Profit & Loss vs budget"), note("Commentary")]),
+    sec("The year month by month", [table("Profit & Loss by month", "pl", "months"), pick(TABLE_BLOCKS, "KPI trends")]),
+    sec("KPIs", [pick(CHART_BLOCKS, "KPI wheel"), note("What the KPIs show")]),
+    sec("KPI scorecard", [pick(CHART_BLOCKS, "KPI scorecard")]),
+    sec("Balance sheet", [pick(TABLE_BLOCKS, "Balance Sheet, common size"), note("Commentary")]),
+  ],
+});
+
 /** A new draft from a template, for a month (empty = the latest month read). */
 export function fromTemplate(t: Template, name: string, anchor: string, now: string): ReportDoc {
-  return { ...newReport(name || t.name, t.kind, anchor, t.orientation, now), sections: t.sections(), disclaimer: t.disclaimer, look: "management" };
+  return { ...newReport(name || t.name, t.kind, anchor, t.orientation, now), sections: t.sections(), disclaimer: t.disclaimer, look: t.look || "management" };
 }
 
 /** A copy to work on from a published report: new ids, back to a draft. */
