@@ -149,3 +149,15 @@ test("published report: pictures from their kept files, attached files, the cove
   assert.match(t.slice(0, t.indexOf("</table>")), /Total revenue/);
   assert.doesNotMatch(t.slice(0, t.indexOf("</table>")), /Gross Profit/);
 });
+
+test("a table's Excel rows: the page's columns, amounts as numbers, variances worked the same way", async () => {
+  const { tableRows } = await import("../src/ui/ReportingComponents");
+  const { uid } = await import("../src/lib/reportBuilder");
+  const b = { id: uid(), type: "table" as const, title: "P&L", statement: "pl" as const, compare: "prior" as const, detail: "summary" as const };
+  const rows = tableRows(b, { d: d as never, kind: "month", anchor: "2026-10", endMonth: 3, kpi: {}, terms: "ifrs" });
+  assert.equal(rows[0][0], "Income Statement");
+  assert.equal(rows[0].length, 5); // label, this, prior, variance £, variance %
+  const rev = rows.find((r) => String(r[0]).trim() === "Revenue")!;
+  assert.equal(typeof rev[1], "number");
+  assert.equal(rev[3], Math.round(((rev[1] as number) - (rev[2] as number)) * 100) / 100);
+});

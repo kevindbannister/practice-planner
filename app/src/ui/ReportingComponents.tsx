@@ -205,6 +205,40 @@ function one(b: B<"table">, c: Ctx, which: "pl" | "bs") {
   return { cols, rows, showVar, groups, budgetMissing: budgetWanted && !hasBudget, varCols: showVar && keys.has("var"), pctCols: showVar && keys.has("varPct"), pctRev: !monthly && keys.has("pctRev"), revenue: which === "bs" ? assets || 0 : revenue };
 }
 
+/** A table's figures as spreadsheet rows, for Excel: the same columns and lines as on the page, amounts as numbers (not text), with the
+ *  variances worked as the page works them. One sheet part per statement. */
+export function tableRows(b: B<"table">, c: Ctx): (string | number | undefined)[][] {
+  const cc = withPeriod(c, b.period);
+  const parts: ("pl" | "bs")[] = b.statement === "both" ? ["pl", "bs"] : [b.statement];
+  const out: (string | number | undefined)[][] = [];
+  for (const which of parts) {
+    const t = one(b, cc, which);
+    if (out.length) out.push([]);
+    const groups = t.showVar ? t.groups : [];
+    const name = (j: number) => t.cols[j]?.label || "";
+    out.push([
+      (which === "pl" ? TERMS[cc.terms || "uk"].pl : TERMS[cc.terms || "uk"].bs), ...t.cols.map((col) => col.label),
+      ...(t.pctRev ? [which === "bs" ? "Common size %" : "% of revenue"] : []),
+      ...groups.flatMap((g) => [...(t.varCols ? [`Variance £ (${name(g.a)} v ${name(g.b)})`] : []), ...(t.pctCols ? [`Variance % (${name(g.a)} v ${name(g.b)})`] : [])]),
+    ]);
+    const r1 = (n: number) => Math.round(n * 10) / 10;
+    for (const row of t.rows) {
+      const head = row.kind === "head", v0 = row.vals[groups[0]?.a ?? 0];
+      out.push([
+        row.kind === "line" ? `  ${row.label}` : row.label,
+        ...t.cols.map((_, j) => (head ? undefined : row.vals[j] === undefined ? undefined : Math.round((row.vals[j] as number) * 100) / 100)),
+        ...(t.pctRev ? [head || v0 === undefined || !t.revenue ? undefined : r1(((v0 as number) / t.revenue) * 100)] : []),
+        ...groups.flatMap((g) => {
+          const a = row.vals[g.a], z = row.vals[g.b];
+          const ok = !head && a !== undefined && z !== undefined;
+          return [...(t.varCols ? [ok ? Math.round(((a as number) - (z as number)) * 100) / 100 : undefined] : []), ...(t.pctCols ? [ok && z ? r1((((a as number) - (z as number)) / Math.abs(z as number)) * 100) : undefined] : [])];
+        }),
+      ]);
+    }
+  }
+  return out;
+}
+
 // the management accounts table: negatives in brackets, £ or £000, percentages from the column totals, variances beside the comparison,
 // material variances marked favourable (green) or unfavourable (red), shaded subtotals and lightly banded lines
 const FAV = "#2f7d32", ADV = "#c62828";

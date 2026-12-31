@@ -19,7 +19,8 @@ import { pdfName, reportPdf, saveBytes } from "./reportPdf";
 import { usePortal } from "./portalKit";
 import { brandOf, readBranding } from "../lib/docBranding";
 import { AgedView, useAgedData } from "./ReportingAged";
-import { ChartView, ComponentEditor, Ctx, KeyView, LINE, MovementsView, NAVY, ObservationView, Swatch, T, TableView, TopView, modern, observationHidden, pal } from "./ReportingComponents";
+import { workbook, XLSX_TYPE } from "../lib/xlsx";
+import { ChartView, ComponentEditor, Ctx, tableRows, KeyView, LINE, MovementsView, NAVY, ObservationView, Swatch, T, TableView, TopView, modern, observationHidden, pal } from "./ReportingComponents";
 import { AgedModern, CashWaterfall, KpiScorecard, KpiTrendView, KpiWheel, M, MixView, RevExpView } from "./ReportingModern";
 import { Seg, useReportData } from "./reportingKit";
 import { Thumb } from "./ReportingThumbs";
@@ -903,6 +904,19 @@ export function Editor({ doc: initial, d, busy, clientKey, clientName, endMonth,
     catch { setProblem("The PDF couldn't be made. Use Print / PDF and choose Save as PDF instead."); }
     setPdfBusy("");
   };
+  /** The report's tables (or one of them) as an Excel workbook: a sheet saying what it is, then one sheet per table, amounts as numbers. */
+  const tables = doc.sections.flatMap((s) => s.blocks).filter((b): b is Extract<Block, { type: "table" }> => b.type === "table");
+  const downloadExcel = async (only?: Extract<Block, { type: "table" }>) => {
+    if (!c) return;
+    setProblem("");
+    try {
+      const cx: Ctx = { ...c, terms: doc.terms, client: clientName };
+      const list = only ? [only] : tables;
+      const about = [["Report", doc.name], ["Client", clientName], ["Period", periodWords(doc.kind, anchor)], ["Made", new Date().toLocaleString("en-GB")], [], ["Figures from Xero, as they stood when this file was made."]];
+      const bytes = await workbook([{ name: "About", rows: about }, ...list.map((b) => ({ name: (b.title || "Table").replace(/[\\/?*[\]:]/g, " ").slice(0, 31) || "Table", rows: tableRows(b, cx) }))]);
+      saveBytes(bytes, pdfName(clientName, only ? `${doc.name} - ${only.title || "Table"}` : doc.name).replace(/\.pdf$/i, ".xlsx"), XLSX_TYPE);
+    } catch { setProblem("The Excel file couldn't be made."); }
+  };
   const closePrint = () => { URL.revokeObjectURL(printing); setPrinting(""); };
   const publish = async () => {
     if (!c || !mediaReady) return;
@@ -957,6 +971,7 @@ export function Editor({ doc: initial, d, busy, clientKey, clientName, endMonth,
           {!d && <button type="button" className="btn small" disabled={!!busy} onClick={() => void refresh()}>Read from Xero</button>}
           <button type="button" className={`btn small${previewing ? " primary" : ""}`} aria-pressed={previewing} title={previewing ? "Back to editing (Esc)" : "See the report as it will look once published"} onClick={() => { setPreviewing(!previewing); setPicked([]); setEditId(""); }}><Icon name={previewing ? "edit" : "eye"} size={14} /> {previewing ? "Back to editing" : "Preview"}</button>
           <button type="button" className="btn small" disabled={!c || !mediaReady} title="See the report as it prints, and save it as a PDF, without publishing" onClick={() => c && openPrint()}>Print / PDF</button>
+          {tables.length > 0 && <button type="button" className="btn small" disabled={!c} title="Download every table in the report as an Excel workbook, one sheet each" onClick={() => void downloadExcel()}>Excel</button>}
           <button type="button" className="btn small" disabled={!c || !!pdfBusy || !mediaReady} title="Download the report as a PDF file, as it stands now, without publishing" onClick={() => void downloadPdf()}>{pdfBusy || "Download PDF"}</button>
           {!doc.template && <button type="button" className="btn primary small" disabled={!c || !!publishing || !mediaReady} onClick={() => void publish()}>{publishing || "Publish"}</button>}
         </div>
@@ -1151,6 +1166,7 @@ export function Editor({ doc: initial, d, busy, clientKey, clientName, endMonth,
                         }) },
                         "sep" as const,
                       ]),
+                      ...(b.type === "table" ? [{ label: "Download as Excel", on: () => void downloadExcel(b), off: !c }, "sep" as const] : []),
                       { label: "Move up", on: () => sec(s.id, (x) => ({ ...x, blocks: moveItem(x.blocks, i, i - 1) })), off: i === 0 },
                       { label: "Move down", on: () => sec(s.id, (x) => ({ ...x, blocks: moveItem(x.blocks, i, i + 1) })), off: i === s.blocks.length - 1 },
                       "sep",
