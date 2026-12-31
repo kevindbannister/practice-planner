@@ -4,13 +4,13 @@ import { Fragment, ReactNode, useEffect, useState } from "react";
 import { MEASURES, measureById } from "../lib/analysis";
 import { AgedData } from "../lib/aged";
 import { figuresFor, KpiSettings } from "../lib/kpis";
-import { Block, ChartOpts, CashView, KpiView, Look, MODERN_COLORS, chartH, spanOf, Fmt, Icon, Op, Operand, TopGroup, TopView as TopShape, When } from "../lib/reportBuilder";
+import { Block, ChartOpts, CashView, KpiView, Look, MODERN_COLORS, SeriesType, TERMS, Terms, chartH, spanOf, Fmt, Icon, Op, Operand, TopGroup, TopView as TopShape, When } from "../lib/reportBuilder";
 import { OP_LABEL, TOP_GROUPS, cumulate, WHEN_LABEL, buckets, evalRule, fmtValue, keyData, measureValue, movements, periodMonthsFor, splitSeries, tableCols, topAccounts } from "../lib/reportComponents";
-import { PeriodKind, ReportData, StRow, addMonths, bsStatement, monthLabel, periodCols, periodMonths, plStatement, yearEndCol } from "../lib/reportData";
+import { PeriodKind, ReportData, StRow, addMonths, bsStatement, monthLabel, monthRange, periodCols, periodMonths, plStatement, yearEndCol, yearOf } from "../lib/reportData";
 import { Seg } from "./reportingKit";
 import { M, TopTableView } from "./ReportingModern";
 
-export type Ctx = { /** the client's name, for figures written into text */ client?: string; d: ReportData; kind: PeriodKind; anchor: string; endMonth: number; kpi: KpiSettings; aged?: AgedData; land?: boolean; palette?: string[]; /** the practice's name and logo, from its document branding */ brand?: { name: string; logo: string }; /** the report's look */ look?: Look };
+export type Ctx = { /** the client's name, for figures written into text */ client?: string; /** what the statements are called */ terms?: Terms; /** pictures kept on OneDrive, read back as data, by where they are kept */ media?: Record<string, string>; d: ReportData; kind: PeriodKind; anchor: string; endMonth: number; kpi: KpiSettings; aged?: AgedData; land?: boolean; palette?: string[]; /** the practice's name and logo, from its document branding */ brand?: { name: string; logo: string }; /** the report's look */ look?: Look };
 export const NAVY = "#131b30", RED = "#d4300f", AMBER = "#f5a30a", GREY = "#b8bbc4", MUTED = "#6b6f7a", RULE = "#dcdde1";
 export const LINE = [NAVY, RED, AMBER, "#5b7bb3", "#6f9a3a", "#8a8f9a"];
 export const pal = (c: { palette?: string[]; look?: Look }) => (c.palette && c.palette.length ? c.palette : c.look === "modern" ? MODERN_COLORS : LINE);
@@ -70,6 +70,7 @@ export function ChartView({ b, c }: { b: B<"chart">; c: Ctx }) {
   const W = Math.max(400, Math.round((760 * spanOf(b)) / 12)), H = Math.round(chartH(b) * (W / 760)), L = 58, Tp = 22, B2 = 30, R = 16;
   // each series is drawn as bars or as a line: its own choice, else the chart's; a year-earlier series follows the one it repeats
   const isBar = (k: number) => (b.split ? !!b.bars || !!o.stack : (o.types?.[k % Math.max(1, ids.length)] ?? (b.bars ? "bar" : "line")) === "bar" || (!!o.stack && !o.types));
+  const isArea = (k: number) => !b.split && k < ids.length && o.types?.[k] === "area"; // a year-earlier series stays a plain line
   const barKs = series.map((_, k) => k).filter(isBar), lineKs = series.map((_, k) => k).filter((k) => !isBar(k));
   const bars = barKs.length > 0;
   const stacked = !!o.stack && unit === "money" && barKs.length > 1;
@@ -119,7 +120,7 @@ export function ChartView({ b, c }: { b: B<"chart">; c: Ctx }) {
             const lc = col(k);
             return (
               <g key={k}>
-                {pts.length > 1 && !mo && !bars && <polygon fill={lc} opacity={0.16} points={[`${pts[0][0]},${zero}`, ...pts.map((q) => q.join(",")), `${pts[pts.length - 1][0]},${zero}`].join(" ")} />}
+                {pts.length > 1 && (isArea(k) || (!mo && !bars)) && <polygon fill={lc} opacity={isArea(k) ? 0.28 : 0.16} points={[`${pts[0][0]},${zero}`, ...pts.map((q) => q.join(",")), `${pts[pts.length - 1][0]},${zero}`].join(" ")} />}
                 <polyline fill="none" stroke={lc} strokeWidth={2} strokeLinejoin="round" points={pts.map((q) => q.join(",")).join(" ")} />
                 {s.map((v, i) => v !== undefined && <g key={i}><circle cx={X(i)} cy={Y(v)} r={3} fill="#fff" stroke={lc} strokeWidth={1.6} />{showLabels && <text x={X(i)} y={v < 0 ? Y(v) + 14 : Y(v) - 7} fontSize={7.8} textAnchor="middle" fill="#2b2f36" {...halo}>{fmt(v)}</text>}</g>)}
               </g>
@@ -133,7 +134,7 @@ export function ChartView({ b, c }: { b: B<"chart">; c: Ctx }) {
 
 // ------------------------------------------------------------------ financial tables
 
-const COLS: [string, string][] = [["this", "This period"], ["prior", "Last period"], ["lastYear", "Same period last year"], ["ytd", "Financial year to date (profit and loss)"], ["ytdLast", "Year to date last year (profit and loss)"], ["budget", "Budget for the period (profit and loss, from Xero)"], ["ytdBudget", "Budget for the year to date (profit and loss)"], ["var", "Variance £"], ["varPct", "Variance %"], ["pctRev", "% of revenue (on the balance sheet, % of total assets)"], ["yearEnd", "Last financial year end (balance sheet)"], ["months", "Every month of the year (instead of the others)"]];
+const COLS: [string, string][] = [["this", "This period"], ["prior", "Last period"], ["lastYear", "Same period last year"], ["ytd", "Financial year to date (profit and loss)"], ["ytdLast", "Year to date last year (profit and loss)"], ["prior2", "Two periods before"], ["lastYear2", "Two years earlier"], ["budget", "Budget for the period (profit and loss, from Xero)"], ["ytdBudget", "Budget for the year to date (profit and loss)"], ["proj", "Full year projection: actual to date, then budget (profit and loss)"], ["var", "Variance £"], ["varPct", "Variance %"], ["pctRev", "% of revenue (on the balance sheet, % of total assets)"], ["yearEnd", "Last financial year end (balance sheet)"], ["months", "Every month of the year (instead of the others)"]];
 
 function one(b: B<"table">, c: Ctx, which: "pl" | "bs") {
   const keys = new Set(tableCols(b));
@@ -155,22 +156,46 @@ function one(b: B<"table">, c: Ctx, which: "pl" | "bs") {
     if (keys.has("ytdBudget")) cols = [...cols, { ...periodCols("year", c.anchor, c.endMonth, "none")[0], key: "ytdBudget", src: "budget" as const, label: "Budget YTD" }];
   }
   if (!monthly && which === "bs" && keys.has("yearEnd")) cols = [...cols, yearEndCol(c.anchor, c.endMonth)];
+  // further comparisons: two periods before, and two years earlier
+  if (!monthly) {
+    const back = (k: string, by: number) => { const p = periodCols(c.kind, addMonths(c.anchor, -by), c.endMonth, "none")[0]; return p && p.months.length ? { ...p, key: k } : undefined; };
+    const ym = (m: string) => Number(m.slice(0, 4)) * 12 + Number(m.slice(5, 7));
+    const pc = periodCols(c.kind, c.anchor, c.endMonth, "prior"), step = pc[1]?.months.length ? Math.max(1, ym(pc[0].months[0]) - ym(pc[1].months[0])) : 1;
+    if (keys.has("prior2")) { const x = back("prior2", step * 2); if (x) cols = [...cols, x]; }
+    if (keys.has("lastYear2")) { const x = back("lastYear2", 24); if (x) cols = [...cols, x]; }
+    if (which === "pl" && keys.has("proj") && hasBudget) { const y = yearOf(c.anchor, c.endMonth); cols = [...cols, { key: "proj", label: "Full year projection", months: monthRange(y.first, y.last), src: "proj" as const, upTo: c.anchor }]; }
+    // the order the columns were chosen in
+    const order = tableCols(b);
+    const rank = (k: string) => { const key = k === "cur" ? "this" : k; const r = order.indexOf(key); return r < 0 ? 99 : r; };
+    cols = cols.map((x, n) => ({ x, n })).sort((p, q) => rank(p.x.key) - rank(q.x.key) || p.n - q.n).map((p) => p.x).slice(0, 12);
+  }
   const hidden = new Set(b.hidden || []);
   const layout = b.layout || "standard", noZero = b.hideZero ?? layout === "management";
-  const rows = (which === "pl" ? plStatement(c.d, cols, b.detail, layout) : bsStatement(c.d, cols, b.detail, layout))
+  const detail = b.snippet ? "detailed" : b.detail; // a snippet shows its part of the statement account by account
+  const rows = (which === "pl" ? plStatement(c.d, cols, detail, layout) : bsStatement(c.d, cols, detail, layout))
     .filter((r) => (r.kind !== "line" || r.code === undefined || r.vals.some((v) => v)) && !hidden.has(r.label))
     .filter((r) => !noZero || r.kind !== "line" || r.pct || r.vals.some((v) => v));
+  // a snippet: one heading and its lines, down to its total
+  if (b.snippet) {
+    const from = rows.findIndex((r) => r.kind === "head" && r.label === b.snippet);
+    if (from >= 0) { let to = from + 1; while (to < rows.length && rows[to].kind === "line") to++; if (to < rows.length && (rows[to].kind === "total" || rows[to].kind === "sub")) to++; rows.splice(0, rows.length, ...rows.slice(from, to)); }
+  }
   // variances are worked between a period and the one it is compared with: the month and its comparison, and the year to date and its comparison
   const at = (k: string) => cols.findIndex((x) => x.key === k);
   const groups: { a: number; b: number }[] = [];
   const actual = cols.filter((x) => !x.src).length;
   if (!monthly) {
     if (cols.some((x) => x.key === "ytd" || x.key === "ytdLast")) {
-      if (cols[0]?.key === "cur" && (cols[1]?.key === "prior" || cols[1]?.key === "lastYear")) groups.push({ a: 0, b: 1 });
+      const cmp = at("prior") >= 0 ? at("prior") : at("lastYear");
+      if (at("cur") >= 0 && cmp >= 0) groups.push({ a: at("cur"), b: cmp });
       if (at("ytd") >= 0 && at("ytdLast") >= 0) groups.push({ a: at("ytd"), b: at("ytdLast") });
-    } else if (actual >= 2) groups.push({ a: 0, b: 1 });
+    } else if (actual >= 2) {
+      // the period against the first comparison chosen, wherever the columns sit
+      const a0 = at("cur") >= 0 ? at("cur") : 0, b0 = cols.findIndex((x, n) => n !== a0 && !x.src);
+      if (b0 >= 0) groups.push({ a: a0, b: b0 });
+    }
     // the actual against the budget: the period against its budget, and the year to date against its own
-    if (at("budget") >= 0) groups.push({ a: 0, b: at("budget") });
+    if (at("budget") >= 0) groups.push({ a: at("cur") >= 0 ? at("cur") : 0, b: at("budget") });
     if (at("ytdBudget") >= 0) groups.push({ a: at("ytd") >= 0 ? at("ytd") : 0, b: at("ytdBudget") });
   }
   const showVar = groups.length > 0;
@@ -265,7 +290,7 @@ export function TableView({ b, c }: { b: B<"table">; c: Ctx }) {
         return (
           <table key={which} style={{ width: "100%", borderCollapse: "collapse", fontSize: size, marginBottom: 16, color: "#111", tableLayout: many ? "fixed" : undefined }}>
             <thead><tr>
-              <th style={{ ...thm, textAlign: "left", color: mo ? M.ink : MUTED, fontSize: size, width: many ? "17%" : undefined }}>{b.hideTitles ? "" : which === "pl" ? "PROFIT & LOSS" : "BALANCE SHEET"}</th>
+              <th style={{ ...thm, textAlign: "left", color: mo ? M.ink : MUTED, fontSize: size, width: many ? "17%" : undefined }}>{b.hideTitles ? "" : (which === "pl" ? TERMS[cc.terms || "uk"].pl : TERMS[cc.terms || "uk"].bs).toUpperCase()}</th>
               {t.cols.map((col, j) => <th key={col.key} style={{ ...thm, ...tint(j), padding: many ? "4px 3px" : T.th.padding }}>{col.label}</th>)}
               {t.pctRev && <th style={thm}>{which === "bs" ? "Common Size" : "% of Revenue"}</th>}
               {t.varCols && <th style={thm}>Variance £</th>}{t.pctCols && <th style={thm}>Variance %</th>}
@@ -469,7 +494,7 @@ const FmtSec = ({ f, set, only }: { f: Fmt; set: (f: Fmt) => void; only?: boolea
 );
 export const Swatch = ({ label, value, fallback, set }: { label: string; value?: string; fallback: string; set: (v: string | undefined) => void }) => (
   <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}>
-    <input type="color" aria-label={label} value={/^#[0-9a-f]{6}$/i.test(value || "") ? (value as string) : fallback} onChange={(e) => set(e.target.value)} style={{ width: 30, height: 24, padding: 0, border: "1px solid #cbd5e1", borderRadius: 4, background: "none", cursor: "pointer", flex: "none" }} />
+    <input type="color" list="rb-brand" aria-label={label} value={/^#[0-9a-f]{6}$/i.test(value || "") ? (value as string) : fallback} onChange={(e) => set(e.target.value)} style={{ width: 30, height: 24, padding: 0, border: "1px solid #cbd5e1", borderRadius: 4, background: "none", cursor: "pointer", flex: "none" }} />
     <span style={{ flex: 1 }}>{label}</span>
     {value && <button type="button" className="linkbtn" style={{ fontSize: 12 }} onClick={() => set(undefined)}>Reset</button>}
   </label>
@@ -488,21 +513,23 @@ function SeriesList({ b, P, unit, upd }: { b: B<"chart">; P: string[]; unit?: st
     upd({ measures: order.map((k) => b.measures[k]), opts: { ...o, colors: colors.some(Boolean) ? colors : undefined, types: o.types ? types : undefined } });
   };
   const idx = b.measures.map((_, k) => k);
-  const setType = (k: number, t: "bar" | "line") => { const types = idx.map(typeOf); types[k] = t; upd({ opts: { ...o, types } }); };
+  const setType = (k: number, t: SeriesType) => { const types = idx.map(typeOf); types[k] = t; upd({ opts: { ...o, types } }); };
+  const NEXT: Record<SeriesType, SeriesType> = { bar: "line", line: "area", area: "bar" };
+  const WORD: Record<SeriesType, string> = { bar: "bars", line: "a line", area: "an area" };
   const setColour = (k: number, v?: string) => { const cs = idx.map((i) => o.colors?.[i] || ""); cs[k] = v || ""; upd({ opts: { ...o, colors: cs.some(Boolean) ? cs : undefined } }); };
   const toggle = (id: string, on: boolean) => {
     if (on) { upd({ measures: [...b.measures, id], opts: { ...o, ...(o.types ? { types: [...idx.map(typeOf), b.bars ? "bar" : "line"] } : {}), ...(o.colors ? { colors: [...idx.map((i) => o.colors?.[i] || ""), ""] } : {}) } }); return; }
     const k = b.measures.indexOf(id); if (k >= 0 && b.measures.length > 1) write(idx.filter((i) => i !== k));
   };
-  const ico = (bar: boolean) => <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{bar ? <path d="M3 13V8M8 13V3M13 13V6" /> : <path d="M2 12l4-5 3 3 5-6" />}</svg>;
+  const ico = (t: SeriesType) => <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{t === "bar" ? <path d="M3 13V8M8 13V3M13 13V6" /> : t === "line" ? <path d="M2 12l4-5 3 3 5-6" /> : <path d="M2 13V12l4-5 3 3 5-6v9Z" fill="currentColor" fillOpacity=".35" />}</svg>;
   return (
     <Sec title={`Series (${b.measures.length} of ${MEASURES.length} selected)`}>
       <div className="rb-series">
         {b.measures.map((id, k) => (
           <div key={id} className="rb-series-row">
-            <input type="color" aria-label={`Colour of ${measureById(id)?.label || id}`} value={/^#[0-9a-f]{6}$/i.test(o.colors?.[k] || "") ? (o.colors?.[k] as string) : P[k % P.length]} onChange={(e) => setColour(k, e.target.value)} />
+            <input type="color" list="rb-brand" aria-label={`Colour of ${measureById(id)?.label || id}`} value={/^#[0-9a-f]{6}$/i.test(o.colors?.[k] || "") ? (o.colors?.[k] as string) : P[k % P.length]} onChange={(e) => setColour(k, e.target.value)} />
             <span className="rb-series-name">{measureById(id)?.label || id}</span>
-            <button type="button" className="rb-ico" aria-label={`Show ${measureById(id)?.label || id} as ${typeOf(k) === "bar" ? "a line" : "bars"}`} title={typeOf(k) === "bar" ? "Bars: switch to a line" : "Line: switch to bars"} onClick={() => setType(k, typeOf(k) === "bar" ? "line" : "bar")}>{ico(typeOf(k) === "bar")}</button>
+            <button type="button" className="rb-ico" aria-label={`Show ${measureById(id)?.label || id} as ${WORD[NEXT[typeOf(k)]]}`} title={`Shown as ${WORD[typeOf(k)]}: click for ${WORD[NEXT[typeOf(k)]]}`} onClick={() => setType(k, NEXT[typeOf(k)])}>{ico(typeOf(k))}</button>
             <span style={{ position: "relative" }}>
               <button type="button" className="rb-ico" aria-label={`More for ${measureById(id)?.label || id}`} aria-expanded={menu === k} onClick={() => setMenu(menu === k ? -1 : k)}>⋮</button>
               {menu === k && <span className="rb-menu" role="menu" onMouseLeave={() => setMenu(-1)}>
@@ -541,6 +568,13 @@ export function ComponentEditor({ block, c, onSave, onCancel, preview, onDraft }
     const cols = [periodCols(c.kind, c.anchor, c.endMonth, "none")[0]];
     const labels = (b.statement === "bs" ? [] : plStatement(c.d, cols, b.detail, b.layout)).concat(b.statement === "pl" ? [] : bsStatement(c.d, cols, b.detail, b.layout));
     return [...new Set(labels.filter((r) => r.kind !== "head" || true).map((r) => r.label))];
+  })();
+  // the headings a snippet can show on its own
+  const heads = (() => {
+    if (b.type !== "table" || !c) return [] as string[];
+    const cols = [periodCols(c.kind, c.anchor, c.endMonth, "none")[0]];
+    const rows = (b.statement === "bs" ? [] : plStatement(c.d, cols, "detailed", b.layout)).concat(b.statement === "pl" ? [] : bsStatement(c.d, cols, "detailed", b.layout));
+    return [...new Set(rows.filter((r) => r.kind === "head").map((r) => r.label))];
   })();
   return (
     <div className="stack" style={{ gap: 10 }} aria-label="Edit component">
@@ -641,10 +675,28 @@ export function ComponentEditor({ block, c, onSave, onCancel, preview, onDraft }
         <PeriodSec value={b.period} set={(p) => upd({ period: p })} />
         <Sec title="Statements"><select aria-label="Statements" value={b.statement} onChange={(e) => upd({ statement: e.target.value as "pl" | "bs" | "both" })}><option value="both">Both Financial Statements</option><option value="pl">Profit & Loss</option><option value="bs">Balance Sheet</option></select>
           <select aria-label="Detail" value={b.detail} onChange={(e) => upd({ detail: e.target.value as "summary" | "detailed" })}><option value="summary">Summary</option><option value="detailed">Detailed (every account)</option></select></Sec>
+        <Sec title="Show"><select aria-label="Snippet" value={b.snippet || ""} onChange={(e) => upd({ snippet: e.target.value || undefined })}><option value="">The whole statement</option>{heads.map((h) => <option key={h} value={h}>Only {h} (a snippet)</option>)}</select></Sec>
         <Seg value={tab} set={setTab} opts={[["columns", "Columns"], ["rows", "Rows"]]} label="Columns or rows" />
+        {tab === "columns" && (() => {
+          // the figures' columns in the order they are shown (up to 12); variances and percentages follow them
+          const cur = tableCols(b), shown = cur.filter((k) => !["var", "varPct", "pctRev", "months"].includes(k));
+          if (shown.length < 2) return null;
+          const move = (k: string, by: number) => { const i = shown.indexOf(k), j = i + by; if (j < 0 || j >= shown.length) return; const o = [...shown]; [o[i], o[j]] = [o[j], o[i]]; upd({ cols: [...o, ...cur.filter((x) => !shown.includes(x))] }); };
+          return (
+            <Sec title={`Column order (${shown.length} of 12)`}>
+              <div className="rb-series">{shown.map((k, i) => (
+                <div key={k} className="rb-series-row" style={{ gridTemplateColumns: "1fr 26px 26px" }}>
+                  <span className="rb-series-name">{(COLS.find(([x]) => x === k)?.[1] || k).replace(/ \(.*\)$/, "")}</span>
+                  <button type="button" className="rb-ico" aria-label={`Move ${k} left`} title="Earlier" disabled={i === 0} onClick={() => move(k, -1)}>↑</button>
+                  <button type="button" className="rb-ico" aria-label={`Move ${k} right`} title="Later" disabled={i === shown.length - 1} onClick={() => move(k, 1)}>↓</button>
+                </div>))}
+              </div>
+            </Sec>
+          );
+        })()}
         {tab === "columns" ? (
           <div className="stack" style={{ gap: 4 }}>
-            {COLS.map(([k, l]) => { const cur = tableCols(b); return <Check key={k} label={l} on={cur.includes(k)} set={(v) => { let next = v ? [...cur, k] : cur.filter((x) => x !== k); if (v && k === "months") next = ["months"]; if (v && k !== "months") next = next.filter((x) => x !== "months"); upd({ cols: next.length ? COLS.map(([x]) => x).filter((x) => next.includes(x)) : ["this"] }); }} />; })}
+            {COLS.map(([k, l]) => { const cur = tableCols(b); return <Check key={k} label={l} on={cur.includes(k)} set={(v) => { let next = v ? [...cur, k] : cur.filter((x) => x !== k); if (v && k === "months") next = ["months"]; if (v && k !== "months") next = next.filter((x) => x !== "months"); upd({ cols: next.length ? next : ["this"] }); }} />; })}
           </div>
         ) : (
           <div className="stack" style={{ gap: 4, maxHeight: 260, overflowY: "auto" }}>
@@ -659,6 +711,7 @@ export function ComponentEditor({ block, c, onSave, onCancel, preview, onDraft }
       {b.type === "cashflow" && <Sec title="Show as"><Seg value={b.view || "table"} set={(v: CashView) => upd({ view: v === "table" ? undefined : v })} opts={[["table", "Table"], ["waterfall", "Waterfall"]]} label="Show the cash flow as" /></Sec>}
       {b.type === "top" && <Sec title="Show as"><Seg value={b.view || "bars"} set={(v: TopShape) => upd({ view: v === "bars" ? undefined : v })} opts={[["bars", "Bars"], ["table", "Table with bars behind"]]} label="Show the accounts as" /></Sec>}
       {b.type === "mix" && <>
+        <Sec title="Show as"><Seg value={b.donut ? "donut" : "pie"} set={(v) => upd({ donut: v === "donut" || undefined })} opts={[["pie", "Pie"], ["donut", "Doughnut"]]} label="Pie or doughnut" /></Sec>
         <PeriodSec value={b.period} set={(p) => upd({ period: p })} />
         <Sec title="Accounts"><select aria-label="Accounts" value={b.group} onChange={(e) => upd({ group: e.target.value as TopGroup })}>{TOP_GROUPS.map(([g, l]) => <option key={g} value={g}>{l}{g === "curAsset" ? " (with cash)" : ""}</option>)}</select></Sec>
         <Sec title="Slices"><label style={{ fontSize: 13 }}>Show <input type="number" min={2} max={6} aria-label="Slices" value={b.n} onChange={(e) => upd({ n: Math.max(2, Math.min(6, Number(e.target.value) || 4)) })} style={{ width: 56 }} /> slices, the smallest together as Other</label></Sec>

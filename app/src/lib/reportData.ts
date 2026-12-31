@@ -201,7 +201,7 @@ export function balanceProblem(bsMonths: string[], bs: RRow[]): string | undefin
 /** "rolling" is the 12 months to the report's month, whatever the financial year: for one table or chart, never a whole report. */
 export type PeriodKind = "month" | "quarter" | "year" | "rolling";
 export type Compare = "none" | "prior" | "lastYear" | "months";
-export type Col = { key: string; label: string; months: string[]; total?: boolean; /** worked from the budget instead of the actual figures */ src?: "budget" };
+export type Col = { key: string; label: string; months: string[]; total?: boolean; /** worked from the budget instead of the actual figures; "proj": the actual figures up to `upTo`, the budget after */ src?: "budget" | "proj"; upTo?: string };
 
 /** The financial year a month falls in, as its first and last month; `endMonth` is the month the year ends (1 to 12). */
 export function yearOf(ym: string, endMonth: number): { first: string; last: string } {
@@ -266,8 +266,8 @@ export type StRow = {
 /** "standard" is Revenue, Cost of Sales, Expenses, Other Income; "management" is the management accounts layout, with margins and finance costs shown on their own. */
 export type Layout = "standard" | "management";
 
-const sum = (row: RRow, months: string[], all: string[], src?: "budget"): number => { const a = src === "budget" ? row.budget || [] : row.amounts; return r2(months.reduce((t, m) => t + (a[all.indexOf(m)] || 0), 0)); };
-const colVal = (rows: RRow[], c: Col, all: string[]): number | undefined => (c.months.length ? r2(rows.reduce((a, r) => a + sum(r, c.months, all, c.src), 0)) : undefined);
+const sum = (row: RRow, months: string[], all: string[], src?: "budget" | "proj", upTo?: string): number => { const pick = (m: string) => (src === "budget" || (src === "proj" && upTo !== undefined && m > upTo) ? row.budget || [] : row.amounts); return r2(months.reduce((t, m) => t + (pick(m)[all.indexOf(m)] || 0), 0)); };
+const colVal = (rows: RRow[], c: Col, all: string[]): number | undefined => (c.months.length ? r2(rows.reduce((a, r) => a + sum(r, c.months, all, c.src, c.upTo), 0)) : undefined);
 const lastIn = (row: RRow, c: Col, all: string[]): number | undefined => {
   if (!c.months.length) return undefined;
   const at = all.indexOf(c.months[c.months.length - 1]);
@@ -287,7 +287,7 @@ export function plStatement(d: Pick<ReportData, "months" | "pl">, cols: Col[], d
     const totals = cols.map((c) => colVal(rows, c, d.months));
     out.push({ label: title, kind: detail === "detailed" ? "head" : "line", vals: detail === "detailed" ? [] : totals });
     if (detail === "detailed") {
-      for (const r of rows) out.push({ label: r.name, code: r.code, kind: "line", vals: cols.map((c) => (c.months.length ? sum(r, c.months, d.months, c.src) : undefined)) });
+      for (const r of rows) out.push({ label: r.name, code: r.code, kind: "line", vals: cols.map((c) => (c.months.length ? sum(r, c.months, d.months, c.src, c.upTo) : undefined)) });
       out.push({ label: `Total ${title.toLowerCase()}`, kind: "sub", vals: totals });
     }
     return totals;
@@ -319,7 +319,7 @@ function plManagement(d: Pick<ReportData, "months" | "pl">, cols: Col[], detail:
     if (!always && !totals.some((v) => v)) return totals.map((v) => (v === undefined ? undefined : 0));
     if (detail === "detailed" && rows.length) {
       out.push({ label: title, kind: "head", vals: [], dir });
-      for (const r of rows) out.push({ label: r.name, code: r.code, kind: "line", dir, vals: cols.map((c) => (c.months.length ? sum(r, c.months, d.months, c.src) : undefined)) });
+      for (const r of rows) out.push({ label: r.name, code: r.code, kind: "line", dir, vals: cols.map((c) => (c.months.length ? sum(r, c.months, d.months, c.src, c.upTo) : undefined)) });
       out.push({ label: `Total ${title.toLowerCase()}`, kind: "sub", vals: totals, dir });
     } else out.push({ label: title, kind: "line", vals: totals, dir });
     return totals;

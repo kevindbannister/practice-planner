@@ -13,7 +13,8 @@ export type Operand = { measure: string; when: When } | { value: number };
 export type Icon = "up" | "down" | "none";
 export type Fmt = { rounded?: boolean; decimals?: boolean; /** default true */ symbol?: boolean; /** tables: amounts in £000 */ thousands?: boolean };
 export type TopGroup = "income" | "cos" | "expense" | "other" | "bank" | "curAsset" | "fixed" | "curLiab" | "ltLiab" | "equity";
-export type ChartOpts = { highlight?: boolean; trim?: boolean; stack?: boolean; /** a running total across the periods: from the first one shown ("all"), or restarting each financial year ("year") */ cumulate?: "all" | "year"; zero?: boolean; legend?: boolean; labels?: boolean; /** one colour per series; blank = the report palette */ colors?: string[]; /** bar or line for each series; blank = the chart's "Show as bars" */ types?: ("bar" | "line")[] };
+export type ChartOpts = { highlight?: boolean; trim?: boolean; stack?: boolean; /** a running total across the periods: from the first one shown ("all"), or restarting each financial year ("year") */ cumulate?: "all" | "year"; zero?: boolean; legend?: boolean; labels?: boolean; /** one colour per series; blank = the report palette */ colors?: string[]; /** bar, line or area (a line shaded down to zero) for each series; blank = the chart's "Show as bars" */ types?: SeriesType[] };
+export type SeriesType = "bar" | "line" | "area";
 /** Colour sets for a whole report: the series colours in order. */
 export const PALETTES: { name: string; colors: string[] }[] = [
   { name: "Navy, red, amber", colors: ["#131b30", "#d4300f", "#f5a30a", "#5b7bb3", "#6f9a3a", "#8a8f9a"] },
@@ -36,12 +37,14 @@ export type CashView = "table" | "waterfall";
 export type Freq = "month" | "quarter" | "year";
 export type Block =
   | { w?: number; h?: number; row?: boolean; id: string; type: "text"; style: TextStyle; title?: string; text: string }
-  | { w?: number; h?: number; row?: boolean; id: string; type: "image"; /** a PNG, JPEG or WebP image as data, resized when added */ src: string; alt: string; caption?: string }
+  | { w?: number; h?: number; row?: boolean; id: string; type: "image"; /** a PNG, JPEG or WebP image as data (only in reports made before pictures were kept as files) */ src: string; /** where the picture is kept on OneDrive */ path?: string; bytes?: number; alt: string; caption?: string }
+  /** a PDF or Excel file kept beside the report on OneDrive: PDF pages go on the end of the report's PDF, Excel files go on the portal with it */
+  | { w?: number; h?: number; row?: boolean; id: string; type: "file"; name: string; size: number; kind: "pdf" | "xlsx"; path: string }
   | { w?: number; h?: number; row?: boolean; id: string; type: "key"; color?: string; /** shade under the sparkline (default on) */ shade?: boolean; shadeColor?: string; /** draw a line at zero under the sparkline (default on) */ zeroLine?: boolean; title: string; measure: string; compare: "none" | "prior" | "lastYear"; /** a second comparison under the first */ compare2?: "prior" | "lastYear"; spark: boolean; showDesc: boolean; desc: string; fmt: Fmt; period?: PeriodKind; /** left out of the finished report when there is no figure */ hideEmpty?: boolean }
   | { w?: number; h?: number; row?: boolean; id: string; type: "observation"; thenColor?: string; elseColor?: string; title: string; left: { measure: string; when: When }; op: Op; right: Operand; thenIcon: Icon; thenText: string; elseIcon: Icon; elseText: string; hideWhen: "never" | "true" | "false"; period?: PeriodKind }
   | { w?: number; h?: number; row?: boolean; id: string; type: "top"; color?: string; color2?: string; title: string; group: TopGroup; n: number; order: "top" | "bottom"; hideNil: boolean; period?: PeriodKind; view?: TopView }
   /** a pie of what a group of accounts is made of: the biggest few and the rest as Other */
-  | { w?: number; h?: number; row?: boolean; id: string; type: "mix"; title: string; group: TopGroup; n: number; period?: PeriodKind }
+  | { w?: number; h?: number; row?: boolean; id: string; type: "mix"; title: string; group: TopGroup; n: number; period?: PeriodKind; /** a ring rather than a pie, with the total in the middle */ donut?: boolean }
   /** revenue and expenses as bars month by month, with expenses as a share of revenue as a line on its own scale at the right */
   | { w?: number; h?: number; row?: boolean; id: string; type: "revexp"; title: string; months: number }
   /** every KPI month by month, with the latest month shaded */
@@ -50,7 +53,7 @@ export type Block =
   | { w?: number; h?: number; row?: boolean; id: string; type: "line" }
   | { w?: number; h?: number; row?: boolean; id: string; type: "page" }
   | { w?: number; h?: number; row?: boolean; id: string; type: "chart"; title: string; measures: string[]; months: 13 | 24 | 36; bars?: boolean; freq?: Freq; previous?: number; opts?: ChartOpts; /** add the same months a year earlier as a second, paler series */ lastYear?: boolean; /** instead of measures: the biggest accounts in a group, month by month, stacked, with the rest as Other */ split?: TopGroup }
-  | { w?: number; h?: number; row?: boolean; id: string; type: "table"; tint?: string; statement: "pl" | "bs" | "both"; compare: "none" | "prior" | "lastYear" | "months"; detail: "summary" | "detailed"; title: string; cols?: string[]; hidden?: string[]; fmt?: Fmt; hideTitles?: boolean; period?: PeriodKind; /** the management accounts rows (margins, finance costs, trade debtors, net current assets) */ layout?: StLayout; /** variances at least this big in both £ and % are highlighted */ material?: { amount: number; pct: number }; /** leave out lines that are nil in every column (default: on for the management layout) */ hideZero?: boolean }
+  | { w?: number; h?: number; row?: boolean; id: string; type: "table"; tint?: string; statement: "pl" | "bs" | "both"; compare: "none" | "prior" | "lastYear" | "months"; detail: "summary" | "detailed"; title: string; cols?: string[]; hidden?: string[]; fmt?: Fmt; hideTitles?: boolean; period?: PeriodKind; /** the management accounts rows (margins, finance costs, trade debtors, net current assets) */ layout?: StLayout; /** variances at least this big in both £ and % are highlighted */ material?: { amount: number; pct: number }; /** leave out lines that are nil in every column (default: on for the management layout) */ hideZero?: boolean; /** one part of the statement on its own, by its heading (Fathom's "snippet"), e.g. "Income" */ snippet?: string }
   | { w?: number; h?: number; row?: boolean; id: string; type: "kpis"; title: string; view?: KpiView }
   | { w?: number; h?: number; row?: boolean; id: string; type: "cashflow"; title: string; hideEmpty?: boolean; view?: CashView }
   | { w?: number; h?: number; row?: boolean; id: string; type: "aged"; which: "rec" | "pay"; title: string; hideEmpty?: boolean }
@@ -73,6 +76,15 @@ export type ReportDoc = {
   look?: Look; /** 2 once the report has moved to the modern look (or was made after it came in), so a look chosen later is kept */ lookV?: 2;
   status: "draft" | "published"; createdAt: string; updatedAt: string; publishedAt?: string; /** where the published copy is kept on OneDrive */ file?: string;
   /** a saved layout to start reports from (kept for the whole practice, not for one client); `note` says what it is for */ template?: boolean; note?: string;
+  /** the cover: which logo, and the band at the foot as a colour or a picture */ cover?: Cover;
+  /** what the statements are called */ terms?: Terms;
+};
+export type Cover = { /** what sits at the top of the cover: the client's name in words (the default), a logo, or nothing */ logo?: "name" | "none" | "practice" | "client"; /** where the client's logo is kept on OneDrive */ clientLogo?: string; /** the band at the foot: a colour, or a picture kept on OneDrive */ band?: string; bandImage?: string };
+export type Terms = "uk" | "ifrs" | "us";
+export const TERMS: Record<Terms, { label: string; pl: string; bs: string }> = {
+  uk: { label: "Profit & Loss and Balance Sheet", pl: "Profit & Loss", bs: "Balance Sheet" },
+  ifrs: { label: "Income Statement and Statement of Financial Position", pl: "Income Statement", bs: "Statement of Financial Position" },
+  us: { label: "Statement of Activities and Statement of Financial Position", pl: "Statement of Activities", bs: "Statement of Financial Position" },
 };
 
 let seq = 0;
@@ -119,6 +131,8 @@ export const CHART_BLOCKS: BlockPick[] = [
   { name: "Revenue and profit", note: "Revenue, gross and operating profit", make: () => chart("Revenue and profit", ["revenue", "gross", "operating"]) },
   { name: "Profit", note: "Gross, operating and net profit", make: () => chart("Profit", ["gross", "operating", "net"]) },
   { name: "Margins", note: "Gross, operating and net margin", make: () => chart("Margins", ["gpm", "opm", "npm"]) },
+  { name: "Revenue, area", note: "Revenue as a shaded area, with last year as a line", make: () => ({ ...chart("Revenue, area", ["revenue"], 13, false), lastYear: true, opts: { types: ["area"] } }) as Block },
+  { name: "Expenses doughnut", note: "The biggest costs as a ring, with the total in the middle", make: () => ({ id: uid(), type: "mix", title: "Expenses", group: "expense", n: 5, donut: true }) as Block },
   { name: "Costs", note: "Cost of sales and expenses", make: () => chart("Costs", ["cos", "expenses"], 13, true) },
   { name: "Cash on hand", note: "Bank balances month by month", make: () => chart("Cash on hand", ["cash"], 13, true) },
   { name: "Debtors and creditors", note: "What is owed to and by the business", make: () => chart("Debtors and creditors", ["debtors", "creditors"]) },

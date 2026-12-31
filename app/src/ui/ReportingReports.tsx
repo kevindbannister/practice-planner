@@ -9,7 +9,7 @@ import { AgedData } from "../lib/aged";
 import { KpiSettings, computeKpis, formatKpi } from "../lib/kpis";
 import { keyData } from "../lib/reportComponents";
 import {
-  Block, CHART_BLOCKS, LAYOUTS, TEMPLATES, fromTemplate, chartH, spanOf, Orientation, PALETTES, Pick, ReportDoc, Section, TABLE_BLOCKS, TEXT_BLOCKS, anchorFor, copyReport, nextCopy, asTemplate, upgradeLook, copyTemplate, customise, fromSaved, moveItem, newReport, periodWords, uid, sectionOrientation, safeImage,
+  Block, CHART_BLOCKS, LAYOUTS, TEMPLATES, TERMS, Terms, fromTemplate, chartH, spanOf, Orientation, PALETTES, Pick, ReportDoc, Section, TABLE_BLOCKS, TEXT_BLOCKS, anchorFor, copyReport, nextCopy, asTemplate, upgradeLook, copyTemplate, customise, fromSaved, moveItem, newReport, periodWords, uid, sectionOrientation, safeImage,
 } from "../lib/reportBuilder";
 import { PeriodKind, REPORT_FOLDER, ReportData, bsStatement, monthLabel, monthLong, periodCols, plStatement } from "../lib/reportData";
 import { todayIso } from "../lib/domain";
@@ -24,6 +24,7 @@ import { AgedModern, CashWaterfall, KpiScorecard, KpiTrendView, KpiWheel, M, Mix
 import { Seg, useReportData } from "./reportingKit";
 import { Thumb } from "./ReportingThumbs";
 import { RichBody, RichEdit } from "./ReportText";
+import { FILE_MAX, REPORT_MEDIA_MAX, attachedExcel, imagePaths, keepFile, keepImage, mediaBytes, openPdf, pageList, pdfPageImage, readImage, sizeWords, withAttachedPdfs } from "./reportMedia";
 
 type Tenant = { tenantId: string; tenantName: string };
 type Props = { clientKey: string; clientName: string; yearEnd?: string; tenant: Tenant; id?: string };
@@ -111,11 +112,17 @@ function BlockView({ b, c, edit, tone }: { b: Block; c?: Ctx; edit?: Edit; tone?
       </div>
     );
   }
+  if (b.type === "file") return (
+    <div className="rp-file" style={{ display: "flex", alignItems: "center", gap: 10, margin: "8px 0", padding: "10px 12px", border: "1px solid #e1e4e8", borderRadius: 6, fontSize: 10.7 }}>
+      <span style={{ flex: "none", width: 30, height: 36, borderRadius: 4, background: b.kind === "pdf" ? "#d4300f" : "#1d7a45", color: "#fff", fontSize: 8.5, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center" }}>{b.kind === "pdf" ? "PDF" : "XLSX"}</span>
+      <span style={{ flex: 1, minWidth: 0 }}><strong style={{ fontWeight: 600 }}>{b.name}</strong><br /><span style={{ color: "#6b6f7a" }}>{b.kind === "pdf" ? "Its pages follow at the end of this report's PDF." : "Shared with this report on the client portal."}</span></span>
+    </div>
+  );
   if (b.type === "image") {
-    const src = safeImage(b.src);
+    const src = safeImage(b.src) || (b.path ? safeImage(c?.media?.[b.path]) : "");
     return (
       <figure style={{ margin: "10px 0" }}>
-        {src ? <img src={src} alt={b.alt} style={{ display: "block", maxWidth: "100%", height: "auto", margin: "0 auto" }} /> : <p style={{ ...T.p, color: "#7a8591" }}>This image can't be shown.</p>}
+        {src ? <img src={src} alt={b.alt} style={{ display: "block", maxWidth: "100%", height: "auto", margin: "0 auto" }} /> : <p style={{ ...T.p, color: "#7a8591" }}>{b.path && c && !c.media?.[b.path] ? "Loading the picture…" : "This image can't be shown."}</p>}
         {edit ? <input aria-label="Caption" value={b.caption || ""} placeholder="Add a caption (optional)" onChange={(e) => edit.change({ ...b, caption: e.target.value })} style={{ width: "100%", boxSizing: "border-box", marginTop: 6, fontSize: 10.7, color: "#59606d", border: "1px dashed #cbd5e1", padding: 4, textAlign: "center" }} />
           : b.caption ? <figcaption style={{ ...T.p, color: "#59606d", textAlign: "center" }}>{b.caption}</figcaption> : null}
       </figure>
@@ -163,6 +170,7 @@ const REPORT_CSS = `@import url('https://fonts.googleapis.com/css2?family=Figtre
 .rp-cover.L{aspect-ratio:297/210}
 .rp-cover-body{position:absolute;left:17%;right:17%;top:24%}
 .rp-cover.L .rp-cover-body{top:14%}
+.rp-logo-img{display:block;max-height:10cqw;max-width:55%;object-fit:contain;margin-bottom:9cqw}.rp-cover.L .rp-logo-img{max-height:7cqw;margin-bottom:4cqw}.rp-logo-gap{height:5cqw;margin-bottom:9cqw}
 .rp-logo{font-size:5.2cqw;font-weight:800;letter-spacing:-.045em;line-height:1;color:#111;margin-bottom:9cqw}
 .rp-cover.L .rp-logo{font-size:3.8cqw;margin-bottom:4cqw}
 .rp-rule{border:0;border-top:1px solid #333;margin:0}
@@ -213,7 +221,12 @@ export function ReportView({ doc, c, clientName, edit, sectionTools, blockTools,
   sectionTools?: (s: Section, i: number) => ReactNode; blockTools?: (s: Section, b: Block, i: number) => ReactNode; addButtons?: (s: Section) => ReactNode;
 }) {
   const words = periodWords(doc.kind, c?.anchor || doc.anchor);
-  const baseC = c && { ...c, palette: doc.palette ?? c.palette, look: doc.look, client: clientName };
+  const baseC = c && { ...c, palette: doc.palette ?? c.palette, look: doc.look, client: clientName, terms: doc.terms };
+  // the cover: the client's name in words (or a logo, or nothing) at the top, and the band at the foot in a colour or a picture
+  const cov = doc.cover || {};
+  const clientLogo = cov.logo === "client" && cov.clientLogo ? safeImage(c?.media?.[cov.clientLogo]) : "";
+  const practiceLogo = cov.logo === "practice" && c?.brand?.logo ? c.brand.logo : "";
+  const bandImage = cov.bandImage ? safeImage(c?.media?.[cov.bandImage]) : "";
   const mo = doc.look === "modern";
   // a report with both kinds of page is drawn as wide as its landscape pages, the portrait ones narrower and centred
   const lands = doc.sections.map((s) => sectionOrientation(doc, s) === "landscape");
@@ -224,14 +237,14 @@ export function ReportView({ doc, c, clientName, edit, sectionTools, blockTools,
       <style>{REPORT_CSS}</style>
       <div className={`rp-cover ${coverL ? "L" : "P"}`}>
         <div className="rp-cover-body">
-          <div className="rp-logo">{clientName}</div>
+          {cov.logo === "none" ? <div className="rp-logo-gap" /> : clientLogo || practiceLogo ? <img className="rp-logo-img" src={clientLogo || practiceLogo} alt={clientLogo ? clientName : c?.brand?.name || ""} /> : <div className="rp-logo">{clientName}</div>}
           <hr className="rp-rule" />
           <h1 className="rp-title">{doc.name}</h1>
           <hr className="rp-rule" />
           <div className="rp-sub">{clientName}<br />{words}</div>
           {c?.brand && (c.brand.name || c.brand.logo) && <div className="rp-prep">{c.brand.logo && <img src={c.brand.logo} alt="" />}{c.brand.name && <span>Prepared by {c.brand.name}</span>}</div>}
         </div>
-        <div className="rp-band"><Network /></div>
+        <div className="rp-band" style={{ ...(cov.band && /^#[0-9a-f]{6}$/i.test(cov.band) ? { background: cov.band } : {}), ...(bandImage ? { backgroundImage: `url("${bandImage}")`, backgroundSize: "cover", backgroundPosition: "center" } : {}) }}>{!bandImage && <Network />}</div>
       </div>
       {doc.sections.map((s, si) => {
         let ki = 0;
@@ -439,7 +452,8 @@ function List({ list, tpls, saveTpls, d, busy, error, clientKey, clientName, sav
   const [sharing, setSharing] = useState("");
   const makePdf = async (x: ReportDoc) => {
     const html = new TextDecoder().decode(await store.graph.download(fileOf(clientKey, x.id)));
-    return reportPdf(html, { clientName, name: x.name, step: (m) => setPdf({ id: x.id, text: m }) });
+    const bytes = await reportPdf(html, { clientName, name: x.name, step: (m) => setPdf({ id: x.id, text: m }) });
+    return withAttachedPdfs(bytes, x, store.graph);
   };
   const downloadPdf = async (x: ReportDoc) => {
     setPdf({ id: x.id, text: "Making the PDF…" }); setNote("");
@@ -456,6 +470,8 @@ function List({ list, tpls, saveTpls, d, busy, error, clientKey, clientName, sav
       const cats = await portal.run((a) => a.documents(clientKey));
       const category = cats.categories.find((k) => /report|management|accounts/i.test(k)) || cats.categories.find((k) => /other/i.test(k)) || cats.categories[0] || "Other";
       await portal.run((a) => a.addDocument({ clientKey, title: x.name, category, fileName: pdfName(clientName, x.name), content: btoa(t), publish: true, notify, assignedTo: [], requiresApproval: false }));
+      // attached Excel files go beside it, without a second email
+      for (const f of await attachedExcel(x, store.graph)) await portal.run((a) => a.addDocument({ clientKey, title: `${x.name}: ${f.name.replace(/\.[a-z]+$/i, "")}`, category, fileName: f.name, content: f.content, publish: true, notify: false, assignedTo: [], requiresApproval: false }));
       setNote(`“${x.name}” is on ${clientName}'s portal under ${category}${notify ? ", and they have been emailed" : ""}.`);
     } catch (e) { setNote(e instanceof Error && e.message ? e.message : "The report couldn't be put on the portal."); }
     setPdf(undefined);
@@ -542,7 +558,7 @@ async function imageData(file: File): Promise<string> {
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise<HTMLImageElement>((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = url; });
-    const png = file.type === "image/png";
+    const png = file.type === "image/png" || file.type === "image/svg+xml"; // an SVG is drawn as a picture (its scripts never run), kept as PNG
     for (const [max, q] of [[1600, 0.86], [1200, 0.8], [900, 0.72], [700, 0.62], [500, 0.55]] as [number, number][]) {
       const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
       const cv = document.createElement("canvas"); cv.width = Math.max(1, Math.round(img.naturalWidth * k)); cv.height = Math.max(1, Math.round(img.naturalHeight * k));
@@ -663,16 +679,33 @@ export function Editor({ doc: initial, d, busy, clientKey, clientName, endMonth,
       else if (e.key === "/" && !e.metaKey && !e.ctrlKey) { e.preventDefault(); setFinding(true); }
       else if (e.key === "Escape") { setPicked([]); setPreviewing(false); }
     };
+    // a picture pasted anywhere in the editor is added to the chosen section
+    const onPaste = (e: ClipboardEvent) => {
+      const f = [...(e.clipboardData?.files || [])].find((x) => x.type.startsWith("image/"));
+      if (f && !previewing) { e.preventDefault(); void addImage(f); }
+    };
     // caught before the app's own shortcuts (where "/" is the app-wide search), which leave a key that has been handled alone
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
+    window.addEventListener("keydown", onKey, true); window.addEventListener("paste", onPaste);
+    return () => { window.removeEventListener("keydown", onKey, true); window.removeEventListener("paste", onPaste); };
   });
 
   const months = d?.months || [];
   const anchor = anchorFor(doc, months);
   const { data: app } = useData();
   const brand = useMemo(() => { const b = brandOf(readBranding(app.settings)); return b ? { name: b.tradingName || b.practiceName, logo: b.logo } : undefined; }, [app.settings]);
-  const c: Ctx | undefined = d && anchor ? { d, kind: doc.kind, anchor, endMonth, kpi, aged, palette: doc.palette, brand, look: doc.look } : undefined;
+  const brandColours = useMemo(() => { const b = brandOf(readBranding(app.settings)); return b ? [b.primary, b.secondary] : []; }, [app.settings]);
+  // pictures kept on OneDrive, read back once each
+  const [media, setMedia] = useState<Record<string, string>>({});
+  const asked = useRef(new Set<string>());
+  const paths = imagePaths(doc).join("|");
+  useEffect(() => {
+    for (const p of paths ? paths.split("|") : []) {
+      if (asked.current.has(p)) continue;
+      asked.current.add(p);
+      void readImage(store.graph, p).then((u) => { if (u) setMedia((m) => ({ ...m, [p]: u })); }).catch(() => { /* shown as "can't be shown" */ });
+    }
+  }, [paths]); // eslint-disable-line react-hooks/exhaustive-deps
+  const c: Ctx | undefined = d && anchor ? { d, kind: doc.kind, anchor, endMonth, kpi, aged, palette: doc.palette, brand, look: doc.look, media } : undefined;
   const shown: ReportDoc = draft ? { ...doc, sections: doc.sections.map((s) => ({ ...s, blocks: s.blocks.map((x) => (x.id === draft.id ? draft : x)) })) } : doc;
   const EDITABLE = ["key", "observation", "top", "chart", "table", "kpis", "cashflow", "aged", "mix", "revexp", "kpitrend"];
   const WIDTHS: [number, string][] = [[3, "¼"], [4, "⅓"], [6, "½"], [8, "⅔"], [9, "¾"], [12, "Full"]];
@@ -784,13 +817,65 @@ export function Editor({ doc: initial, d, busy, clientKey, clientName, endMonth,
     return { ...x, sections: x.sections.map((s) => ({ ...s, blocks: [...s.blocks.filter((y) => !ids.includes(y.id)), ...(s.id === toSec ? movers : [])] })) };
   });
   const [uploading, setUploading] = useState("");
+  const used = mediaBytes(doc);
+  /** A picture: made small, kept on OneDrive, shown straight away. */
+  const keep = async (file: File) => { const src = await imageData(file); const k = await keepImage(store.graph, src); setMedia((m) => ({ ...m, [k.path]: src })); asked.current.add(k.path); return { ...k, src }; };
   const addImage = async (file?: File | null) => {
     if (!file) return;
-    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) { setProblem("Choose a PNG, JPEG or WebP image."); return; }
+    if (!/^image\/(png|jpeg|webp|svg\+xml)$/.test(file.type)) { setProblem("Choose a PNG, JPEG, WebP or SVG image."); return; }
+    if (file.size > FILE_MAX) { setProblem("That image is over 10 MB."); return; }
     setUploading("Adding the image…"); setProblem("");
-    try { const src = await imageData(file); add([{ id: uid(), type: "image", src, alt: file.name.replace(/\.[a-z0-9]+$/i, "").slice(0, 120), w: 12 }]); }
+    try { const k = await keep(file); add([{ id: uid(), type: "image", src: "", path: k.path, bytes: k.bytes, alt: file.name.replace(/\.[a-z0-9]+$/i, "").slice(0, 120), w: 12 }]); }
     catch { setProblem("That image couldn't be added. Try a smaller one."); }
     setUploading("");
+  };
+  /** Pages of a PDF, each as a picture on the page (Fathom's "embedded"), with a page break between. */
+  const [pdfFile, setPdfFile] = useState<{ file: File; pages: number } | undefined>();
+  const [pageText, setPageText] = useState("");
+  const choosePdf = async (file?: File | null) => {
+    if (!file) return;
+    if (file.size > FILE_MAX) { setProblem("That PDF is over 10 MB."); return; }
+    setProblem("");
+    try { const pdf = await openPdf(new Uint8Array(await file.arrayBuffer())); setPdfFile({ file, pages: pdf.numPages }); setPageText(""); }
+    catch { setProblem("That PDF couldn't be read. If it has a password, save a copy without one."); }
+  };
+  const embedPdf = async () => {
+    if (!pdfFile) return;
+    try {
+      const pdf = await openPdf(new Uint8Array(await pdfFile.file.arrayBuffer()));
+      const pages = pageList(pageText, pdf.numPages);
+      if (!pages.length) { setProblem("Those pages aren't in the PDF."); return; }
+      const blocks: Block[] = [];
+      for (const [k, n] of pages.entries()) {
+        setUploading(`Adding page ${k + 1} of ${pages.length}…`);
+        const src = await pdfPageImage(pdf, n);
+        const kept = await keepImage(store.graph, src);
+        setMedia((m) => ({ ...m, [kept.path]: src })); asked.current.add(kept.path);
+        if (k > 0) blocks.push({ id: uid(), type: "page" });
+        blocks.push({ id: uid(), type: "image", src: "", path: kept.path, bytes: kept.bytes, alt: `${pdfFile.file.name}, page ${n}`, w: 12 });
+      }
+      add(blocks); setPdfFile(undefined);
+    } catch { setProblem("The PDF's pages couldn't be added."); }
+    setUploading("");
+  };
+  /** A PDF or Excel file kept with the report (Fathom's "attached"). */
+  const attach = async (file?: File | null) => {
+    if (!file) return;
+    if (!/\.(pdf|xlsx|xls)$/i.test(file.name)) { setProblem("Attach a PDF or an Excel file (.xlsx or .xls)."); return; }
+    if (file.size > FILE_MAX) { setProblem("That file is over 10 MB."); return; }
+    if (used + file.size > REPORT_MEDIA_MAX) { setProblem("The report's pictures and files would come to more than 50 MB."); return; }
+    setUploading("Attaching the file…"); setProblem("");
+    try { const k = await keepFile(store.graph, file); add([{ id: uid(), type: "file", name: file.name.slice(0, 160), size: file.size, kind: k.kind, path: k.path }]); }
+    catch { setProblem("That file couldn't be attached."); }
+    setUploading("");
+  };
+  const setCover = (p: Partial<NonNullable<ReportDoc["cover"]>>) => update((x) => ({ ...x, cover: { ...(x.cover || {}), ...p } }));
+  const coverImage = async (file: File | undefined | null, which: "clientLogo" | "bandImage") => {
+    if (!file) return;
+    if (!/^image\/(png|jpeg|webp|svg\+xml)$/.test(file.type)) { setProblem("Choose a PNG, JPEG, WebP or SVG image."); return; }
+    setProblem("");
+    try { const k = await keep(file); setCover(which === "clientLogo" ? { clientLogo: k.path, logo: "client" } : { bandImage: k.path }); }
+    catch { setProblem("That image couldn't be added. Try a smaller one."); }
   };
   const addSection = () => { const s: Section = { id: uid("s"), title: "New section", blocks: [] }; update((x) => ({ ...x, sections: [...x.sections, s] })); setTarget(s.id); };
   const editing = doc.sections.flatMap((s) => s.blocks.map((b) => ({ s, b }))).find((x) => x.b.id === editId);
@@ -806,19 +891,21 @@ export function Editor({ doc: initial, d, busy, clientKey, clientName, endMonth,
     const ro = new ResizeObserver(measure); ro.observe(el);
     return () => ro.disconnect();
   }, []);
+  // the published page, the PDF and printing carry the pictures, so they wait until every one has been read back
+  const mediaReady = imagePaths(doc).every((p) => media[p]);
   const [printing, setPrinting] = useState<string>("");
-  const openPrint = () => { if (!c) return; if (printing) URL.revokeObjectURL(printing); setPrinting(URL.createObjectURL(new Blob([hideButton(publishedHtml(shown, c, clientName))], { type: "text/html;charset=utf-8" }))); };
+  const openPrint = () => { if (!c || !mediaReady) return; if (printing) URL.revokeObjectURL(printing); setPrinting(URL.createObjectURL(new Blob([hideButton(publishedHtml(shown, c, clientName))], { type: "text/html;charset=utf-8" }))); };
   const [pdfBusy, setPdfBusy] = useState("");
   const downloadPdf = async () => {
-    if (!c || pdfBusy) return;
+    if (!c || pdfBusy || !mediaReady) return;
     setPdfBusy("Making the PDF…"); setProblem("");
-    try { saveBytes(await reportPdf(publishedHtml(shown, c, clientName), { clientName, name: doc.name, step: setPdfBusy }), pdfName(clientName, doc.name)); }
+    try { saveBytes(await withAttachedPdfs(await reportPdf(publishedHtml(shown, c, clientName), { clientName, name: doc.name, step: setPdfBusy }), doc, store.graph), pdfName(clientName, doc.name)); }
     catch { setProblem("The PDF couldn't be made. Use Print / PDF and choose Save as PDF instead."); }
     setPdfBusy("");
   };
   const closePrint = () => { URL.revokeObjectURL(printing); setPrinting(""); };
   const publish = async () => {
-    if (!c) return;
+    if (!c || !mediaReady) return;
     setPublishing("Publishing…"); setProblem("");
     try {
       const now = new Date().toISOString();
@@ -854,6 +941,8 @@ export function Editor({ doc: initial, d, busy, clientKey, clientName, endMonth,
 
   return (
     <div className="rb" aria-label="Report editor">
+      {/* the practice's colours, offered in every colour picker in the editor */}
+      <datalist id="rb-brand">{[...new Set([...(brandColours || []), ...pal(doc)].filter((k) => /^#[0-9a-f]{6}$/i.test(k)))].map((k) => <option key={k} value={k} />)}</datalist>
       <header className="rb-bar">
         <a className="rb-back" href={href("reporting", clientKey, "reports")}><Icon name="left" size={14} /> Reports</a>
         <span className="rb-sep" aria-hidden="true" />
@@ -867,9 +956,9 @@ export function Editor({ doc: initial, d, busy, clientKey, clientName, endMonth,
           <span className="rb-meta">{doc.template ? "Template" : `${clientName}${words ? ` · ${words}` : ""}`} · {doc.orientation}</span>
           {!d && <button type="button" className="btn small" disabled={!!busy} onClick={() => void refresh()}>Read from Xero</button>}
           <button type="button" className={`btn small${previewing ? " primary" : ""}`} aria-pressed={previewing} title={previewing ? "Back to editing (Esc)" : "See the report as it will look once published"} onClick={() => { setPreviewing(!previewing); setPicked([]); setEditId(""); }}><Icon name={previewing ? "edit" : "eye"} size={14} /> {previewing ? "Back to editing" : "Preview"}</button>
-          <button type="button" className="btn small" disabled={!c} title="See the report as it prints, and save it as a PDF, without publishing" onClick={() => c && openPrint()}>Print / PDF</button>
-          <button type="button" className="btn small" disabled={!c || !!pdfBusy} title="Download the report as a PDF file, as it stands now, without publishing" onClick={() => void downloadPdf()}>{pdfBusy || "Download PDF"}</button>
-          {!doc.template && <button type="button" className="btn primary small" disabled={!c || !!publishing} onClick={() => void publish()}>{publishing || "Publish"}</button>}
+          <button type="button" className="btn small" disabled={!c || !mediaReady} title="See the report as it prints, and save it as a PDF, without publishing" onClick={() => c && openPrint()}>Print / PDF</button>
+          <button type="button" className="btn small" disabled={!c || !!pdfBusy || !mediaReady} title="Download the report as a PDF file, as it stands now, without publishing" onClick={() => void downloadPdf()}>{pdfBusy || "Download PDF"}</button>
+          {!doc.template && <button type="button" className="btn primary small" disabled={!c || !!publishing || !mediaReady} onClick={() => void publish()}>{publishing || "Publish"}</button>}
         </div>
       </header>
       {(problem || !d) && <div className="rb-notes">
@@ -922,12 +1011,33 @@ export function Editor({ doc: initial, d, busy, clientKey, clientName, endMonth,
           {panel === "charts" && picks(CHART_BLOCKS, "charts")}
           {panel === "tables" && picks(TABLE_BLOCKS, "tables")}
           {panel === "media" && (
-            <div className="rb-list">
-              <p className="rb-hint">Adds to “{targetTitle || "the last section"}”. A logo, a photo or a picture of a document: PNG, JPEG or WebP. Large images are made smaller to keep the report quick to open.</p>
+            <div className="rb-list rb-media">
+              <p className="rb-hint">Adds to “{targetTitle || "the last section"}”. You can also paste a picture, or drop one onto the page.</p>
+              <h4>Insert image</h4>
               <label className="rb-drop">
-                <input type="file" accept="image/png,image/jpeg,image/webp" aria-label="Choose an image" onChange={(e) => { void addImage(e.target.files?.[0]); e.target.value = ""; }} />
-                <Icon name="plus" size={20} /><strong>{uploading || "Choose an image"}</strong><span>or drop one here</span>
+                <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" aria-label="Choose an image" onChange={(e) => { void addImage(e.target.files?.[0]); e.target.value = ""; }} />
+                <Icon name="plus" size={20} /><strong>Choose an image</strong><span>PNG, JPEG, WebP or SVG. Large ones are made smaller.</span>
               </label>
+              <h4>Insert pages of a PDF</h4>
+              {pdfFile ? (
+                <div className="rb-pdfpick">
+                  <span><strong>{pdfFile.file.name}</strong> · {pdfFile.pages} page{pdfFile.pages === 1 ? "" : "s"}</span>
+                  <label>Pages<input aria-label="Pages to add" placeholder={`All (up to 20), or e.g. 1-3, 5`} value={pageText} onChange={(e) => setPageText(e.target.value)} /></label>
+                  <div className="row-wrap" style={{ gap: 6 }}><button type="button" className="btn primary small" disabled={!!uploading} onClick={() => void embedPdf()}>Add the pages</button><button type="button" className="btn small" onClick={() => setPdfFile(undefined)}>Cancel</button></div>
+                </div>
+              ) : (
+                <label className="rb-drop">
+                  <input type="file" accept="application/pdf,.pdf" aria-label="Choose a PDF to show" onChange={(e) => { void choosePdf(e.target.files?.[0]); e.target.value = ""; }} />
+                  <Icon name="file" size={20} /><strong>Choose a PDF</strong><span>Its pages are shown in the report, as pictures.</span>
+                </label>
+              )}
+              <h4>Attach a file</h4>
+              <label className="rb-drop">
+                <input type="file" accept="application/pdf,.pdf,.xlsx,.xls" aria-label="Choose a file to attach" onChange={(e) => { void attach(e.target.files?.[0]); e.target.value = ""; }} />
+                <Icon name="link" size={20} /><strong>Choose a PDF or Excel file</strong><span>A PDF's pages go at the end of the report's PDF; an Excel file goes on the portal with the report.</span>
+              </label>
+              {uploading && <p className="rb-hint" role="status">{uploading}</p>}
+              <p className="rb-hint rb-total">Pictures and files in this report: {sizeWords(used)} of 50 MB</p>
             </div>
           )}
           {panel === "layouts" && (
@@ -943,6 +1053,20 @@ export function Editor({ doc: initial, d, busy, clientKey, clientName, endMonth,
               <label>Ending in<select aria-label="Month" value={anchor} onChange={(e) => update((x) => ({ ...x, anchor: e.target.value }))}>{[...months].reverse().map((m) => <option key={m} value={m}>{monthLong(m)}</option>)}</select></label>
               <label>Look<Seg value={doc.look || "standard"} set={(l) => update((x) => ({ ...x, look: l, lookV: 2 }))} opts={[["modern", "Modern"], ["standard", "Standard"], ["management", "Management"]]} label="Look" /></label>
               <label>Orientation<Seg value={doc.orientation} set={(o) => update((x) => ({ ...x, orientation: o }))} opts={[["portrait", "Portrait"], ["landscape", "Landscape"]]} label="Orientation" /></label>
+              <label>Statements are called<select aria-label="Statements are called" value={doc.terms || "uk"} onChange={(e) => update((x) => ({ ...x, terms: e.target.value === "uk" ? undefined : (e.target.value as Terms) }))}>{(Object.keys(TERMS) as Terms[]).map((k) => <option key={k} value={k}>{TERMS[k].label}</option>)}</select></label>
+              <div className="rb-colours">
+                <span>Cover</span>
+                <label>At the top<select aria-label="At the top of the cover" value={doc.cover?.logo || "name"} onChange={(e) => setCover({ logo: e.target.value as "name" })}>
+                  <option value="name">The client's name</option>
+                  <option value="client">The client's logo</option>
+                  <option value="practice" disabled={!brand?.logo}>Your practice's logo{brand?.logo ? "" : " (add it in Settings › Branding)"}</option>
+                  <option value="none">Nothing</option>
+                </select></label>
+                {doc.cover?.logo === "client" && <label className="rb-drop rb-drop-s"><input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" aria-label="Choose the client's logo" onChange={(e) => { void coverImage(e.target.files?.[0], "clientLogo"); e.target.value = ""; }} /><strong>{doc.cover?.clientLogo ? "Change the client's logo" : "Choose the client's logo"}</strong></label>}
+                <Swatch label="Band at the foot" value={doc.cover?.band} fallback={doc.look === "modern" ? "#0e2044" : "#141b2f"} set={(band) => setCover({ band })} />
+                <label className="rb-drop rb-drop-s"><input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" aria-label="Choose a picture for the band" onChange={(e) => { void coverImage(e.target.files?.[0], "bandImage"); e.target.value = ""; }} /><strong>{doc.cover?.bandImage ? "Change the band's picture" : "Use a picture for the band"}</strong><span>About 1500 × 500 pixels works well.</span></label>
+                {doc.cover?.bandImage && <button type="button" className="linkbtn" style={{ alignSelf: "flex-start" }} onClick={() => setCover({ bandImage: undefined })}>Remove the band's picture</button>}
+              </div>
               <div className="rb-colours">
                 <span>Colours</span>
                 <div className="rb-presets">{PALETTES.map((p) => <button key={p.name} type="button" className={`rb-preset${pal(doc).join() === p.colors.join() ? " on" : ""}`} title={p.name} aria-label={p.name} onClick={() => update((x) => ({ ...x, palette: p.colors.join() === pal({ look: x.look }).join() ? undefined : p.colors }))}>{p.colors.slice(0, 4).map((k) => <i key={k} style={{ background: k }} />)}</button>)}</div>
@@ -953,7 +1077,9 @@ export function Editor({ doc: initial, d, busy, clientKey, clientName, endMonth,
             </div>
           )}
         </aside>}
-        <main className="rb-canvas" ref={canvas} onPointerDown={startBox} onMouseDown={(e) => { if (e.shiftKey && !(e.target as HTMLElement).closest("input,textarea,select,[contenteditable]")) e.preventDefault(); /* Shift-click picks, without selecting the text between */ }}>
+        <main className="rb-canvas" ref={canvas} onPointerDown={startBox}
+          onDragOver={(e) => { if (!dragOn() && e.dataTransfer.types.includes("Files")) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; } }}
+          onDrop={(e) => { if (dragOn()) return; const f = [...e.dataTransfer.files]; if (!f.length) return; e.preventDefault(); const img = f.find((x) => x.type.startsWith("image/")); if (img) void addImage(img); else if (/\.(pdf|xlsx|xls)$/i.test(f[0].name)) void attach(f[0]); }} onMouseDown={(e) => { if (e.shiftKey && !(e.target as HTMLElement).closest("input,textarea,select,[contenteditable]")) e.preventDefault(); /* Shift-click picks, without selecting the text between */ }}>
           {picked.length > 0 && !previewing && (
             <div className="rb-bulk" role="toolbar" aria-label="Selected components">
               <strong>{picked.length} selected</strong>

@@ -9740,3 +9740,12 @@ html[data-look3] #root .sh-bar i { border-radius: 3px !important; background: va
 .rt-figlist button:hover { background: var(--surface-2); }
 .rt-figlist em { font-style: normal; color: var(--muted); }
 .rb-block:has(.rt-edit:focus-within), .rb-block:has(.rt-edit.open) { z-index: 6; }
+
+/* report editor: files & media, the cover */
+.rb-media h4 { margin: 12px 0 6px; font-size: 13px; font-weight: 600; color: var(--ink); }
+.rb-media .rb-drop span { font-size: 12px; line-height: 1.35; }
+.rb-drop-s { padding: 10px 12px; flex-direction: column; }
+.rb-pdfpick { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; }
+.rb-pdfpick label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+.rb-total { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); }
+.rb-form .rb-colours label:has(> input[type="color"]) { flex-direction: row; align-items: center; color: var(--ink); }

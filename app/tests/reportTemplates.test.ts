@@ -110,3 +110,42 @@ test("formatted text and figures are drawn in the published report", async () =>
   assert.match(html, /<li>&lt;script&gt;x&lt;\/script&gt;<\/li>/);
   assert.match(html, /grid-column:1 \/ span 6/);
 });
+
+test("report pictures and files: kept paths, page lists and sizes", async () => {
+  const { mediaPath, isMediaPath, pageList, imagePaths, mediaBytes } = await import("../src/ui/reportMedia");
+  const p = mediaPath("../../secret file.png");
+  assert.ok(isMediaPath(p)); assert.ok(!p.includes("..") && !p.includes(" "));
+  assert.equal(isMediaPath("/me/drive/root:/Documents/x.png"), false);
+  assert.deepEqual(pageList("1-3, 5, 9", 6), [1, 2, 3, 5]);
+  assert.deepEqual(pageList("", 30).length, 20);
+  assert.deepEqual(pageList("4-2", 6), [2, 3, 4]);
+  const { newReport, uid } = await import("../src/lib/reportBuilder");
+  const doc = { ...newReport("Pack", "month", "2026-10", "portrait", "x"), cover: { logo: "client" as const, clientLogo: p },
+    sections: [{ id: "s", title: "All", blocks: [{ id: uid(), type: "image" as const, src: "", path: p, bytes: 1000, alt: "" }, { id: uid(), type: "file" as const, name: "a.pdf", size: 5000, kind: "pdf" as const, path: mediaPath("a.pdf") }] }] };
+  assert.deepEqual(imagePaths(doc), [p]);
+  assert.equal(mediaBytes(doc), 6000);
+});
+
+test("published report: pictures from their kept files, attached files, the cover, doughnut, area, wording, snippet and column order", async () => {
+  const { newReport, uid } = await import("../src/lib/reportBuilder");
+  const { mediaPath } = await import("../src/ui/reportMedia");
+  const p = mediaPath("logo.png"), png = "data:image/png;base64,iVBORw0KGgo=";
+  const blocks = [
+    { id: uid(), type: "image" as const, src: "", path: p, alt: "Logo" },
+    { id: uid(), type: "file" as const, name: "workings.xlsx", size: 10, kind: "xlsx" as const, path: mediaPath("w.xlsx") },
+    { id: uid(), type: "mix" as const, title: "Expenses", group: "expense" as const, n: 4, donut: true },
+    { id: uid(), type: "chart" as const, title: "Area", measures: ["revenue"], months: 13 as const, opts: { types: ["area" as const] } },
+    { id: uid(), type: "table" as const, title: "Snippet", statement: "pl" as const, compare: "none" as const, detail: "summary" as const, snippet: "Revenue", cols: ["lastYear", "this"] },
+  ];
+  const doc = { ...newReport("Pack", "month", "2026-10", "portrait", "x"), terms: "ifrs" as const, cover: { logo: "client" as const, clientLogo: p, band: "#0e7c66" }, sections: [{ id: "s", title: "All", blocks }] };
+  const html = publishedHtml(doc, { d: d as never, kind: "month", anchor: "2026-10", endMonth: 3, kpi: {}, media: { [p]: png } }, "Acme Ltd");
+  assert.match(html, /<img[^>]*src="data:image\/png;base64,iVBORw0KGgo="[^>]*alt="Logo"/);
+  assert.match(html, /rp-logo-img/); assert.match(html, /background:#0e7c66/);
+  assert.match(html, /workings\.xlsx/); assert.match(html, /Total/); assert.match(html, /INCOME STATEMENT/);
+  assert.match(html, /<polygon[^>]*opacity="0.28"/);
+  const t = html.slice(html.indexOf("Snippet"));
+  const heads = [...t.slice(0, t.indexOf("</thead>")).matchAll(/<th[^>]*>([^<]*)<\/th>/g)].map((m) => m[1]);
+  assert.ok(heads[1] < heads[2] || /2025/.test(heads[1]), heads.join(" / ")); // last year first, as chosen
+  assert.match(t.slice(0, t.indexOf("</table>")), /Total revenue/);
+  assert.doesNotMatch(t.slice(0, t.indexOf("</table>")), /Gross Profit/);
+});

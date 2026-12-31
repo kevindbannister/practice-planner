@@ -6,7 +6,7 @@ import { cashFlow } from "../lib/analysis";
 import { AGED_BUCKETS, AgedData, AgedKind, agedBook } from "../lib/aged";
 import { CATEGORIES, computeKpis, formatKpi, wheelLayout } from "../lib/kpis";
 import { Block } from "../lib/reportBuilder";
-import { mixSlices, revExpSeries, topAccounts } from "../lib/reportComponents";
+import { fmtValue, mixSlices, revExpSeries, topAccounts } from "../lib/reportComponents";
 import { addMonths, monthLong, periodMonths } from "../lib/reportData";
 import type { Ctx } from "./ReportingComponents";
 
@@ -50,12 +50,14 @@ export function MixView({ b, c }: { b: B<"mix">; c: Ctx }) {
     const p = (t: number, r = R) => [cx + r * Math.cos(t), cy + r * Math.sin(t)].map((n) => n.toFixed(2)).join(",");
     const mid = (a0 + a1) / 2;
     const d = s.pct >= 99.99 ? `M${cx},${cy - R} A${R},${R} 0 1 1 ${cx - 0.01},${cy - R} Z` : `M${cx},${cy} L${p(a0)} A${R},${R} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${p(a1)} Z`;
-    return { s, i, d, lx: cx + R * 0.58 * Math.cos(mid), ly: cy + R * 0.58 * Math.sin(mid) };
+    const lr = b.donut ? 0.78 : 0.58;
+    return { s, i, d, lx: cx + R * lr * Math.cos(mid), ly: cy + R * lr * Math.sin(mid) };
   });
   const ly0 = cy - ((slices.length - 1) * 22) / 2;
   return (
     <svg viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", height: "auto", display: "block" }} role="img" aria-label={`${b.title}: ${slices.map((s) => `${s.name} ${s.pct.toFixed(1)}%`).join(", ")}`}>
       {arcs.map(({ s, i, d, lx, ly }) => <g key={s.name}><path d={d} fill={PIE[i % PIE.length]} stroke="#fff" strokeWidth={2} />{s.pct >= 10 && <text x={lx} y={ly + 4} fontSize={11} fill="#fff" textAnchor="middle">{s.pct.toFixed(1)}%</text>}</g>)}
+      {b.donut && <><circle cx={cx} cy={cy} r={R * 0.56} fill="#fff" /><text x={cx} y={cy - 2} fontSize={9.5} fill={M.ink} textAnchor="middle" opacity={0.7}>Total</text><text x={cx} y={cy + 13} fontSize={12.5} fontWeight={600} fill={M.ink} textAnchor="middle">{fmtValue("money", slices.reduce((a, s) => a + s.amount, 0), { rounded: true })}</text></>}
       {slices.map((s, i) => {
         const y = ly0 + i * 22, name = s.name.length > 22 ? `${s.name.slice(0, 21)}…` : s.name;
         return <g key={s.name}><rect x={206} y={y - 9} width={10} height={10} fill={PIE[i % PIE.length]} /><text x={224} y={y} fontSize={11.5} fill={M.ink}>{name}{s.pct < 10 && <tspan fill="#b5b5b5"> ({s.pct.toFixed(1)}%)</tspan>}</text></g>;
