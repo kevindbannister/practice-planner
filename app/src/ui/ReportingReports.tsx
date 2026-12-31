@@ -9,7 +9,7 @@ import { AgedData } from "../lib/aged";
 import { KpiSettings, computeKpis, formatKpi } from "../lib/kpis";
 import { keyData } from "../lib/reportComponents";
 import {
-  Block, CHART_BLOCKS, LAYOUTS, TEMPLATES, fromTemplate, chartH, spanOf, Orientation, PALETTES, Pick, ReportDoc, Section, TABLE_BLOCKS, TEXT_BLOCKS, anchorFor, copyReport, nextCopy, asTemplate, copyTemplate, customise, fromSaved, moveItem, newReport, periodWords, uid, sectionOrientation,
+  Block, CHART_BLOCKS, LAYOUTS, TEMPLATES, fromTemplate, chartH, spanOf, Orientation, PALETTES, Pick, ReportDoc, Section, TABLE_BLOCKS, TEXT_BLOCKS, anchorFor, copyReport, nextCopy, asTemplate, upgradeLook, copyTemplate, customise, fromSaved, moveItem, newReport, periodWords, uid, sectionOrientation,
 } from "../lib/reportBuilder";
 import { PeriodKind, REPORT_FOLDER, ReportData, bsStatement, monthLabel, monthLong, periodCols, plStatement } from "../lib/reportData";
 import { todayIso } from "../lib/domain";
@@ -294,8 +294,9 @@ export function ReportsScreen({ clientKey, clientName, yearEnd, tenant, id }: Pr
   // Each report is saved as a setting of its own (a setting holds about 60,000 characters, which a few full reports would use up).
   // Reports saved the old way, all together under reports.<client>, are moved across the first time anything is saved.
   const legacyKey = `reports.${clientKey}`, prefix = `report.${clientKey}.`;
-  const own = app.settings.filter((s) => String(s.Key).startsWith(prefix)).map((s) => readSetting<ReportDoc>(app.settings, String(s.Key))).filter((x): x is ReportDoc => !!x && !!x.id);
-  const old = (readSetting<ReportDoc[]>(app.settings, legacyKey) || []).filter((x) => !own.some((o) => o.id === x.id));
+  // reports made before the modern look are shown in it, and saved that way the next time they change
+  const own = app.settings.filter((s) => String(s.Key).startsWith(prefix)).map((s) => readSetting<ReportDoc>(app.settings, String(s.Key))).filter((x): x is ReportDoc => !!x && !!x.id).map(upgradeLook);
+  const old = (readSetting<ReportDoc[]>(app.settings, legacyKey) || []).filter((x) => !own.some((o) => o.id === x.id)).map(upgradeLook);
   const list = [...own, ...old];
   const listRef = useRef(list); listRef.current = list;
   const save = async (next: ReportDoc[]) => {
@@ -313,7 +314,7 @@ export function ReportsScreen({ clientKey, clientName, yearEnd, tenant, id }: Pr
   };
   // Templates are kept for the whole practice, one setting each.
   const tprefix = "report.template.";
-  const tpls = app.settings.filter((s) => String(s.Key).startsWith(tprefix)).map((s) => readSetting<ReportDoc>(app.settings, String(s.Key))).filter((x): x is ReportDoc => !!x && !!x.id);
+  const tpls = app.settings.filter((s) => String(s.Key).startsWith(tprefix)).map((s) => readSetting<ReportDoc>(app.settings, String(s.Key))).filter((x): x is ReportDoc => !!x && !!x.id).map(upgradeLook);
   const tplsRef = useRef(tpls); tplsRef.current = tpls;
   const saveTpls = async (next: ReportDoc[]) => {
     for (const t of next) {
@@ -680,7 +681,7 @@ export function Editor({ doc: initial, d, busy, clientKey, clientName, endMonth,
               {doc.template && <label>What it is for<textarea aria-label="What this template is for" rows={3} value={doc.note || ""} onChange={(e) => update((x) => ({ ...x, note: e.target.value }))} /></label>}
               <label>Period<Seg value={doc.kind} set={(k) => update((x) => ({ ...x, kind: k }))} opts={[["month", "Month"], ["quarter", "Quarter"], ["year", "Year"]]} label="Period" /></label>
               <label>Ending in<select aria-label="Month" value={anchor} onChange={(e) => update((x) => ({ ...x, anchor: e.target.value }))}>{[...months].reverse().map((m) => <option key={m} value={m}>{monthLong(m)}</option>)}</select></label>
-              <label>Look<Seg value={doc.look || "standard"} set={(l) => update((x) => ({ ...x, look: l === "standard" ? undefined : l }))} opts={[["modern", "Modern"], ["standard", "Standard"], ["management", "Management"]]} label="Look" /></label>
+              <label>Look<Seg value={doc.look || "standard"} set={(l) => update((x) => ({ ...x, look: l, lookV: 2 }))} opts={[["modern", "Modern"], ["standard", "Standard"], ["management", "Management"]]} label="Look" /></label>
               <label>Orientation<Seg value={doc.orientation} set={(o) => update((x) => ({ ...x, orientation: o }))} opts={[["portrait", "Portrait"], ["landscape", "Landscape"]]} label="Orientation" /></label>
               <div className="rb-colours">
                 <span>Colours</span>

@@ -65,7 +65,7 @@ export const sectionOrientation = (doc: { orientation: Orientation }, s: { orien
 export type ReportDoc = {
   id: string; name: string; kind: PeriodKind; /** the month the period ends in; empty = the latest month read */ anchor: string;
   orientation: Orientation; /** series colours for the whole report; blank = the default set */ palette?: string[]; sections: Section[]; disclaimer: boolean; disclaimerText: string;
-  look?: Look;
+  look?: Look; /** 2 once the report has moved to the modern look (or was made after it came in), so a look chosen later is kept */ lookV?: 2;
   status: "draft" | "published"; createdAt: string; updatedAt: string; publishedAt?: string; /** where the published copy is kept on OneDrive */ file?: string;
   /** a saved layout to start reports from (kept for the whole practice, not for one client); `note` says what it is for */ template?: boolean; note?: string;
 };
@@ -76,7 +76,7 @@ export const uid = (p = "b") => `${p}${Date.now().toString(36)}${(seq++).toStrin
 export const DISCLAIMER = "This report has been prepared from the accounting records available to us at the date shown and has not been audited or reviewed. It is for the use of the business named above only.";
 
 export function newReport(name: string, kind: PeriodKind, anchor: string, orientation: Orientation, now: string): ReportDoc {
-  return { id: uid("r"), name: name.trim() || "Report", kind, anchor, orientation, look: "modern", sections: [{ id: uid("s"), title: "Introduction", blocks: [] }], disclaimer: false, disclaimerText: DISCLAIMER, status: "draft", createdAt: now, updatedAt: now };
+  return { id: uid("r"), name: name.trim() || "Report", kind, anchor, orientation, look: "modern", lookV: 2, sections: [{ id: uid("s"), title: "Introduction", blocks: [] }], disclaimer: false, disclaimerText: DISCLAIMER, status: "draft", createdAt: now, updatedAt: now };
 }
 
 /** The period in words: "October 2026", "Quarter to October 2026", "Year to October 2026". */
@@ -252,6 +252,11 @@ TEMPLATES.push({
 /** A new draft from a template, for a month (empty = the latest month read). */
 export function fromTemplate(t: Template, name: string, anchor: string, now: string): ReportDoc {
   return { ...newReport(name || t.name, t.kind, anchor, t.orientation, now), sections: t.sections(), disclaimer: t.disclaimer, look: t.look || "management" };
+}
+
+/** Reports and saved templates made before the modern look move to it once; after that the look chosen in Report settings is kept. */
+export function upgradeLook(r: ReportDoc): ReportDoc {
+  return r.lookV === 2 ? r : { ...r, look: "modern", lookV: 2 };
 }
 
 /** A copy to work on from a published report: new ids, back to a draft. */

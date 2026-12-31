@@ -56,3 +56,12 @@ test("every new component draws in the published page without failing", () => {
   assert.match(html, /Common Size/);
   assert.match(html, /KPIs on track/);
 });
+test("older reports move to the modern look once, and a look chosen after that is kept", async () => {
+  const { upgradeLook } = await import("../src/lib/reportBuilder");
+  const old = { ...newReport("Old", "month", "2026-10", "portrait", "x"), look: "management" as const, lookV: undefined };
+  const up = upgradeLook(old);
+  assert.equal(up.look, "modern"); assert.equal(up.lookV, 2);
+  const chosen = { ...up, look: "standard" as const };
+  assert.equal(upgradeLook(chosen).look, "standard");
+  assert.equal(upgradeLook({ ...old, look: undefined }).look, "modern");
+});
