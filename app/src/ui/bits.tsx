@@ -58,7 +58,7 @@ export function DeadlineChip({ job, today = todayIso() }: { job: Job; today?: st
 
 export type IconName =
   | "check" | "close" | "search" | "left" | "right" | "alert" | "plan" | "clients" | "groups" | "settings" | "sun" | "moon"
-  | "plus" | "grip" | "mail" | "print" | "download" | "spark" | "home" | "clock" | "chart" | "building" | "list" | "flag" | "up" | "down" | "letter" | "refresh" | "copy" | "cog" | "layout" | "user" | "box" | "bank" | "coins" | "calc" | "book" | "scale" | "form" | "edit" | "briefcase" | "menu" | "star" | "sliders" | "folder" | "file" | "tree" | "cal31" | "reply" | "replyAll" | "forward" | "trash" | "junk" | "popout" | "more" | "pin" | "link" | "branch" | "phone" | "mic" | "note" | "calendar";
+  | "plus" | "grip" | "mail" | "print" | "download" | "spark" | "home" | "clock" | "chart" | "building" | "list" | "flag" | "up" | "down" | "letter" | "refresh" | "copy" | "cog" | "layout" | "user" | "box" | "bank" | "coins" | "calc" | "book" | "scale" | "form" | "edit" | "briefcase" | "menu" | "star" | "sliders" | "folder" | "file" | "tree" | "cal31" | "reply" | "replyAll" | "forward" | "trash" | "junk" | "popout" | "more" | "pin" | "link" | "branch" | "phone" | "mic" | "note" | "calendar" | "eye";
 
 export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
   const common = { width: size, height: size, viewBox: "0 0 16 16", fill: "none", "aria-hidden": true } as const;
@@ -165,6 +165,8 @@ export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
       return <svg {...common}><path d="M9.5 2h4.5v4.5M14 2L8 8" {...stroke} /><path d="M12.5 9.5v3.5a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1h3.5" {...stroke} /></svg>;
     case "more":
       return <svg {...common}><circle cx="3.5" cy="8" r="1.1" fill="currentColor" /><circle cx="8" cy="8" r="1.1" fill="currentColor" /><circle cx="12.5" cy="8" r="1.1" fill="currentColor" /></svg>;
+    case "eye":
+      return <svg {...common}><path d="M1.2 8S3.6 3.5 8 3.5 14.8 8 14.8 8 12.4 12.5 8 12.5 1.2 8 1.2 8Z" {...stroke} /><circle cx="8" cy="8" r="2.1" {...stroke} /></svg>;
     case "print":
       return <svg {...common}><path d="M4 6V1.5h8V6M4 12H2.5a1 1 0 01-1-1V7a1 1 0 011-1h11a1 1 0 011 1v4a1 1 0 01-1 1H12" {...stroke} /><rect x="4" y="9.5" width="8" height="5" rx="0.5" {...stroke} /></svg>;
     case "download":

@@ -23,6 +23,7 @@ import { ChartView, ComponentEditor, Ctx, KeyView, LINE, MovementsView, NAVY, Ob
 import { AgedModern, CashWaterfall, KpiScorecard, KpiTrendView, KpiWheel, M, MixView, RevExpView } from "./ReportingModern";
 import { Seg, useReportData } from "./reportingKit";
 import { Thumb } from "./ReportingThumbs";
+import { RichBody, RichEdit } from "./ReportText";
 
 type Tenant = { tenantId: string; tenantName: string };
 type Props = { clientKey: string; clientName: string; yearEnd?: string; tenant: Tenant; id?: string };
@@ -93,9 +94,10 @@ function CashFlowView({ c }: { c: Ctx }) {
 
 type Edit = { change: (b: Block) => void };
 function BlockView({ b, c, edit, tone }: { b: Block; c?: Ctx; edit?: Edit; tone?: number }) {
-  const field = (value: string, set: (v: string) => void, rows = 4, label = "Text") => (edit
-    ? <textarea aria-label={label} value={value} rows={rows} placeholder="Write here…" onChange={(e) => set(e.target.value)} style={{ width: "100%", boxSizing: "border-box", font: "inherit", fontSize: 10.7, lineHeight: 1.5, padding: 8, border: "1px dashed #cbd5e1", borderRadius: 4, resize: "vertical" }} />
-    : <div style={T.p}>{value}</div>);
+  // formatted text: edited where it sits, with a toolbar; figures typed in with @ are worked out for the report's period
+  const field = (value: string, set: (v: string) => void, _rows = 4, label = "Text") => (edit
+    ? <RichEdit value={value} onChange={set} c={c} label={label} />
+    : <RichBody text={value} c={c} />);
   if (b.type === "line") return <hr style={{ border: 0, borderTop: "1px solid #cbd5e1", margin: "16px 0" }} />;
   if (b.type === "page") return edit ? <div style={{ borderTop: "2px dashed #b8c2cc", margin: "18px 0", textAlign: "center", fontSize: 11, color: "#7a8591" }}>Page break</div> : <div style={{ pageBreakAfter: "always", breakAfter: "page" }} />;
   if (b.type === "columns") return <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>{field(b.left, (v) => edit?.change({ ...b, left: v }), 5, "Left column")}{field(b.right, (v) => edit?.change({ ...b, right: v }), 5, "Right column")}</div>;
@@ -207,11 +209,11 @@ function Network() {
 
 export type BlockProps = { className?: string; onDragOver?: React.DragEventHandler<HTMLDivElement>; onDrop?: React.DragEventHandler<HTMLDivElement> };
 export function ReportView({ doc, c, clientName, edit, sectionTools, blockTools, addButtons, selectedId, onSelect, blockProps }: {
-  doc: ReportDoc; c?: Ctx; clientName: string; edit?: (s: Section, b: Block) => Edit; selectedId?: string; onSelect?: (b: Block) => void; blockProps?: (s: Section, b: Block, i: number) => BlockProps;
+  doc: ReportDoc; c?: Ctx; clientName: string; edit?: (s: Section, b: Block) => Edit; selectedId?: string; onSelect?: (b: Block, how: "click" | "double", e: React.MouseEvent) => void; blockProps?: (s: Section, b: Block, i: number) => BlockProps;
   sectionTools?: (s: Section, i: number) => ReactNode; blockTools?: (s: Section, b: Block, i: number) => ReactNode; addButtons?: (s: Section) => ReactNode;
 }) {
   const words = periodWords(doc.kind, c?.anchor || doc.anchor);
-  const baseC = c && { ...c, palette: doc.palette ?? c.palette, look: doc.look };
+  const baseC = c && { ...c, palette: doc.palette ?? c.palette, look: doc.look, client: clientName };
   const mo = doc.look === "modern";
   // a report with both kinds of page is drawn as wide as its landscape pages, the portrait ones narrower and centred
   const lands = doc.sections.map((s) => sectionOrientation(doc, s) === "landscape");
@@ -237,9 +239,10 @@ export function ReportView({ doc, c, clientName, edit, sectionTools, blockTools,
         const items = s.blocks.map((b, bi) => {
           const bp = blockProps?.(s, b, bi), tone = b.type === "key" ? ki++ : undefined;
           return (
-            <div key={b.id} className={`rb-block k-${b.type}${selectedId === b.id ? " sel" : ""}${onSelect ? " pick" : ""}${bp?.className ? ` ${bp.className}` : ""}`} style={{ gridColumn: `span ${spanOf(b)}` }}
+            <div key={b.id} data-bid={b.id} className={`rb-block k-${b.type}${selectedId === b.id ? " sel" : ""}${onSelect ? " pick" : ""}${bp?.className ? ` ${bp.className}` : ""}`} style={{ gridColumn: b.row ? `1 / span ${spanOf(b)}` : `span ${spanOf(b)}` }}
               onDragOver={bp?.onDragOver} onDrop={bp?.onDrop}
-              onClick={onSelect ? (e) => { if (!(e.target as HTMLElement).closest("input,textarea,button,select,a")) onSelect(b); } : undefined}>
+              onClick={onSelect ? (e) => { if (!(e.target as HTMLElement).closest("input,textarea,button,select,a,label,[contenteditable],.rt-edit")) onSelect(b, "click", e); } : undefined}
+              onDoubleClick={onSelect ? (e) => { if (!(e.target as HTMLElement).closest("input,textarea,button,select,a,label,[contenteditable],.rt-edit")) onSelect(b, "double", e); } : undefined}>
               {blockTools?.(s, b, bi)}
               <BlockView b={b} c={c} edit={edit?.(s, b)} tone={tone} />
             </div>
@@ -620,6 +623,15 @@ export function Editor({ doc: initial, d, busy, clientKey, clientName, endMonth,
   const dragId = useRef("");
   const [picked, setPicked] = useState<string[]>([]);
   const [finding, setFinding] = useState(false);
+  // the side panel can be closed with its ×, leaving the icons, so the page gets the room; it stays as it was left next time
+  const [panelOpen, setPanelOpenState] = useState(() => { try { return localStorage.getItem("pp.rb.panel") !== "closed"; } catch { return true; } });
+  const setPanelOpen = (v: boolean) => { setPanelOpenState(v); try { localStorage.setItem("pp.rb.panel", v ? "open" : "closed"); } catch { /* private window */ } };
+  const [previewing, setPreviewing] = useState(false);
+  /** a component being dragged in from the side panel: what it makes when dropped */
+  const newDrag = useRef<(() => Block[]) | null>(null);
+  const secDrag = useRef("");
+  const [overSec, setOverSec] = useState<{ id: string; after: boolean } | undefined>();
+  const [box, setBox] = useState<{ x: number; y: number; w: number; h: number } | undefined>();
   const dirty = useRef(false), docRef = useRef(doc); docRef.current = doc;
   const [savedAt, setSavedAt] = useState(0), [, tick] = useState(0);
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 20000); return () => clearInterval(t); }, []);
@@ -649,7 +661,7 @@ export function Editor({ doc: initial, d, busy, clientKey, clientName, endMonth,
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") { e.preventDefault(); travel(!e.shiftKey); }
       else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "y") { e.preventDefault(); travel(false); }
       else if (e.key === "/" && !e.metaKey && !e.ctrlKey) { e.preventDefault(); setFinding(true); }
-      else if (e.key === "Escape") setPicked([]);
+      else if (e.key === "Escape") { setPicked([]); setPreviewing(false); }
     };
     // caught before the app's own shortcuts (where "/" is the app-wide search), which leave a key that has been handled alone
     window.addEventListener("keydown", onKey, true);
@@ -690,7 +702,30 @@ export function Editor({ doc: initial, d, busy, clientKey, clientName, endMonth,
       return { ...s, blocks: [...s.blocks.slice(0, i), mover, ...s.blocks.slice(i)] };
     }) };
   });
-  const endDrag = () => { dragId.current = ""; setDragging(false); setOver(undefined); };
+  const endDrag = () => { dragId.current = ""; newDrag.current = null; setDragging(false); setOver(undefined); };
+  const dragOn = () => !!dragId.current || !!newDrag.current;
+  /** Put new components next to another (before or after it), or at the end of a section. */
+  const insertAt = (blocks: Block[], toSec: string, beside: string | null, after: boolean) => sec(toSec, (s) => {
+    const at = beside ? s.blocks.findIndex((y) => y.id === beside) : -1;
+    const i = at < 0 ? s.blocks.length : at + (after ? 1 : 0);
+    return { ...s, blocks: [...s.blocks.slice(0, i), ...blocks, ...s.blocks.slice(i)] };
+  });
+  /** What is dropped: a component dragged in from the side panel, or one moved from elsewhere on the page. */
+  const dropHere = (toSec: string, beside: string | null, after: boolean) => {
+    if (newDrag.current) { const made = newDrag.current(); insertAt(made, toSec, beside, after); setTarget(toSec); }
+    else if (dragId.current && dragId.current !== beside) moveBlock(dragId.current, toSec, beside, after);
+    endDrag();
+  };
+  const endZone = (secId: string) => ({
+    onDragOver: (e: React.DragEvent) => { if (dragOn()) { e.preventDefault(); e.dataTransfer.dropEffect = newDrag.current ? "copy" : "move"; } },
+    onDrop: (e: React.DragEvent) => { e.preventDefault(); dropHere(secId, null, false); },
+  });
+  /** Drag a component in from the side panel (or click it to add it to the chosen section). */
+  const dragNew = (make: () => Block[]) => ({
+    draggable: true,
+    onDragStart: (e: React.DragEvent) => { newDrag.current = make; e.dataTransfer.setData("text/plain", "new component"); e.dataTransfer.effectAllowed = "copy"; setTimeout(() => setDragging(true), 0); },
+    onDragEnd: endDrag,
+  });
   /** Drag an edge of a block: the right edge changes how many of the 12 columns it takes, the bottom edge of a chart its height. */
   const startResize = (e: React.PointerEvent, secId: string, b: Block, axis: "w" | "h") => {
     e.preventDefault(); e.stopPropagation();
@@ -706,6 +741,44 @@ export function Editor({ doc: initial, d, busy, clientKey, clientName, endMonth,
   };
   const removeBlocks = (ids: string[]) => { update((x) => ({ ...x, sections: x.sections.map((s) => ({ ...s, blocks: s.blocks.filter((y) => !ids.includes(y.id)) })) })); setPicked([]); };
   const copyBlocks = (ids: string[]) => update((x) => ({ ...x, sections: x.sections.map((s) => ({ ...s, blocks: s.blocks.flatMap((y) => (ids.includes(y.id) ? [y, { ...JSON.parse(JSON.stringify(y)), id: uid() } as Block] : [y])) })) }));
+  const copyBlocksTo = (ids: string[], toSec: string) => update((x) => {
+    const copies = x.sections.flatMap((s) => s.blocks).filter((y) => ids.includes(y.id)).map((y) => ({ ...JSON.parse(JSON.stringify(y)), id: uid() }) as Block);
+    return { ...x, sections: x.sections.map((s) => (s.id === toSec ? { ...s, blocks: [...s.blocks, ...copies] } : s)) };
+  });
+  /** Pick a component: Shift picks everything between it and the last one picked, Ctrl (⌘) adds or takes away one. */
+  const pickWith = (id: string, e: React.MouseEvent) => {
+    const order = docRef.current.sections.flatMap((s) => s.blocks.map((b) => b.id));
+    if (e.shiftKey && picked.length) {
+      const a = order.indexOf(picked[picked.length - 1]), b = order.indexOf(id);
+      const span = order.slice(Math.min(a, b), Math.max(a, b) + 1);
+      setPicked((p) => [...p.filter((x) => !span.includes(x)), ...span]);
+      return true;
+    }
+    if (e.metaKey || e.ctrlKey) { setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id])); return true; }
+    return false;
+  };
+  /** Drag across empty space on the page to draw a box: the components it touches are picked. */
+  const startBox = (e: React.PointerEvent) => {
+    if (e.button !== 0 || previewing) return;
+    const t = e.target as HTMLElement;
+    if (t.closest(".rb-block,input,textarea,select,button,a,label,[contenteditable],.rb-bulk,.rb-sechead,.rb-tiles,.rb-add,.rb-end,.rt-edit")) return;
+    const x0 = e.clientX, y0 = e.clientY, keep = e.shiftKey ? picked : [];
+    let on = false;
+    document.body.style.userSelect = "none"; // a box, not a text selection
+    const move = (ev: PointerEvent) => {
+      const r = { x: Math.min(x0, ev.clientX), y: Math.min(y0, ev.clientY), w: Math.abs(ev.clientX - x0), h: Math.abs(ev.clientY - y0) };
+      if (!on && r.w + r.h < 8) return;
+      on = true; ev.preventDefault(); setBox(r);
+      const hit = [...document.querySelectorAll<HTMLElement>(".rb-canvas .rb-block[data-bid]")].filter((el) => {
+        const b = el.getBoundingClientRect();
+        return b.right > r.x && b.left < r.x + r.w && b.bottom > r.y && b.top < r.y + r.h;
+      }).map((el) => el.dataset.bid as string);
+      setPicked([...new Set([...keep, ...hit])]);
+    };
+    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); setBox(undefined); document.body.style.userSelect = ""; };
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+  };
+  const toSection = (id: string) => { setTarget(id); (document.querySelector(`[data-sec="${id}"]`)?.closest("section") as HTMLElement | null)?.scrollIntoView({ behavior: "smooth", block: "start" }); };
   const moveBlocksTo = (ids: string[], toSec: string) => update((x) => {
     const movers = x.sections.flatMap((s) => s.blocks).filter((y) => ids.includes(y.id));
     return { ...x, sections: x.sections.map((s) => ({ ...s, blocks: [...s.blocks.filter((y) => !ids.includes(y.id)), ...(s.id === toSec ? movers : [])] })) };
@@ -760,7 +833,8 @@ export function Editor({ doc: initial, d, busy, clientKey, clientName, endMonth,
   const picks = (items: Pick[], group: "text" | "charts" | "tables") => (
     <div className="rb-list">
       <p className="rb-hint">Adds to “{targetTitle || "the last section"}”.</p>
-      {items.map((p) => <button key={p.name} type="button" className="rb-pick" onClick={() => add([p.make()])}><Thumb name={p.name} group={group} /><span className="rb-pick-t"><strong>{p.name}</strong><span>{p.note}</span></span></button>)}
+      <p className="rb-hint rb-hint-2">Click to add, or drag onto the page.</p>
+      {items.map((p) => <button key={p.name} type="button" className="rb-pick" onClick={() => add([p.make()])} {...dragNew(() => [p.make()])}><Thumb name={p.name} group={group} /><span className="rb-pick-t"><strong>{p.name}</strong><span>{p.note}</span></span></button>)}
     </div>
   );
   const ICO: Record<string, ReactNode> = {
@@ -792,6 +866,7 @@ export function Editor({ doc: initial, d, busy, clientKey, clientName, endMonth,
         <div className="rb-actions">
           <span className="rb-meta">{doc.template ? "Template" : `${clientName}${words ? ` · ${words}` : ""}`} · {doc.orientation}</span>
           {!d && <button type="button" className="btn small" disabled={!!busy} onClick={() => void refresh()}>Read from Xero</button>}
+          <button type="button" className={`btn small${previewing ? " primary" : ""}`} aria-pressed={previewing} title={previewing ? "Back to editing (Esc)" : "See the report as it will look once published"} onClick={() => { setPreviewing(!previewing); setPicked([]); setEditId(""); }}><Icon name={previewing ? "edit" : "eye"} size={14} /> {previewing ? "Back to editing" : "Preview"}</button>
           <button type="button" className="btn small" disabled={!c} title="See the report as it prints, and save it as a PDF, without publishing" onClick={() => c && openPrint()}>Print / PDF</button>
           <button type="button" className="btn small" disabled={!c || !!pdfBusy} title="Download the report as a PDF file, as it stands now, without publishing" onClick={() => void downloadPdf()}>{pdfBusy || "Download PDF"}</button>
           {!doc.template && <button type="button" className="btn primary small" disabled={!c || !!publishing} onClick={() => void publish()}>{publishing || "Publish"}</button>}
@@ -802,26 +877,45 @@ export function Editor({ doc: initial, d, busy, clientKey, clientName, endMonth,
         {!d && <div className="alert amber"><span>{busy || "The figures haven't been read from Xero yet, so charts and tables can't be drawn."}</span></div>}
       </div>}
       {printing && <PrintViewer name={doc.name} url={printing} onClose={closePrint} />}
-      <div className="rb-body">
-        <nav className="rb-rail" aria-label="Add to the report">
+      <div className={`rb-body${previewing ? " rb-previewing" : ""}`}>
+        {!previewing && <nav className="rb-rail" aria-label="Add to the report">
           {RAIL.map(([k, l, ic]) => (
-            <button key={k} type="button" className={`rb-tab${panel === k && !editing ? " on" : ""}`} aria-pressed={panel === k && !editing} onClick={() => { setEditId(""); setPanel(k); }}>
+            <button key={k} type="button" className={`rb-tab${panel === k && panelOpen ? " on" : ""}`} aria-pressed={panel === k && panelOpen} title={l}
+              onClick={() => { if (panel === k && panelOpen) setPanelOpen(false); else { setPanel(k); setPanelOpen(true); } }}>
               <Icon name={ic} size={18} /><span>{l}</span>
             </button>
           ))}
           <button type="button" className="rb-tab" title="Search the components (press /)" onClick={() => setFinding(true)}><Icon name="search" size={18} /><span>Search</span></button>
-        </nav>
-        <aside className="rb-panel">
-          <h3 className="rb-panel-title">{panelTitle}</h3>
+        </nav>}
+        {!previewing && panelOpen && <aside className="rb-panel" aria-label={panelTitle}>
+          <div className="rb-panel-head"><h3 className="rb-panel-title">{panelTitle}</h3><button type="button" className="rb-x" aria-label="Close the panel" title="Close the panel" onClick={() => setPanelOpen(false)}>×</button></div>
           {panel === "outline" && (
-            <div className="rb-list">
+            <div className="rb-list" role="list" aria-label="Sections">
               {doc.sections.map((s, i) => (
-                <div key={s.id} className={`rb-out${s.id === target ? " on" : ""}`}>
-                  <button type="button" className="rb-out-name" onClick={() => setTarget(s.id)}>{s.title || "Untitled"}<span>{s.orientation ? `${s.orientation === "landscape" ? "Land" : "Port"} · ` : ""}{s.blocks.length}</span></button>
-                  {mini("Move up", () => update((x) => ({ ...x, sections: moveItem(x.sections, i, i - 1) })), i === 0)}{mini("Move down", () => update((x) => ({ ...x, sections: moveItem(x.sections, i, i + 1) })), i === doc.sections.length - 1)}{mini("Duplicate section", () => copySection(s.id))}
+                <div key={s.id} role="listitem" className={`rb-out${s.id === target ? " on" : ""}${overSec?.id === s.id ? (overSec.after ? " drop-after" : " drop-before") : ""}`}
+                  onDragOver={(e) => { if (!secDrag.current || secDrag.current === s.id) return; e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(), after = e.clientY > r.top + r.height / 2; if (overSec?.id !== s.id || overSec.after !== after) setOverSec({ id: s.id, after }); }}
+                  onDrop={(e) => { e.preventDefault(); const from = docRef.current.sections.findIndex((y) => y.id === secDrag.current); if (from >= 0) { const to = i + (overSec?.after ? 1 : 0) - (from < i ? 1 : 0); update((x) => ({ ...x, sections: moveItem(x.sections, from, to) })); } secDrag.current = ""; setOverSec(undefined); }}>
+                  <span className="rb-out-grip" draggable aria-label={`Drag to move ${s.title || "this section"}`} title="Drag to reorder"
+                    onDragStart={(e) => { secDrag.current = s.id; e.dataTransfer.setData("text/plain", s.id); e.dataTransfer.effectAllowed = "move"; }} onDragEnd={() => { secDrag.current = ""; setOverSec(undefined); }}>
+                    <svg width="10" height="16" viewBox="0 0 10 16" fill="currentColor" aria-hidden="true">{[3, 8, 13].map((y) => <g key={y}><circle cx="2.5" cy={y} r="1.2" /><circle cx="7.5" cy={y} r="1.2" /></g>)}</svg>
+                  </span>
+                  <button type="button" className="rb-out-name" onClick={() => toSection(s.id)}><strong>{s.title || "Untitled section"}</strong><span>{sectionOrientation(doc, s) === "landscape" ? "Landscape section" : "Section"}</span></button>
+                  <span className="rb-out-tools">
+                    {mini("Duplicate section", () => copySection(s.id))}
+                    {doc.sections.length > 1 && mini("Delete section", () => update((x) => ({ ...x, sections: x.sections.filter((y) => y.id !== s.id) })))}
+                    <Kebab label={`More for ${s.title || "this section"}`} items={[
+                      { label: "Rename", on: () => { toSection(s.id); setTimeout(() => (document.querySelector(`[data-sec="${s.id}"]`) as HTMLInputElement | null)?.select(), 350); } },
+                      { label: `Change to ${sectionOrientation(doc, s) === "landscape" ? "portrait" : "landscape"}`, on: () => { const o: Orientation = sectionOrientation(doc, s) === "landscape" ? "portrait" : "landscape"; sec(s.id, (x) => ({ ...x, orientation: o === doc.orientation ? undefined : o })); } },
+                      { label: "Move up", on: () => update((x) => ({ ...x, sections: moveItem(x.sections, i, i - 1) })), off: i === 0 },
+                      { label: "Move down", on: () => update((x) => ({ ...x, sections: moveItem(x.sections, i, i + 1) })), off: i === doc.sections.length - 1 },
+                      "sep",
+                      { label: "Outline components", toggle: !!s.outline, on: () => sec(s.id, (x) => ({ ...x, outline: !x.outline || undefined })) },
+                      { label: "Shade background", toggle: !!s.shade, on: () => sec(s.id, (x) => ({ ...x, shade: !x.shade || undefined })) },
+                    ]} />
+                  </span>
                 </div>
               ))}
-              <button type="button" className="btn small" style={{ alignSelf: "flex-start", marginTop: 8 }} onClick={addSection}>New section</button>
+              <button type="button" className="rb-newsec" onClick={addSection}><Icon name="plus" size={14} /> New section</button>
             </div>
           )}
           {panel === "text" && picks(TEXT_BLOCKS, "text")}
@@ -839,7 +933,7 @@ export function Editor({ doc: initial, d, busy, clientKey, clientName, endMonth,
           {panel === "layouts" && (
             <div className="rb-list">
               <p className="rb-hint">A ready-made set of components, added to “{targetTitle || "the last section"}”.</p>
-              {LAYOUTS.map((l) => <button key={l.name} type="button" className="rb-pick" onClick={() => add(l.make())}><Thumb name={l.name} group="layouts" /><span className="rb-pick-t"><strong>{l.name}</strong><span>{l.note}</span></span></button>)}
+              {LAYOUTS.map((l) => <button key={l.name} type="button" className="rb-pick" onClick={() => add(l.make())} {...dragNew(l.make)}><Thumb name={l.name} group="layouts" /><span className="rb-pick-t"><strong>{l.name}</strong><span>{l.note}</span></span></button>)}
             </div>
           )}
           {panel === "settings" && (
@@ -858,11 +952,39 @@ export function Editor({ doc: initial, d, busy, clientKey, clientName, endMonth,
               {doc.disclaimer && <textarea aria-label="Disclaimer" rows={6} value={doc.disclaimerText} onChange={(e) => update((x) => ({ ...x, disclaimerText: e.target.value }))} />}
             </div>
           )}
-        </aside>
-        <main className="rb-canvas" ref={canvas}>
-          <div className={`rb-page${dragging ? " rb-dragging" : ""}`} style={{ width, maxWidth: "none", ...(avail > 0 && avail < width ? { zoom: avail / width } : {}) }}>
+        </aside>}
+        <main className="rb-canvas" ref={canvas} onPointerDown={startBox} onMouseDown={(e) => { if (e.shiftKey && !(e.target as HTMLElement).closest("input,textarea,select,[contenteditable]")) e.preventDefault(); /* Shift-click picks, without selecting the text between */ }}>
+          {picked.length > 0 && !previewing && (
+            <div className="rb-bulk" role="toolbar" aria-label="Selected components">
+              <strong>{picked.length} selected</strong>
+              <button type="button" className="btn small" onClick={() => copyBlocks(picked)}>Duplicate</button>
+              <select className="rb-w" aria-label="Move the selected components to" value="" onChange={(e) => { if (e.target.value) { moveBlocksTo(picked, e.target.value); setPicked([]); } }}>
+                <option value="">Move to…</option>
+                {doc.sections.map((x) => <option key={x.id} value={x.id}>{x.title || "Untitled"}</option>)}
+              </select>
+              <select className="rb-w" aria-label="Copy the selected components to" value="" onChange={(e) => { if (e.target.value) { copyBlocksTo(picked, e.target.value); setPicked([]); } }}>
+                <option value="">Copy to…</option>
+                {doc.sections.map((x) => <option key={x.id} value={x.id}>{x.title || "Untitled"}</option>)}
+              </select>
+              <button type="button" className="btn small" onClick={() => removeBlocks(picked)}>Delete</button>
+              <button type="button" className="linkbtn" onClick={() => setPicked([])}>Deselect all</button>
+            </div>
+          )}
+          {box && <div className="rb-box" style={{ left: box.x, top: box.y, width: box.w, height: box.h }} aria-hidden="true" />}
+          {previewing && (
+            <div className="rb-page" style={{ width, maxWidth: "none", ...(avail > 0 && avail < width ? { zoom: avail / width } : {}) }}>
+              <p className="rb-previewnote">Preview: the report as it will look once published. <button type="button" className="linkbtn" onClick={() => setPreviewing(false)}>Back to editing</button></p>
+              <ReportView doc={shown} c={c} clientName={clientName} />
+            </div>
+          )}
+          {!previewing && <div className={`rb-page${dragging ? " rb-dragging" : ""}`} style={{ width, maxWidth: "none", ...(avail > 0 && avail < width ? { zoom: avail / width } : {}) }}>
             <ReportView
-              doc={shown} c={c} clientName={clientName} selectedId={editId} onSelect={(b) => { if (EDITABLE.includes(b.type)) setEditId(b.id); }}
+              doc={shown} c={c} clientName={clientName} selectedId={editId}
+              onSelect={(b, how, e) => {
+                if (pickWith(b.id, e)) return;
+                // double-click opens a component's settings, as in Fathom; while they are open, one click moves them to another component
+                if (EDITABLE.includes(b.type) && (how === "double" || editId)) setEditId(b.id);
+              }}
               edit={(s, b) => ({ change: (nb) => sec(s.id, (x) => ({ ...x, blocks: x.blocks.map((y) => (y.id === b.id ? nb : y)) })) })}
               sectionTools={(s, i) => (
                 <div className={`rb-sechead${s.id === target ? " on" : ""}`} style={{ marginBottom: 24, paddingBottom: 7, borderBottom: mg ? `2px solid ${NAVY}` : "1px solid #8a8d94" }}>
@@ -895,6 +1017,14 @@ export function Editor({ doc: initial, d, busy, clientKey, clientName, endMonth,
                     {mini("Duplicate", () => copyBlock(s.id, b.id))}
                     {doc.sections.length > 1 && <Kebab label="Move to another section" icon="forward" items={doc.sections.filter((x) => x.id !== s.id).map((x) => ({ label: x.title || "Untitled", on: () => moveBlocksTo([b.id], x.id) }))} />}
                     <Kebab label="More" items={[
+                      ...(b.type === "page" || b.type === "line" ? [] : [
+                        { label: "Start on a new row", toggle: !!b.row, on: () => patchBlock(s.id, b.id, { row: !b.row || undefined }) },
+                        { label: "Start on a new page", toggle: s.blocks[i - 1]?.type === "page", off: i === 0, on: () => sec(s.id, (x) => {
+                          const at = x.blocks.findIndex((y) => y.id === b.id), prev = x.blocks[at - 1];
+                          return { ...x, blocks: prev?.type === "page" ? x.blocks.filter((y) => y.id !== prev.id) : [...x.blocks.slice(0, at), { id: uid(), type: "page" } as Block, ...x.blocks.slice(at)] };
+                        }) },
+                        "sep" as const,
+                      ]),
                       { label: "Move up", on: () => sec(s.id, (x) => ({ ...x, blocks: moveItem(x.blocks, i, i - 1) })), off: i === 0 },
                       { label: "Move down", on: () => sec(s.id, (x) => ({ ...x, blocks: moveItem(x.blocks, i, i + 1) })), off: i === s.blocks.length - 1 },
                       "sep",
@@ -913,49 +1043,37 @@ export function Editor({ doc: initial, d, busy, clientKey, clientName, endMonth,
               blockProps={(s, b) => ({
                 className: over?.id === b.id ? `${over.after ? "drop-after" : "drop-before"}${over.horiz ? " h" : ""}` : "",
                 onDragOver: (e) => {
-                  if (!dragId.current || dragId.current === b.id) return;
-                  e.preventDefault(); e.dataTransfer.dropEffect = "move";
+                  if (!dragOn() || dragId.current === b.id) return;
+                  e.preventDefault(); e.dataTransfer.dropEffect = newDrag.current ? "copy" : "move";
                   const r = e.currentTarget.getBoundingClientRect(), horiz = spanOf(b) < 12;
                   const after = horiz ? e.clientX > r.left + r.width / 2 : e.clientY > r.top + r.height / 2;
                   if (over?.id !== b.id || over.after !== after) setOver({ id: b.id, after, horiz });
                 },
-                onDrop: (e) => { e.preventDefault(); if (dragId.current && dragId.current !== b.id) moveBlock(dragId.current, s.id, b.id, over?.after ?? false); endDrag(); },
+                onDrop: (e) => { e.preventDefault(); dropHere(s.id, b.id, over?.after ?? false); },
               })}
               addButtons={(s) => !s.blocks.length ? (
-                <div className="rb-tiles" onDragOver={(e) => { if (dragId.current) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; } }} onDrop={(e) => { e.preventDefault(); if (dragId.current) moveBlock(dragId.current, s.id, null, false); endDrag(); }}>
+                <div className="rb-tiles" {...endZone(s.id)}>
                   <div className="rb-tile-row">
                     {([["Add Text", "text", "letter"], ["Add Charts", "charts", "chart"], ["Add Tables & Financials", "tables", "calc"], ["Add Files & Media", "media", "folder"]] as [string, PanelId, IconName][]).map(([l, pn, ic]) => <button key={l} type="button" className="rb-tile" onClick={() => go(s, pn)}><Icon name={ic} size={26} /><span>{l}</span></button>)}
                   </div>
                   <p>Shortcut: press / to search the components.</p>
                 </div>
               ) : (
-                <div className="rb-add" onDragOver={(e) => { if (dragId.current) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; } }} onDrop={(e) => { e.preventDefault(); if (dragId.current) moveBlock(dragId.current, s.id, null, false); endDrag(); }}>
+                <div className="rb-add" {...endZone(s.id)}>
                   <span>Add</span>
                   {([["Text", "text"], ["Charts", "charts"], ["Tables", "tables"], ["Media", "media"], ["Layout", "layouts"]] as [string, PanelId][]).map(([l, pn]) => <button key={l} type="button" onClick={() => go(s, pn)}>{l}</button>)}
                 </div>
               )}
             />
-            <div className="rb-end"><button type="button" className="btn small" onClick={addSection}>Add a section</button><p>When you're done, choose Publish. Press / to search the components.</p></div>
-          </div>
-          {picked.length > 0 && (
-            <div className="rb-bulk" role="toolbar" aria-label="Selected components">
-              <strong>{picked.length} selected</strong>
-              <button type="button" className="btn small" onClick={() => copyBlocks(picked)}>Duplicate</button>
-              <select className="rb-w" aria-label="Move the selected components to" value="" onChange={(e) => { if (e.target.value) { moveBlocksTo(picked, e.target.value); setPicked([]); } }}>
-                <option value="">Move to section…</option>
-                {doc.sections.map((x) => <option key={x.id} value={x.id}>{x.title || "Untitled"}</option>)}
-              </select>
-              <button type="button" className="btn small" onClick={() => removeBlocks(picked)}>Delete</button>
-              <button type="button" className="linkbtn" onClick={() => setPicked([])}>Clear</button>
-            </div>
-          )}
+            <div className="rb-end"><button type="button" className="btn small" onClick={addSection}>Add another section</button><p>Double-click a component to change it. Drag across empty space, or Shift-click, to pick several. Press / to search the components.</p></div>
+          </div>}
         </main>
-        {editing && (
+        {editing && !previewing && (
           <aside className="rb-drawer" aria-label="Edit component panel">
             <ComponentEditor key={editing.b.id} block={editing.b} c={c} onDraft={setDraft} onCancel={() => setEditId("")} onSave={(nb) => { sec(editing.s.id, (x) => ({ ...x, blocks: x.blocks.map((y) => (y.id === nb.id ? nb : y)) })); setEditId(""); }} />
           </aside>
         )}
-        {finding && <Finder close={() => setFinding(false)} target={targetTitle || "the last section"} add={(bl) => { add(bl); setFinding(false); }} media={() => { setFinding(false); setEditId(""); setPanel("media"); }} />}
+        {finding && !previewing && <Finder close={() => setFinding(false)} target={targetTitle || "the last section"} add={(bl) => { add(bl); setFinding(false); }} media={() => { setFinding(false); setEditId(""); setPanel("media"); }} />}
       </div>
     </div>
   );

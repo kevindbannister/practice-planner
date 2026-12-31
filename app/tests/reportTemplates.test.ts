@@ -70,3 +70,43 @@ test("a chart can show one series as bars and another as a line, and sections ca
   assert.match(html, /rp-outline/); assert.match(html, /rp-shade/);
   assert.match(html, /Our logo/); assert.match(html, /<img[^>]*alt="Logo"/);
 });
+
+test("report text: marks are read into formatted lines, and figures are kept by name", async () => {
+  const { parseRich, plainText, safeHref } = await import("../src/lib/reportText");
+  const l = parseRich("# Highlights\n## Sales\nWe did **well**, _very_ ++well++ at {{revenue}}.\n- one\n1. first\n[site](https://example.com) [bad](javascript:alert(1))\n\\# not a title");
+  assert.deepEqual(l.map((x) => x.k), ["title", "sub", "p", "bullet", "num", "p", "p"]);
+  assert.deepEqual(l[2].c, ["We did ", { k: "b", c: ["well"] }, ", ", { k: "i", c: ["very"] }, " ", { k: "u", c: ["well"] }, " at ", { k: "ph", id: "revenue" }, "."]);
+  assert.deepEqual(l[5].c[0], { k: "a", href: "https://example.com", c: ["site"] });
+  assert.equal(l[5].c[1], " [bad](javascript:alert(1))"); // a script link stays as typed words
+  assert.equal(plainText("\\# not a title"), "# not a title");
+  assert.equal(safeHref("javascript:alert(1)"), "");
+});
+
+test("report text: what the editor shows is turned back into the same marks", async () => {
+  const { toMarkup, parseRich } = await import("../src/lib/reportText");
+  type N = { nodeType: number; nodeName: string; childNodes: N[]; textContent: string | null; getAttribute?: (n: string) => string | null };
+  const t = (s: string): N => ({ nodeType: 3, nodeName: "#text", childNodes: [], textContent: s });
+  const el = (name: string, kids: N[], attrs: Record<string, string> = {}): N => ({ nodeType: 1, nodeName: name, childNodes: kids, textContent: null, getAttribute: (n) => attrs[n] ?? null });
+  const root = el("DIV", [
+    el("H3", [t("Highlights")]),
+    el("DIV", [t("Sales were "), el("B", [t("strong")]), t("\u00a0at "), el("SPAN", [t("£319,180")], { "data-ph": "revenue" }), t(" 2*3")]),
+    el("DIV", [el("BR", [])]),
+    el("UL", [el("LI", [t("one")]), el("LI", [t("two")])]),
+    el("DIV", [el("A", [t("site")], { href: "https://example.com" }), t(" "), el("A", [t("x")], { href: "javascript:void(0)" })]),
+  ]);
+  const m = toMarkup(root);
+  assert.equal(m, "# Highlights\nSales were **strong** at {{revenue}} 2\\*3\n\n- one\n- two\n[site](https://example.com) x");
+  assert.equal(parseRich(m).length, 6);
+});
+
+test("formatted text and figures are drawn in the published report", async () => {
+  const { newReport, uid } = await import("../src/lib/reportBuilder");
+  const text = { id: uid(), type: "text" as const, style: "paragraph" as const, text: "# Highlights\nRevenue was **{{revenue}}** for {{client}}.\n- <script>x</script>" };
+  const key = { id: uid(), type: "text" as const, style: "paragraph" as const, row: true, w: 6, text: "x" };
+  const doc = { ...newReport("Pack", "month", "2026-10", "portrait", "x"), sections: [{ id: "s", title: "All", blocks: [text, key] }] };
+  const html = publishedHtml(doc, { d: d as never, kind: "month", anchor: "2026-10", endMonth: 3, kpi: {} }, "Acme Ltd");
+  assert.match(html, /<h3[^>]*>Highlights<\/h3>/);
+  assert.match(html, /Revenue was <b><span>£[\d,]+<\/span><\/b> for <span>Acme Ltd<\/span>/);
+  assert.match(html, /<li>&lt;script&gt;x&lt;\/script&gt;<\/li>/);
+  assert.match(html, /grid-column:1 \/ span 6/);
+});

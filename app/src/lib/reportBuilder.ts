@@ -35,26 +35,27 @@ export type KpiView = "list" | "scorecard" | "wheel";
 export type CashView = "table" | "waterfall";
 export type Freq = "month" | "quarter" | "year";
 export type Block =
-  | { w?: number; h?: number; id: string; type: "text"; style: TextStyle; title?: string; text: string }
-  | { w?: number; h?: number; id: string; type: "image"; /** a PNG, JPEG or WebP image as data, resized when added */ src: string; alt: string; caption?: string }
-  | { w?: number; h?: number; id: string; type: "key"; color?: string; /** shade under the sparkline (default on) */ shade?: boolean; shadeColor?: string; /** draw a line at zero under the sparkline (default on) */ zeroLine?: boolean; title: string; measure: string; compare: "none" | "prior" | "lastYear"; /** a second comparison under the first */ compare2?: "prior" | "lastYear"; spark: boolean; showDesc: boolean; desc: string; fmt: Fmt; period?: PeriodKind; /** left out of the finished report when there is no figure */ hideEmpty?: boolean }
-  | { w?: number; h?: number; id: string; type: "observation"; thenColor?: string; elseColor?: string; title: string; left: { measure: string; when: When }; op: Op; right: Operand; thenIcon: Icon; thenText: string; elseIcon: Icon; elseText: string; hideWhen: "never" | "true" | "false"; period?: PeriodKind }
-  | { w?: number; h?: number; id: string; type: "top"; color?: string; color2?: string; title: string; group: TopGroup; n: number; order: "top" | "bottom"; hideNil: boolean; period?: PeriodKind; view?: TopView }
+  | { w?: number; h?: number; row?: boolean; id: string; type: "text"; style: TextStyle; title?: string; text: string }
+  | { w?: number; h?: number; row?: boolean; id: string; type: "image"; /** a PNG, JPEG or WebP image as data, resized when added */ src: string; alt: string; caption?: string }
+  | { w?: number; h?: number; row?: boolean; id: string; type: "key"; color?: string; /** shade under the sparkline (default on) */ shade?: boolean; shadeColor?: string; /** draw a line at zero under the sparkline (default on) */ zeroLine?: boolean; title: string; measure: string; compare: "none" | "prior" | "lastYear"; /** a second comparison under the first */ compare2?: "prior" | "lastYear"; spark: boolean; showDesc: boolean; desc: string; fmt: Fmt; period?: PeriodKind; /** left out of the finished report when there is no figure */ hideEmpty?: boolean }
+  | { w?: number; h?: number; row?: boolean; id: string; type: "observation"; thenColor?: string; elseColor?: string; title: string; left: { measure: string; when: When }; op: Op; right: Operand; thenIcon: Icon; thenText: string; elseIcon: Icon; elseText: string; hideWhen: "never" | "true" | "false"; period?: PeriodKind }
+  | { w?: number; h?: number; row?: boolean; id: string; type: "top"; color?: string; color2?: string; title: string; group: TopGroup; n: number; order: "top" | "bottom"; hideNil: boolean; period?: PeriodKind; view?: TopView }
   /** a pie of what a group of accounts is made of: the biggest few and the rest as Other */
-  | { w?: number; h?: number; id: string; type: "mix"; title: string; group: TopGroup; n: number; period?: PeriodKind }
+  | { w?: number; h?: number; row?: boolean; id: string; type: "mix"; title: string; group: TopGroup; n: number; period?: PeriodKind }
   /** revenue and expenses as bars month by month, with expenses as a share of revenue as a line on its own scale at the right */
-  | { w?: number; h?: number; id: string; type: "revexp"; title: string; months: number }
+  | { w?: number; h?: number; row?: boolean; id: string; type: "revexp"; title: string; months: number }
   /** every KPI month by month, with the latest month shaded */
-  | { w?: number; h?: number; id: string; type: "kpitrend"; title: string; months: number }
-  | { w?: number; h?: number; id: string; type: "columns"; left: string; right: string }
-  | { w?: number; h?: number; id: string; type: "line" }
-  | { w?: number; h?: number; id: string; type: "page" }
-  | { w?: number; h?: number; id: string; type: "chart"; title: string; measures: string[]; months: 13 | 24 | 36; bars?: boolean; freq?: Freq; previous?: number; opts?: ChartOpts; /** add the same months a year earlier as a second, paler series */ lastYear?: boolean; /** instead of measures: the biggest accounts in a group, month by month, stacked, with the rest as Other */ split?: TopGroup }
-  | { w?: number; h?: number; id: string; type: "table"; tint?: string; statement: "pl" | "bs" | "both"; compare: "none" | "prior" | "lastYear" | "months"; detail: "summary" | "detailed"; title: string; cols?: string[]; hidden?: string[]; fmt?: Fmt; hideTitles?: boolean; period?: PeriodKind; /** the management accounts rows (margins, finance costs, trade debtors, net current assets) */ layout?: StLayout; /** variances at least this big in both £ and % are highlighted */ material?: { amount: number; pct: number }; /** leave out lines that are nil in every column (default: on for the management layout) */ hideZero?: boolean }
-  | { w?: number; h?: number; id: string; type: "kpis"; title: string; view?: KpiView }
-  | { w?: number; h?: number; id: string; type: "cashflow"; title: string; hideEmpty?: boolean; view?: CashView }
-  | { w?: number; h?: number; id: string; type: "aged"; which: "rec" | "pay"; title: string; hideEmpty?: boolean }
-  | { w?: number; h?: number; id: string; type: "movements"; title: string; group: TopGroup; n: number; /** shown only when the change is at least this much in £ and in % */ amount: number; pct: number; /** a comment against each account, by name */ notes?: Record<string, string>; period?: PeriodKind };
+  | { w?: number; h?: number; row?: boolean; id: string; type: "kpitrend"; title: string; months: number }
+  | { w?: number; h?: number; row?: boolean; id: string; type: "columns"; left: string; right: string }
+  | { w?: number; h?: number; row?: boolean; id: string; type: "line" }
+  | { w?: number; h?: number; row?: boolean; id: string; type: "page" }
+  | { w?: number; h?: number; row?: boolean; id: string; type: "chart"; title: string; measures: string[]; months: 13 | 24 | 36; bars?: boolean; freq?: Freq; previous?: number; opts?: ChartOpts; /** add the same months a year earlier as a second, paler series */ lastYear?: boolean; /** instead of measures: the biggest accounts in a group, month by month, stacked, with the rest as Other */ split?: TopGroup }
+  | { w?: number; h?: number; row?: boolean; id: string; type: "table"; tint?: string; statement: "pl" | "bs" | "both"; compare: "none" | "prior" | "lastYear" | "months"; detail: "summary" | "detailed"; title: string; cols?: string[]; hidden?: string[]; fmt?: Fmt; hideTitles?: boolean; period?: PeriodKind; /** the management accounts rows (margins, finance costs, trade debtors, net current assets) */ layout?: StLayout; /** variances at least this big in both £ and % are highlighted */ material?: { amount: number; pct: number }; /** leave out lines that are nil in every column (default: on for the management layout) */ hideZero?: boolean }
+  | { w?: number; h?: number; row?: boolean; id: string; type: "kpis"; title: string; view?: KpiView }
+  | { w?: number; h?: number; row?: boolean; id: string; type: "cashflow"; title: string; hideEmpty?: boolean; view?: CashView }
+  | { w?: number; h?: number; row?: boolean; id: string; type: "aged"; which: "rec" | "pay"; title: string; hideEmpty?: boolean }
+  | { w?: number; h?: number; row?: boolean; id: string; type: "movements"; title: string; group: TopGroup; n: number; /** shown only when the change is at least this much in £ and in % */ amount: number; pct: number; /** a comment against each account, by name */ notes?: Record<string, string>; period?: PeriodKind };
+/** `row`: the block starts on a new row, leaving the rest of the row above it empty (Fathom's "Start on a new row"). */
 /** How many of the section's 12 columns a block takes: its own width, else a third for key numbers and the full width for the rest. */
 export const spanOf = (b: Block): number => (b.type === "line" || b.type === "page" ? 12 : Math.max(2, Math.min(12, Math.round(b.w || (b.type === "key" ? 4 : b.type === "mix" ? 6 : 12)))));
 export const CHART_H = 340;

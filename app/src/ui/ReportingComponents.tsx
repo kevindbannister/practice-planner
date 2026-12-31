@@ -10,7 +10,7 @@ import { PeriodKind, ReportData, StRow, addMonths, bsStatement, monthLabel, peri
 import { Seg } from "./reportingKit";
 import { M, TopTableView } from "./ReportingModern";
 
-export type Ctx = { d: ReportData; kind: PeriodKind; anchor: string; endMonth: number; kpi: KpiSettings; aged?: AgedData; land?: boolean; palette?: string[]; /** the practice's name and logo, from its document branding */ brand?: { name: string; logo: string }; /** the report's look */ look?: Look };
+export type Ctx = { /** the client's name, for figures written into text */ client?: string; d: ReportData; kind: PeriodKind; anchor: string; endMonth: number; kpi: KpiSettings; aged?: AgedData; land?: boolean; palette?: string[]; /** the practice's name and logo, from its document branding */ brand?: { name: string; logo: string }; /** the report's look */ look?: Look };
 export const NAVY = "#131b30", RED = "#d4300f", AMBER = "#f5a30a", GREY = "#b8bbc4", MUTED = "#6b6f7a", RULE = "#dcdde1";
 export const LINE = [NAVY, RED, AMBER, "#5b7bb3", "#6f9a3a", "#8a8f9a"];
 export const pal = (c: { palette?: string[]; look?: Look }) => (c.palette && c.palette.length ? c.palette : c.look === "modern" ? MODERN_COLORS : LINE);
