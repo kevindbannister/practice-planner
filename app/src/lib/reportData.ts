@@ -198,7 +198,8 @@ export function balanceProblem(bsMonths: string[], bs: RRow[]): string | undefin
 
 // ------------------------------------------------------------------ periods and columns
 
-export type PeriodKind = "month" | "quarter" | "year";
+/** "rolling" is the 12 months to the report's month, whatever the financial year: for one table or chart, never a whole report. */
+export type PeriodKind = "month" | "quarter" | "year" | "rolling";
 export type Compare = "none" | "prior" | "lastYear" | "months";
 export type Col = { key: string; label: string; months: string[]; total?: boolean; /** worked from the budget instead of the actual figures */ src?: "budget" };
 
@@ -215,6 +216,7 @@ const fyLabel = (last: string) => (last.slice(5, 7) === "12" ? `FY ${last.slice(
 /** The months the period covers: the month, its financial quarter (up to the month picked), or the financial year (up to the month picked). */
 export function periodMonths(kind: PeriodKind, anchor: string, endMonth: number): string[] {
   if (kind === "month") return [anchor];
+  if (kind === "rolling") return monthRange(addMonths(anchor, -11), anchor);
   const { first } = yearOf(anchor, endMonth);
   const idx = monthRange(first, anchor).length - 1;
   if (kind === "year") return monthRange(first, anchor);
@@ -224,6 +226,7 @@ export function periodMonths(kind: PeriodKind, anchor: string, endMonth: number)
 
 const labelFor = (kind: PeriodKind, months: string[], endMonth: number, full: boolean): string => {
   if (kind === "month") return monthLabel(months[0]);
+  if (kind === "rolling") return `12 months to ${monthLabel(months[months.length - 1])}`;
   const last = months[months.length - 1];
   if (kind === "quarter") return months.length === 3 ? `${monthLabel(months[0])} – ${monthLabel(last)}` : months.length === 1 ? `${monthLabel(last)} (quarter to date)` : `${monthLabel(months[0])} – ${monthLabel(last)} (to date)`;
   return `${fyLabel(yearOf(last, endMonth).last)}${full && months.length === 12 ? "" : " YTD"}`;

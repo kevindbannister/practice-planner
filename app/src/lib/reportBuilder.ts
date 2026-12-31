@@ -132,7 +132,7 @@ export const CHART_BLOCKS: BlockPick[] = [
   { name: "Cash flow waterfall", note: "The cash flow as bars, with the three totals as headlines", make: () => ({ id: uid(), type: "cashflow", title: "Cash flow", view: "waterfall" as const }) },
   { name: "Revenue by account, stacked", note: "The five biggest revenue accounts stacked, month by month", make: () => ({ id: uid(), type: "chart", title: "Revenue by account", measures: ["revenue"], months: 13, freq: "month", previous: 12, bars: true, split: "income", opts: { stack: true, highlight: true } }) },
 ];
-const table = (title: string, statement: "pl" | "bs", compare: "none" | "prior" | "lastYear" | "months", detail: "summary" | "detailed" = "summary"): Block => ({ id: uid(), type: "table", title, statement, compare, detail });
+const table = (title: string, statement: "pl" | "bs", compare: "none" | "prior" | "lastYear" | "months", detail: "summary" | "detailed" = "summary"): Extract<Block, { type: "table" }> => ({ id: uid(), type: "table", title, statement, compare, detail });
 export const TABLE_BLOCKS: Pick[] = [
   { name: "Profit & Loss", note: "The period on its own", make: () => table("Profit & Loss", "pl", "none") },
   { name: "Profit & Loss vs last period", note: "With the variance", make: () => table("Profit & Loss vs last period", "pl", "prior") },
@@ -177,7 +177,7 @@ export const LAYOUTS: Layout[] = [
 
 /** A ready-made report: its sections (one page each), period and orientation. The figures, dates and headings come from the client's figures
  *  and the chosen month when it is drawn, so nothing in a template names a client, a date or an amount. */
-export type Template = { name: string; note: string; kind: PeriodKind; orientation: Orientation; disclaimer: boolean; look?: Look; sections: () => Section[] };
+export type Template = { name: string; note: string; kind: PeriodKind; orientation: Orientation; disclaimer: boolean; look?: Look; /** the heading it is listed under */ group?: string; sections: () => Section[] };
 
 const sec = (title: string, blocks: Block[]): Section => ({ id: uid("s"), title, blocks });
 const note = (title: string, w = 12): Block => ({ id: uid(), type: "text", style: "summary", title, text: "", w });
@@ -248,6 +248,122 @@ TEMPLATES.push({
     sec("Balance sheet", [pick(TABLE_BLOCKS, "Balance Sheet, common size"), note("Commentary")]),
   ],
 });
+
+
+// ------------------------------------------------------------------ the standard set: performance reports, analyses and variance reports
+// Modelled on the kinds of ready-made report an advisory reporting tool offers. Every page is built from the components above, so each one can be edited after.
+
+type Cmp = "prior" | "lastYear";
+const words: Record<"month" | "quarter" | "year", { one: string; Cap: string }> = { month: { one: "month", Cap: "Monthly" }, quarter: { one: "quarter", Cap: "Quarterly" }, year: { one: "year", Cap: "Annual" } };
+/** A variance table: the period beside the one it is compared with, the difference in £ and %. */
+const vtable = (title: string, statement: "pl" | "bs", cmp: Cmp, period?: PeriodKind, detail: "summary" | "detailed" = "summary"): Block =>
+  ({ ...table(title, statement, cmp, detail), cols: ["this", cmp, "var", "varPct"], ...(period ? { period } : {}) });
+const kpiCards = (cmp: Cmp, ids: [string, string][], width = 4): Block[] => ids.map(([t, m]) => card(t, m, cmp, undefined, width));
+
+function performance(kind: "month" | "quarter" | "year"): Template {
+  const { one, Cap } = words[kind];
+  const cmp: Cmp = kind === "year" ? "lastYear" : "prior";
+  return {
+    name: `${Cap} Performance Report`, group: "Performance reports", kind, orientation: "portrait", disclaimer: true, look: "modern",
+    note: `Fifteen pages for the ${one}: the headlines, revenue, profitability, costs, cash flow, working capital, debtors and creditors, profit and loss against ${kind === "year" ? "last year" : `last ${one}`} and budget, the year month by month, the balance sheet and the KPIs`,
+    sections: () => [
+      sec("Executive summary", [
+        { id: uid(), type: "text", style: "summary", title: "Executive summary", text: "" },
+        ...kpiCards(cmp, [["Revenue", "revenue"], ["Gross profit", "gross"], ["Net profit", "net"], ["Gross profit margin", "gpm"], ["Net profit margin", "npm"], ["Cash on hand", "cash"]]),
+      ]),
+      sec("Revenue", [w(pick(CHART_BLOCKS, "Revenue v Expenses"), 12, 280), pick(CHART_BLOCKS, "Income breakdown"), pick(CHART_BLOCKS, "Revenue breakdown"), note("What drove revenue")]),
+      sec("Revenue trend", [w(chart("Revenue, two years", ["revenue"], 24), 12, 260), pick(CHART_BLOCKS, "Revenue by account, stacked")]),
+      sec("Profitability", [...kpiCards(cmp, [["Gross profit", "gross"], ["Operating profit", "operating"], ["Net profit", "net"]]), w(pick(CHART_BLOCKS, "Profit"), 12, 260), w(pick(CHART_BLOCKS, "Margins"), 12, 240)]),
+      sec("Costs", [w(pick(CHART_BLOCKS, "Costs"), 12, 250), w(pick(CHART_BLOCKS, "Expenses mix"), 6), w(pick(CHART_BLOCKS, "Top 10 Expense accounts"), 6), movements()]),
+      sec("Cash flow", [pick(CHART_BLOCKS, "Cash flow waterfall"), w(pick(CHART_BLOCKS, "Cash on hand"), 12, 230)]),
+      sec("Working capital", [
+        ...kpiCards(cmp, [["Debtor days", "ardays"], ["Creditor days", "apdays"], ["Current ratio", "currentRatio"], ["Debtors", "debtors"], ["Creditors", "creditors"], ["Net working capital", "nwc"]]),
+        w(pick(CHART_BLOCKS, "Debtors and creditors"), 12, 240),
+      ]),
+      sec("Aged receivables", [aged("rec"), note("Who to chase")]),
+      sec("Aged payables", [aged("pay"), note("What is due")]),
+      sec("Profit and loss", [vtable(`Profit & Loss vs ${kind === "year" ? "last year" : `last ${one}`}`, "pl", cmp), note("Commentary")]),
+      sec("Profit and loss against budget", [{ ...table("Profit & Loss vs budget", "pl", "none"), cols: ["this", "budget", "var", "varPct", "ytd", "ytdBudget"] }, note("Commentary")]),
+      sec("The year month by month", [table("Profit & Loss by month", "pl", "months")]),
+      sec("Balance sheet", [pick(TABLE_BLOCKS, "Balance Sheet, common size"), note("Commentary")]),
+      sec("KPIs", [pick(CHART_BLOCKS, "KPI scorecard")]),
+      sec("KPI trends", [pick(TABLE_BLOCKS, "KPI trends"), note("What the KPIs show")]),
+    ],
+  };
+}
+TEMPLATES.push(performance("month"), performance("quarter"), performance("year"));
+
+TEMPLATES.push(
+  {
+    name: "KPI Analysis", group: "Analysis", kind: "month", orientation: "portrait", disclaimer: true, look: "modern",
+    note: "Five pages on the KPIs: the wheel, the scorecard, twelve months of trends, margins and working capital",
+    sections: () => [
+      sec("KPI overview", [pick(CHART_BLOCKS, "KPI wheel"), note("Summary")]),
+      sec("KPI scorecard", [pick(CHART_BLOCKS, "KPI scorecard")]),
+      sec("KPI trends", [pick(TABLE_BLOCKS, "KPI trends")]),
+      sec("Margins", [...kpiCards("prior", [["Gross profit margin", "gpm"], ["Operating profit margin", "opm"], ["Net profit margin", "npm"]]), w(pick(CHART_BLOCKS, "Margins"), 12, 260), note("Commentary")]),
+      sec("Working capital", [...kpiCards("prior", [["Debtor days", "ardays"], ["Creditor days", "apdays"], ["Current ratio", "currentRatio"]]), w(pick(CHART_BLOCKS, "Debtors and creditors"), 12, 240), note("Commentary")]),
+    ],
+  },
+  {
+    name: "Revenue Analysis", group: "Analysis", kind: "month", orientation: "portrait", disclaimer: true, look: "modern",
+    note: "Three pages on revenue: the headline against last month and last year, two years month by month, and where it comes from",
+    sections: () => [
+      sec("Revenue", [
+        { ...card("Revenue", "revenue", "prior", "lastYear", 6), showDesc: true, desc: "The money received for goods sold or services provided in the period." }, { ...card("Revenue, year to date", "revenue", "lastYear", undefined, 6), period: "year" as const },
+        w(roll("Revenue by month, with last year", ["revenue"], 12, 260, { lastYear: true, opts: { labels: false } }), 12), note("Commentary"),
+      ]),
+      sec("Revenue by account", [pick(CHART_BLOCKS, "Revenue by account, stacked"), pick(CHART_BLOCKS, "Income breakdown"), pick(CHART_BLOCKS, "Revenue breakdown")]),
+      sec("Revenue and expenses", [w(pick(CHART_BLOCKS, "Revenue v Expenses"), 12, 300), w(chart("Revenue, two years", ["revenue"], 24), 12, 240)]),
+    ],
+  },
+  {
+    name: "Profitability Analysis", group: "Analysis", kind: "month", orientation: "portrait", disclaimer: true, look: "modern",
+    note: "Four pages on profit: the headline profits, margins, profit and loss against last year, and the costs behind them",
+    sections: () => [
+      sec("Profitability", [...kpiCards("prior", [["Gross profit", "gross"], ["Operating profit", "operating"], ["Net profit", "net"]]), w(pick(CHART_BLOCKS, "Revenue and profit"), 12, 280), note("Commentary")]),
+      sec("Margins", [...kpiCards("prior", [["Gross profit margin", "gpm"], ["Operating profit margin", "opm"], ["Net profit margin", "npm"]]), w(pick(CHART_BLOCKS, "Margins"), 12, 280)]),
+      sec("Profit and loss", [vtable("Profit & Loss vs last year", "pl", "lastYear"), note("Commentary")]),
+      sec("Costs", [w(pick(CHART_BLOCKS, "Expenses mix"), 6), w(pick(CHART_BLOCKS, "Top 10 Expense accounts"), 6), movements()]),
+    ],
+  },
+  {
+    name: "Cash Flow Analysis", group: "Analysis", kind: "month", orientation: "portrait", disclaimer: true, look: "modern",
+    note: "Three pages on cash: where it came from and went, cash on hand, and the balance sheet movements behind it",
+    sections: () => [
+      sec("Cash flow", [pick(CHART_BLOCKS, "Cash flow waterfall"), note("Commentary")]),
+      sec("Cash on hand", [...kpiCards("prior", [["Cash on hand", "cash"], ["Net working capital", "nwc"], ["Current ratio", "currentRatio"]]), w(pick(CHART_BLOCKS, "Cash on hand"), 12, 260), w(pick(CHART_BLOCKS, "Debtors and creditors"), 12, 240)]),
+      sec("Balance sheet movements", [vtable("Balance Sheet vs last month", "bs", "prior"), note("Commentary")]),
+    ],
+  },
+  {
+    name: "Aged Receivables and Payables", group: "Analysis", kind: "month", orientation: "portrait", disclaimer: true, look: "modern",
+    note: "Two pages: who owes the business and who it owes, by how late, with a comment on each",
+    sections: () => [
+      sec("Aged receivables", [card("Debtor days", "ardays", "prior", undefined, 6), card("Debtors", "debtors", "prior", undefined, 6), aged("rec"), note("Who to chase")]),
+      sec("Aged payables", [card("Creditor days", "apdays", "prior", undefined, 6), card("Creditors", "creditors", "prior", undefined, 6), aged("pay"), note("What is due")]),
+    ],
+  },
+);
+
+/** A variance report: profit and loss and the balance sheet, each beside what it is compared with, and a page of commentary. */
+const variance = (name: string, note_: string, kind: PeriodKind, pl: Block, bs: Block): Template => ({
+  name, group: "Variance reports", kind, orientation: "portrait", disclaimer: true, look: "modern", note: note_,
+  sections: () => [sec("Profit and loss", [pl, note("Commentary")]), sec("Balance sheet", [bs, note("Commentary")])],
+});
+TEMPLATES.push(
+  variance("This month vs Budget", "Two pages: the month's profit and loss against its budget, with the year to date against its own, then the balance sheet against last month", "month",
+    { ...table("Profit & Loss vs budget", "pl", "none", "detailed"), cols: ["this", "budget", "var", "varPct", "ytd", "ytdBudget"] }, vtable("Balance Sheet vs last month", "bs", "prior")),
+  variance("This month vs Last month", "Two pages: the month's profit and loss and balance sheet against the month before, account by account", "month",
+    vtable("Profit & Loss vs last month", "pl", "prior", undefined, "detailed"), vtable("Balance Sheet vs last month", "bs", "prior", undefined, "detailed")),
+  variance("This quarter vs Last quarter", "Two pages: the quarter's profit and loss and balance sheet against the quarter before", "quarter",
+    vtable("Profit & Loss vs last quarter", "pl", "prior", undefined, "detailed"), vtable("Balance Sheet vs last quarter", "bs", "prior", undefined, "detailed")),
+  variance("This year vs Last year", "Two pages: the financial year's profit and loss and balance sheet against the year before", "year",
+    vtable("Profit & Loss vs last year", "pl", "lastYear", undefined, "detailed"), vtable("Balance Sheet vs last year", "bs", "lastYear", undefined, "detailed")),
+  variance("Rolling 12 months vs Last year", "Two pages: the 12 months to the report's month against the 12 months before, and the balance sheet against a year earlier", "month",
+    vtable("Profit & Loss, 12 months vs the 12 before", "pl", "lastYear", "rolling", "detailed"), vtable("Balance Sheet vs a year earlier", "bs", "lastYear", undefined, "detailed")),
+);
+for (const t of TEMPLATES) t.group ||= t.name === "Monthly Management Accounts" ? "Management accounts" : "Performance reports";
 
 /** A new draft from a template, for a month (empty = the latest month read). */
 export function fromTemplate(t: Template, name: string, anchor: string, now: string): ReportDoc {

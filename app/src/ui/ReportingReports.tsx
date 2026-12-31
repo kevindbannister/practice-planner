@@ -336,6 +336,9 @@ export function ReportsScreen({ clientKey, clientName, yearEnd, tenant, id }: Pr
   return <List list={list} tpls={tpls} saveTpls={saveTpls} d={d} busy={r.busy} error={r.error} clientKey={clientKey} clientName={clientName} endMonth={endMonth} kpi={kpi} save={save} store={store} refresh={r.refresh} />;
 }
 
+/** The headings the built-in templates are listed under, in the order they first appear. */
+const TPL_GROUPS = [...new Set(TEMPLATES.map((t) => t.group || "Templates"))];
+
 type Common = { d?: ReportData; busy: string; clientKey: string; clientName: string; endMonth: number; kpi: KpiSettings; save: (l: ReportDoc[]) => Promise<void>; store: ReturnType<typeof useData>["store"]; refresh: () => Promise<void> };
 
 function TemplateRows({ tpls, saveTpls, use, go }: { tpls: ReportDoc[]; saveTpls: (l: ReportDoc[]) => Promise<void>; use: (v: string) => void; go: (id: string) => void }) {
@@ -345,15 +348,21 @@ function TemplateRows({ tpls, saveTpls, use, go }: { tpls: ReportDoc[]; saveTpls
   return (
     <>
       <p className="muted" style={{ margin: 0, fontSize: 12 }}>A template is a layout to start reports from. Your own can be edited, duplicated and changed between portrait and landscape; a built-in one is customised into a copy of your own first.</p>
-      {TEMPLATES.map((t) => (
+      {TPL_GROUPS.map((g) => (
+        <Fragment key={g}>
+          <h4 style={{ margin: "8px 0 0", fontSize: 13, color: "var(--muted)", textTransform: "uppercase", letterSpacing: ".05em" }}>{g}</h4>
+          {TEMPLATES.filter((t) => t.group === g).map((t) => (
         <div key={t.name} className="card pad row-wrap" style={{ gap: 12, alignItems: "center", justifyContent: "space-between" }}>
-          <div style={{ flex: "1 1 260px", minWidth: 0 }}><strong>{t.name}</strong> <span className="muted" style={{ fontSize: 12 }}>· built in · {t.orientation}</span><div className="muted" style={{ fontSize: 12 }}>{t.note}</div></div>
+          <div style={{ flex: "1 1 260px", minWidth: 0 }}><strong>{t.name}</strong> <span className="muted" style={{ fontSize: 12 }}>· built in · {t.sections().length} {t.sections().length === 1 ? "page" : "pages"} · {t.kind === "month" ? "monthly" : t.kind === "quarter" ? "quarterly" : "yearly"} · {t.orientation}</span><div className="muted" style={{ fontSize: 12 }}>{t.note}</div></div>
           <div className="row-wrap" style={{ gap: 8 }}>
             <button type="button" className="btn small primary" onClick={() => use(`b:${t.name}`)}>Use</button>
             <button type="button" className="btn small" onClick={() => { const c = customise(t, now()); void saveTpls([...tpls, c]).then(() => go(c.id)); }}>Customise</button>
           </div>
         </div>
+          ))}
+        </Fragment>
       ))}
+      {tpls.length > 0 && <h4 style={{ margin: "8px 0 0", fontSize: 13, color: "var(--muted)", textTransform: "uppercase", letterSpacing: ".05em" }}>Your practice's own</h4>}
       {tpls.map((t) => (
         <div key={t.id} className="card pad row-wrap" style={{ gap: 12, alignItems: "center", justifyContent: "space-between" }}>
           <div style={{ flex: "1 1 260px", minWidth: 0 }}><strong>{t.name}</strong> <span className="muted" style={{ fontSize: 12 }}>· {t.sections.length} {t.sections.length === 1 ? "page" : "pages"}</span>{t.note && <div className="muted" style={{ fontSize: 12 }}>{t.note}</div>}</div>
@@ -478,8 +487,8 @@ function List({ list, tpls, saveTpls, d, busy, error, clientKey, clientName, sav
             <label className="stack" style={{ gap: 4, fontSize: 13 }}>Start from
               <select aria-label="Start from" value={tpl} onChange={(e) => pickTpl(e.target.value)}>
                 <option value="">A blank report</option>
-                {TEMPLATES.map((t) => <option key={t.name} value={`b:${t.name}`}>Template: {t.name}</option>)}
-                {tpls.map((t) => <option key={t.id} value={`c:${t.id}`}>Template: {t.name}</option>)}
+                {TPL_GROUPS.map((g) => <optgroup key={g} label={g}>{TEMPLATES.filter((t) => t.group === g).map((t) => <option key={t.name} value={`b:${t.name}`}>{t.name}</option>)}</optgroup>)}
+                {tpls.length > 0 && <optgroup label="Your practice's own">{tpls.map((t) => <option key={t.id} value={`c:${t.id}`}>{t.name}</option>)}</optgroup>}
               </select>
               {template && tplNote && <span className="muted" style={{ fontSize: 12 }}>{tplNote.replace(/\.$/, "")}.</span>}
             </label>

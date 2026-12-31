@@ -327,7 +327,7 @@ export function KeyView({ b, c, label, tone = 0 }: { b: B<"key">; c: Ctx; label?
   if (modern(cc)) {
     // the modern key number: a spaced capital title over a rule, a big figure, the change as a percentage, and a teal sparkline
     const pct = (a?: number, z?: number) => (a === undefined || z === undefined || !z ? undefined : ((a - z) / Math.abs(z)) * 100);
-    const from = (lbl?: string, cmp?: string) => (cmp === "prior" ? (cc.kind === "month" ? "last month" : cc.kind === "quarter" ? "last quarter" : "last year") : cmp === "lastYear" ? "a year earlier" : lbl || "");
+    const from = (lbl?: string, cmp?: string) => (cmp === "prior" ? (cc.kind === "month" ? "last month" : cc.kind === "quarter" ? "last quarter" : cc.kind === "rolling" ? "the 12 months before" : "last year") : cmp === "lastYear" ? "a year earlier" : lbl || "");
     const mline = (a: number | undefined, z: number | undefined, cmp?: string, lbl?: string) => {
       const d = a !== undefined && z !== undefined ? a - z : undefined;
       if (d === undefined) return null;
@@ -455,7 +455,7 @@ export function MovementsView({ b, c, onNotes }: { b: B<"movements">; c: Ctx; on
 const Sec = ({ title, children }: { title: string; children: ReactNode }) => <div className="stack" style={{ gap: 6, borderTop: "1px solid var(--line-soft, #eef2f7)", paddingTop: 8 }}><div style={{ fontWeight: 600, fontSize: 13 }}>{title}</div>{children}</div>;
 const Check = ({ label, on, set, disabled }: { label: string; on: boolean; set: (v: boolean) => void; disabled?: boolean }) => <label style={{ fontSize: 13, display: "flex", gap: 6, alignItems: "center", opacity: disabled ? 0.5 : 1 }}><input type="checkbox" checked={on} disabled={disabled} onChange={(e) => set(e.target.checked)} />{label}</label>;
 const measureOpts = MEASURES.map((m) => <option key={m.id} value={m.id}>{m.label}</option>);
-const PERIODS: [string, string][] = [["", "Report"], ["month", "Month"], ["quarter", "Quarter"], ["year", "Year"]];
+const PERIODS: [string, string][] = [["", "Report"], ["month", "Month"], ["quarter", "Quarter"], ["year", "Year"], ["rolling", "12 months"]];
 const PeriodSec = ({ value, set }: { value?: PeriodKind; set: (p?: PeriodKind) => void }) => <Sec title="Show"><Seg value={value || ""} set={(v) => set((v || undefined) as PeriodKind | undefined)} opts={PERIODS} label="Period" /><span className="muted" style={{ fontSize: 12 }}>“Report” uses the report's own period.</span></Sec>;
 const FmtSec = ({ f, set, only }: { f: Fmt; set: (f: Fmt) => void; only?: boolean }) => (
   <Sec title="Currency formatting">
