@@ -9749,3 +9749,14 @@ html[data-look3] #root .sh-bar i { border-radius: 3px !important; background: va
 .rb-pdfpick label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
 .rb-total { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); }
 .rb-form .rb-colours label:has(> input[type="color"]) { flex-direction: row; align-items: center; color: var(--ink); }
+
+/* report editor: AI commentary */
+.rb-modal { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: grid; place-items: center; z-index: 60; }
+.rb-aibox { gap: 12px; width: 460px; max-width: 92vw; background: var(--card, #fff); }
+.rb-aisent { font-size: 12.5px; color: var(--muted); }
+.rb-aisent summary { cursor: pointer; color: var(--ink); }
+.rb-aisent p { margin: 6px 0 0; line-height: 1.45; }
+.rb-aidraft { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; padding: 6px 8px; border-radius: 6px; background: #fff6e0; border: 1px solid #f0d58a; color: #6b4e00; font-size: 12px; line-height: 1.35; }
+.rb-aidraft span { flex: 1; }
+.rb-aidraft .btn { padding: 2px 8px; font-size: 12px; }
+.rb-problem { color: var(--danger, #b42318); font-size: 13px; }

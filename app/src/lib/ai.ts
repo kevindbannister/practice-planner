@@ -65,6 +65,8 @@ export type VoiceMode = "dictate" | "draft";
 export type VoiceRequest = { mode: VoiceMode; kind: AiKind; transcript: string; clientKey?: string; context?: Record<string, unknown>; style?: string; model?: string };
 export type VoiceAnswer = { text?: string; subject?: string; body?: string; review?: string[]; mismatch?: string };
 
+/** A section of a report as figures only (see lib/reportCommentary): no client name. */
+export type CommentaryRequest = { period: string; periodKind: string; section: string; focus: string[]; figures: { key: string; label: string; unit: string; this?: number; prior?: number; lastYear?: number }[]; lines?: { group: string; name: string; this: number; prior: number }[]; length: "short" | "medium"; model?: string };
 export type EmailVerdict = { id: string; needsAction: boolean; title?: string; due?: string; hours?: number; why?: string };
 
 /** The model and effort chosen in Settings, added to every request that doesn't name its own. */
@@ -88,6 +90,7 @@ export interface AiApi {
   taxRead(req: { files: TaxReadFile[]; model?: string }): Promise<TaxReadAnswer>;
   transcribe(audio: { base64: string; mime: string }, signal?: AbortSignal): Promise<{ text: string }>;
   voice(req: VoiceRequest, signal?: AbortSignal): Promise<VoiceAnswer>;
+  commentary(req: CommentaryRequest): Promise<{ text: string; model?: string }>;
 }
 
 export class HttpAi implements AiApi {
@@ -135,6 +138,9 @@ export class HttpAi implements AiApi {
   write(req: AiRequest): Promise<AiAnswer> {
     return this.call("write", { method: "POST", body: JSON.stringify(req) });
   }
+  commentary(req: CommentaryRequest): Promise<{ text: string; model?: string }> {
+    return this.call("commentary", { method: "POST", body: JSON.stringify(req) });
+  }
   emails(req: { today: string; emails: Record<string, unknown>[]; model?: string }): Promise<{ emails: EmailVerdict[] }> {
     return this.call("emails", { method: "POST", body: JSON.stringify(req) });
   }
@@ -174,6 +180,14 @@ const demoWait = (ms: number, signal?: AbortSignal) => new Promise<void>((resolv
 });
 
 export class FakeAi implements AiApi {
+  /** Demo stand-in: a fixed-shape draft from the first figures, using tags so the app fills in the numbers. */
+  async commentary(req: CommentaryRequest): Promise<{ text: string; model?: string }> {
+    await demoWait(700);
+    const f = req.figures.filter((x) => x.unit === "money" && x.this !== undefined).slice(0, 3);
+    const change = (x: (typeof f)[number]) => (x.prior ? Math.round(((x.this! - x.prior) / Math.abs(x.prior)) * 100) : 0);
+    const lines = f.map((x) => `- ${x.label} was {{${x.key}}} for ${req.period}, ${change(x) >= 0 ? "up" : "down"} ${Math.abs(change(x))}% on the period before ({{${x.key}:prior}}).`);
+    return { text: `**Demo draft.** With OpenAI connected this is written from the figures.\n\n${lines.join("\n")}`, model: "demo" };
+  }
   /** Demo stand-in: whatever was "said" is a fixed sentence (or the one the demo sets). */
   async transcribe(_audio: { base64: string; mime: string }, signal?: AbortSignal): Promise<{ text: string }> {
     const d = voiceDemo();

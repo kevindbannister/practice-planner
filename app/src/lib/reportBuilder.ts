@@ -36,7 +36,7 @@ export type KpiView = "list" | "scorecard" | "wheel";
 export type CashView = "table" | "waterfall";
 export type Freq = "month" | "quarter" | "year";
 export type Block =
-  | { w?: number; h?: number; row?: boolean; id: string; type: "text"; style: TextStyle; title?: string; text: string }
+  | { w?: number; h?: number; row?: boolean; id: string; type: "text"; style: TextStyle; title?: string; text: string; /** drafted by the AI and not yet marked as checked: the editor says so, and Publish asks first */ ai?: boolean }
   | { w?: number; h?: number; row?: boolean; id: string; type: "image"; /** a PNG, JPEG or WebP image as data (only in reports made before pictures were kept as files) */ src: string; /** where the picture is kept on OneDrive */ path?: string; bytes?: number; alt: string; caption?: string }
   /** a PDF or Excel file kept beside the report on OneDrive: PDF pages go on the end of the report's PDF, Excel files go on the portal with it */
   | { w?: number; h?: number; row?: boolean; id: string; type: "file"; name: string; size: number; kind: "pdf" | "xlsx"; path: string }

@@ -161,3 +161,19 @@ test("a table's Excel rows: the page's columns, amounts as numbers, variances wo
   assert.equal(typeof rev[1], "number");
   assert.equal(rev[3], Math.round(((rev[1] as number) - (rev[2] as number)) * 100) / 100);
 });
+
+test("AI commentary: figures only go, the section's own first, and the answer is cleaned before it reaches the page", async () => {
+  const { commentaryPack, cleanCommentary, sectionMeasures } = await import("../src/lib/reportCommentary");
+  const { uid } = await import("../src/lib/reportBuilder");
+  const s = { id: "s", title: "Cash", blocks: [{ id: uid(), type: "chart" as const, title: "Cash", measures: ["cash", "nope"], months: 13 as const }] };
+  assert.deepEqual(sectionMeasures(s.blocks), ["cash"]);
+  const p = commentaryPack(s, d as never, "month", "2026-10", 3);
+  assert.equal(p.figures[0].key, "cash");
+  assert.ok(p.figures.some((f) => f.key === "revenue" && typeof f.this === "number" && "lastYear" in f));
+  assert.equal(p.lines, undefined); // account names only when asked for
+  assert.doesNotMatch(JSON.stringify(p), /Acme/);
+  const withNames = commentaryPack(s, d as never, "month", "2026-10", 3, { accounts: true });
+  assert.ok(withNames.lines!.length > 0 && withNames.lines!.every((l) => l.group === "Revenue" || l.group === "Expenses"));
+  const t = cleanCommentary("Revenue was {{revenue}} against {{ revenue:prior }}, and {{secret}}.\n\n\n* See [here](javascript:alert(1)) <img src=x onerror=alert(1)>\n### Big", ["revenue"]);
+  assert.equal(t, "Revenue was {{revenue}} against {{revenue:prior}}, and [figure].\n\n- See here \n## Big");
+});

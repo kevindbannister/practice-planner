@@ -20,6 +20,9 @@ import { usePortal } from "./portalKit";
 import { brandOf, readBranding } from "../lib/docBranding";
 import { AgedView, useAgedData } from "./ReportingAged";
 import { workbook, XLSX_TYPE } from "../lib/xlsx";
+import { cleanCommentary, commentaryPack } from "../lib/reportCommentary";
+import { AiError } from "../lib/ai";
+import { useAi } from "./commsKit";
 import { ChartView, ComponentEditor, Ctx, tableRows, KeyView, LINE, MovementsView, NAVY, ObservationView, Swatch, T, TableView, TopView, modern, observationHidden, pal } from "./ReportingComponents";
 import { AgedModern, CashWaterfall, KpiScorecard, KpiTrendView, KpiWheel, M, MixView, RevExpView } from "./ReportingModern";
 import { Seg, useReportData } from "./reportingKit";
@@ -918,8 +921,41 @@ export function Editor({ doc: initial, d, busy, clientKey, clientName, endMonth,
     } catch { setProblem("The Excel file couldn't be made."); }
   };
   const closePrint = () => { URL.revokeObjectURL(printing); setPrinting(""); };
-  const publish = async () => {
+  // ---- AI commentary: figures only go (see lib/reportCommentary), and what comes back is a draft until someone marks it as checked
+  const ai = useAi();
+  const [aiFor, setAiFor] = useState<{ sec: string; block?: string } | null>(null);
+  const [aiLen, setAiLen] = useState<"short" | "medium">("short");
+  const [aiAccounts, setAiAccounts] = useState(false);
+  const [aiPlace, setAiPlace] = useState<"replace" | "after">("replace");
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiProblem, setAiProblem] = useState("");
+  const aiSec = aiFor ? doc.sections.find((s) => s.id === aiFor.sec) : undefined;
+  const aiBlock = aiFor?.block ? aiSec?.blocks.find((b) => b.id === aiFor.block) : undefined;
+  const aiPack = aiSec && c ? commentaryPack(aiSec, c.d, doc.kind, anchor, c.endMonth, { accounts: aiAccounts, length: aiLen }) : undefined;
+  const openAi = (sec: string, block?: string) => { setAiFor({ sec, block }); setAiProblem(""); setAiPlace("replace"); };
+  const draftAi = async () => {
+    if (!aiFor || !aiPack || aiBusy) return;
+    setAiBusy(true); setAiProblem("");
+    try {
+      const r = await ai.commentary(aiPack);
+      const text = cleanCommentary(r.text, aiPack.figures.map((f) => f.key));
+      if (!text) throw new AiError("bad-answer", "The AI didn't write anything. Try again.");
+      sec(aiFor.sec, (x) => {
+        const old = aiFor.block ? x.blocks.find((y) => y.id === aiFor.block) : undefined;
+        if (old && old.type === "text") return { ...x, blocks: x.blocks.map((y) => (y.id === old.id ? { ...old, text: aiPlace === "after" && old.text.trim() ? `${old.text.trim()}\n\n${text}` : text, ai: true } : y)) };
+        return { ...x, blocks: [{ id: uid(), type: "text", style: "paragraph", text, ai: true } as Block, ...x.blocks] };
+      });
+      setAiFor(null);
+    } catch (e) { setAiProblem(e instanceof AiError ? e.message : "The AI couldn't write the commentary. Try again."); }
+    setAiBusy(false);
+  };
+  const unchecked = doc.sections.flatMap((s) => s.blocks).filter((b) => b.type === "text" && b.ai).length;
+  const [askPublish, setAskPublish] = useState(false);
+
+  const publish = async (anyway = false) => {
     if (!c || !mediaReady) return;
+    if (unchecked && !anyway) { setAskPublish(true); return; }
+    setAskPublish(false);
     setPublishing("Publishing…"); setProblem("");
     try {
       const now = new Date().toISOString();
@@ -955,6 +991,38 @@ export function Editor({ doc: initial, d, busy, clientKey, clientName, endMonth,
 
   return (
     <div className="rb" aria-label="Report editor">
+      {aiFor && aiSec && (
+        <div role="dialog" aria-modal="true" aria-label="Draft commentary with AI" className="rb-modal" onKeyDown={(e) => { if (e.key === "Escape" && !aiBusy) setAiFor(null); }}>
+          <div className="card pad stack rb-aibox">
+            <h3 style={{ margin: 0 }}>Draft commentary with AI</h3>
+            <p className="muted" style={{ margin: 0, fontSize: 13 }}>For “{aiSec.title || "this section"}”, {periodWords(doc.kind, anchor)}. The AI writes a draft; you check it before the report is published.</p>
+            <Seg value={aiLen} set={setAiLen} opts={[["short", "Short"], ["medium", "Longer"]]} label="Length" />
+            {aiBlock && aiBlock.type === "text" && aiBlock.text.trim() && <Seg value={aiPlace} set={setAiPlace} opts={[["replace", "Replace the text"], ["after", "Add after the text"]]} label="Where" />}
+            <label className="row" style={{ gap: 8, fontSize: 13 }}><input type="checkbox" checked={aiAccounts} onChange={(e) => setAiAccounts(e.target.checked)} />Include the names of the biggest revenue and expense accounts</label>
+            <details className="rb-aisent"><summary>What is sent to the AI</summary>
+              <p>Figures only, with standard names, for this period, the period before and a year earlier: {aiPack?.figures.map((f) => f.label).join(", ") || "none"}.{aiAccounts ? ` Also the ${aiPack?.lines?.length || 0} biggest accounts by name.` : ""} The client's name is not sent.</p>
+              <p>Figures in the draft are written as live figures, so the report works them out itself.</p>
+            </details>
+            {aiProblem && <p className="rb-problem" role="alert" style={{ margin: 0 }}>{aiProblem}</p>}
+            <div className="row" style={{ gap: 8, justifyContent: "flex-end" }}>
+              <button type="button" className="btn small" disabled={aiBusy} onClick={() => setAiFor(null)}>Cancel</button>
+              <button type="button" className="btn primary small" disabled={aiBusy || !aiPack?.figures.length} onClick={() => void draftAi()}>{aiBusy ? "Writing…" : "Draft it"}</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {askPublish && (
+        <div role="dialog" aria-modal="true" aria-label="Unchecked AI drafts" className="rb-modal">
+          <div className="card pad stack rb-aibox">
+            <h3 style={{ margin: 0 }}>Commentary not yet checked</h3>
+            <p style={{ margin: 0, fontSize: 14 }}>{unchecked === 1 ? "One piece of commentary was drafted by AI and hasn't" : `${unchecked} pieces of commentary were drafted by AI and haven't`} been marked as checked. The client will see it as it stands.</p>
+            <div className="row" style={{ gap: 8, justifyContent: "flex-end" }}>
+              <button type="button" className="btn primary small" autoFocus onClick={() => { setAskPublish(false); const el = document.querySelector(".rb-aidraft"); el?.scrollIntoView({ block: "center", behavior: "smooth" }); }}>Check it first</button>
+              <button type="button" className="btn small" onClick={() => void publish(true)}>Publish anyway</button>
+            </div>
+          </div>
+        </div>
+      )}
       {/* the practice's colours, offered in every colour picker in the editor */}
       <datalist id="rb-brand">{[...new Set([...(brandColours || []), ...pal(doc)].filter((k) => /^#[0-9a-f]{6}$/i.test(k)))].map((k) => <option key={k} value={k} />)}</datalist>
       <header className="rb-bar">
@@ -1136,6 +1204,7 @@ export function Editor({ doc: initial, d, busy, clientKey, clientName, endMonth,
                     <Kebab label={`Section options for ${s.title || "this section"}`} items={[
                       { label: `Change to ${sectionOrientation(doc, s) === "landscape" ? "portrait" : "landscape"}`, on: () => { const o: Orientation = sectionOrientation(doc, s) === "landscape" ? "portrait" : "landscape"; sec(s.id, (x) => ({ ...x, orientation: o === doc.orientation ? undefined : o })); } },
                       { label: "Rename", on: () => (document.querySelector(`[data-sec="${s.id}"]`) as HTMLInputElement | null)?.select() },
+                      { label: "Draft commentary with AI…", on: () => openAi(s.id), off: !c },
                       { label: "Duplicate", on: () => copySection(s.id) },
                       { label: "Move up", on: () => update((x) => ({ ...x, sections: moveItem(x.sections, i, i - 1) })), off: i === 0 },
                       { label: "Move down", on: () => update((x) => ({ ...x, sections: moveItem(x.sections, i, i + 1) })), off: i === doc.sections.length - 1 },
@@ -1149,6 +1218,10 @@ export function Editor({ doc: initial, d, busy, clientKey, clientName, endMonth,
               )}
               blockTools={(s, b, i) => (
                 <>
+                  {b.type === "text" && b.ai && (
+                    <div className="rb-aidraft" role="note"><Icon name="spark" size={13} /><span>Drafted by AI. Check the wording and the figures before publishing.</span>
+                      <button type="button" className="btn small" onClick={() => patchBlock(s.id, b.id, { ai: undefined })}>Mark as checked</button></div>
+                  )}
                   <label className={`rb-tick${picked.length ? " show" : ""}`} title="Select, to move, duplicate or delete several at once"><input type="checkbox" aria-label={`Select ${"title" in b && b.title ? b.title : "this component"}`} checked={picked.includes(b.id)} onChange={(e) => setPicked((p) => (e.target.checked ? [...p, b.id] : p.filter((x) => x !== b.id)))} /></label>
                   <div className="rb-tools rb-blocktools">
                     <select className="rb-w" aria-label="Width" title="Width" value={spanOf(b)} onChange={(e) => patchBlock(s.id, b.id, { w: Number(e.target.value) })}>
@@ -1167,6 +1240,7 @@ export function Editor({ doc: initial, d, busy, clientKey, clientName, endMonth,
                         "sep" as const,
                       ]),
                       ...(b.type === "table" ? [{ label: "Download as Excel", on: () => void downloadExcel(b), off: !c }, "sep" as const] : []),
+                      ...(b.type === "text" ? [{ label: "Draft with AI…", on: () => openAi(s.id, b.id), off: !c }, "sep" as const] : []),
                       { label: "Move up", on: () => sec(s.id, (x) => ({ ...x, blocks: moveItem(x.blocks, i, i - 1) })), off: i === 0 },
                       { label: "Move down", on: () => sec(s.id, (x) => ({ ...x, blocks: moveItem(x.blocks, i, i + 1) })), off: i === s.blocks.length - 1 },
                       "sep",
