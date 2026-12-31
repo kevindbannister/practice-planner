@@ -42,3 +42,31 @@ test("a rolling 12 months runs to the report's month, beside the 12 before", () 
   const html = publishedHtml(r, { d: d as never, kind: "month", anchor: "2026-10", endMonth: 3, kpi: {} }, "Acme Ltd");
   assert.match(html, /12 months to Oct 26/);
 });
+
+test("report images: only PNG, JPEG or WebP data is drawn", async () => {
+  const { safeImage } = await import("../src/lib/reportBuilder");
+  assert.equal(safeImage("data:image/png;base64,iVBORw0KGgo="), "data:image/png;base64,iVBORw0KGgo=");
+  assert.equal(safeImage("data:image/svg+xml;base64,PHN2Zz4="), "");
+  assert.equal(safeImage("https://example.com/x.png"), "");
+  assert.equal(safeImage("data:image/png;base64," + "A".repeat(500000)), "");
+});
+
+test("the saved time reads in words", async () => {
+  const { agoWords } = await import("../src/ui/ReportingReports");
+  const now = Date.UTC(2026, 11, 31, 12, 0, 0);
+  assert.equal(agoWords(now - 10000, now), "just now");
+  assert.equal(agoWords(now - 60000, now), "a minute ago");
+  assert.equal(agoWords(now - 5 * 60000, now), "5 minutes ago");
+  assert.equal(agoWords(0, now), "");
+});
+
+test("a chart can show one series as bars and another as a line, and sections can be outlined and shaded", async () => {
+  const { newReport, uid } = await import("../src/lib/reportBuilder");
+  const chart = { id: uid(), type: "chart" as const, title: "Mixed", measures: ["revenue", "gross"], months: 13 as const, opts: { types: ["bar", "line"] as ("bar" | "line")[] } };
+  const image = { id: uid(), type: "image" as const, src: "data:image/png;base64,iVBORw0KGgo=", alt: "Logo", caption: "Our logo" };
+  const doc = { ...newReport("Pack", "month", "2026-10", "portrait", "x"), sections: [{ id: "s", title: "All", outline: true, shade: true, blocks: [chart, image] }] };
+  const html = publishedHtml(doc, { d: d as never, kind: "month", anchor: "2026-10", endMonth: 3, kpi: {} }, "Acme Ltd");
+  assert.match(html, /<rect[^>]*fill/); assert.match(html, /<polyline/);
+  assert.match(html, /rp-outline/); assert.match(html, /rp-shade/);
+  assert.match(html, /Our logo/); assert.match(html, /<img[^>]*alt="Logo"/);
+});

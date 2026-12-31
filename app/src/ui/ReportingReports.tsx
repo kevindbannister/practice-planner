@@ -9,7 +9,7 @@ import { AgedData } from "../lib/aged";
 import { KpiSettings, computeKpis, formatKpi } from "../lib/kpis";
 import { keyData } from "../lib/reportComponents";
 import {
-  Block, CHART_BLOCKS, LAYOUTS, TEMPLATES, fromTemplate, chartH, spanOf, Orientation, PALETTES, Pick, ReportDoc, Section, TABLE_BLOCKS, TEXT_BLOCKS, anchorFor, copyReport, nextCopy, asTemplate, upgradeLook, copyTemplate, customise, fromSaved, moveItem, newReport, periodWords, uid, sectionOrientation,
+  Block, CHART_BLOCKS, LAYOUTS, TEMPLATES, fromTemplate, chartH, spanOf, Orientation, PALETTES, Pick, ReportDoc, Section, TABLE_BLOCKS, TEXT_BLOCKS, anchorFor, copyReport, nextCopy, asTemplate, upgradeLook, copyTemplate, customise, fromSaved, moveItem, newReport, periodWords, uid, sectionOrientation, safeImage,
 } from "../lib/reportBuilder";
 import { PeriodKind, REPORT_FOLDER, ReportData, bsStatement, monthLabel, monthLong, periodCols, plStatement } from "../lib/reportData";
 import { todayIso } from "../lib/domain";
@@ -109,6 +109,16 @@ function BlockView({ b, c, edit, tone }: { b: Block; c?: Ctx; edit?: Edit; tone?
       </div>
     );
   }
+  if (b.type === "image") {
+    const src = safeImage(b.src);
+    return (
+      <figure style={{ margin: "10px 0" }}>
+        {src ? <img src={src} alt={b.alt} style={{ display: "block", maxWidth: "100%", height: "auto", margin: "0 auto" }} /> : <p style={{ ...T.p, color: "#7a8591" }}>This image can't be shown.</p>}
+        {edit ? <input aria-label="Caption" value={b.caption || ""} placeholder="Add a caption (optional)" onChange={(e) => edit.change({ ...b, caption: e.target.value })} style={{ width: "100%", boxSizing: "border-box", marginTop: 6, fontSize: 10.7, color: "#59606d", border: "1px dashed #cbd5e1", padding: 4, textAlign: "center" }} />
+          : b.caption ? <figcaption style={{ ...T.p, color: "#59606d", textAlign: "center" }}>{b.caption}</figcaption> : null}
+      </figure>
+    );
+  }
   const tagOf = (cx: Ctx, p?: PeriodKind) => periodCols(p || cx.kind, cx.anchor, cx.endMonth, "none")[0]?.label;
   // the modern look titles a component in plain 15px type rather than a small grey caption
   const cap: React.CSSProperties = modern(c) ? { margin: "14px 0 8px", fontSize: 14, fontWeight: 400, color: M.text } : T.cap;
@@ -170,6 +180,9 @@ const REPORT_CSS = `@import url('https://fonts.googleapis.com/css2?family=Figtre
 .rp-break{display:flex;align-items:center;gap:12px;height:44px;color:#8a95a1;font-size:11px;letter-spacing:.08em;text-transform:uppercase}
 .rp-break::before,.rp-break::after{content:"";flex:1;border-top:1px dashed #aab4c2}
 .rp-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:3%;align-items:start}
+.rp-outline .rp-grid,.rp-shade .rp-grid{row-gap:12px}
+.rp-outline .rb-block:not(.k-page):not(.k-line){border:1px solid #e1e4e8;border-radius:6px;padding:2px 12px 10px}
+.rp-shade .rb-block:not(.k-page):not(.k-line){background:#f6f7f9;border-radius:6px;padding:2px 12px 10px}
 .rp-foot{font-size:8.4px;color:#8a8d94;border-top:1px solid #dcdde1;padding-top:10px;margin:30px 0 20px}`;
 
 const NET = (() => {
@@ -224,7 +237,7 @@ export function ReportView({ doc, c, clientName, edit, sectionTools, blockTools,
         const items = s.blocks.map((b, bi) => {
           const bp = blockProps?.(s, b, bi), tone = b.type === "key" ? ki++ : undefined;
           return (
-            <div key={b.id} className={`rb-block${selectedId === b.id ? " sel" : ""}${onSelect ? " pick" : ""}${bp?.className ? ` ${bp.className}` : ""}`} style={{ gridColumn: `span ${spanOf(b)}` }}
+            <div key={b.id} className={`rb-block k-${b.type}${selectedId === b.id ? " sel" : ""}${onSelect ? " pick" : ""}${bp?.className ? ` ${bp.className}` : ""}`} style={{ gridColumn: `span ${spanOf(b)}` }}
               onDragOver={bp?.onDragOver} onDrop={bp?.onDrop}
               onClick={onSelect ? (e) => { if (!(e.target as HTMLElement).closest("input,textarea,button,select,a")) onSelect(b); } : undefined}>
               {blockTools?.(s, b, bi)}
@@ -235,7 +248,7 @@ export function ReportView({ doc, c, clientName, edit, sectionTools, blockTools,
         return (
           <Fragment key={s.id}>
             <div className="rp-break" aria-hidden="true"><span>Page break</span></div>
-            <section className={`rp-sec rb-section ${land ? "L" : "P"}`} style={{ "--ph": land ? "70.71cqw" : mixed ? "100cqw" : "141.42cqw" } as React.CSSProperties}>
+            <section className={`rp-sec rb-section ${land ? "L" : "P"}${s.outline ? " rp-outline" : ""}${s.shade ? " rp-shade" : ""}`} style={{ "--ph": land ? "70.71cqw" : mixed ? "100cqw" : "141.42cqw" } as React.CSSProperties}>
               <div className="rp-in">
                 {sectionTools ? sectionTools(s, si) : <h2 style={doc.look === "management" ? { ...T.h2, color: NAVY, fontWeight: 600, fontSize: 21, borderBottom: `2px solid ${NAVY}` } : mo ? { ...T.h2, fontWeight: 400, fontSize: 22, color: M.text, borderBottom: "1px solid #e6e6e6" } : T.h2}>{s.title}{doc.look === "management" && words && <span style={{ fontWeight: 400, color: "#6b6f7a", fontSize: 15 }}> · {words}</span>}</h2>}
                 <div className="rp-grid">{items}</div>
@@ -508,8 +521,91 @@ function List({ list, tpls, saveTpls, d, busy, error, clientKey, clientName, sav
   );
 }
 
-type PanelId = "outline" | "text" | "charts" | "tables" | "layouts" | "settings";
-const PANELS: [PanelId, string][] = [["outline", "Outline"], ["text", "Text"], ["charts", "Charts"], ["tables", "Tables & financials"], ["layouts", "Layouts"], ["settings", "Report settings"]];
+type PanelId = "outline" | "text" | "charts" | "tables" | "media" | "layouts" | "settings";
+const PANELS: [PanelId, string][] = [["outline", "Outline"], ["text", "Text"], ["charts", "Charts"], ["tables", "Tables & financials"], ["media", "Files & media"], ["layouts", "Layouts"], ["settings", "Report settings"]];
+
+/** "just now", "2 minutes ago", "at 14:05" */
+export function agoWords(at: number, now = Date.now()): string {
+  if (!at) return "";
+  const s = Math.max(0, Math.round((now - at) / 1000));
+  if (s < 45) return "just now";
+  const m = Math.round(s / 60);
+  if (m < 60) return m === 1 ? "a minute ago" : `${m} minutes ago`;
+  return `at ${new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
+}
+
+/** An image file as PNG, JPEG or WebP data, made smaller (at most 1600 pixels across, then lower quality) until it fits what a report keeps. */
+async function imageData(file: File): Promise<string> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = url; });
+    const png = file.type === "image/png";
+    for (const [max, q] of [[1600, 0.86], [1200, 0.8], [900, 0.72], [700, 0.62], [500, 0.55]] as [number, number][]) {
+      const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const cv = document.createElement("canvas"); cv.width = Math.max(1, Math.round(img.naturalWidth * k)); cv.height = Math.max(1, Math.round(img.naturalHeight * k));
+      const g = cv.getContext("2d"); if (!g) break;
+      if (!png) { g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height); }
+      g.drawImage(img, 0, 0, cv.width, cv.height);
+      for (const out of png ? [cv.toDataURL("image/png"), cv.toDataURL("image/webp", q)] : [cv.toDataURL("image/jpeg", q)]) if (safeImage(out)) return out;
+    }
+    throw new Error("too big");
+  } finally { URL.revokeObjectURL(url); }
+}
+
+type KebabItem = "sep" | { label: string; on: () => void; off?: boolean; toggle?: boolean };
+/** A small ⋮ (or other icon) button that opens a menu below it. */
+function Kebab({ label, items, icon }: { label: string; items: KebabItem[]; icon?: IconName }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", away); window.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", away); window.removeEventListener("keydown", esc); };
+  }, [open]);
+  return (
+    <span ref={ref} className={`rb-kebab${open ? " open" : ""}`}>
+      <button type="button" className="rb-ico" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}><Icon name={icon || "more"} size={14} /></button>
+      {open && <span className="rb-menu" role="menu">
+        {items.map((it, k) => it === "sep" ? <hr key={k} /> : (
+          <button key={k} type="button" role={it.toggle === undefined ? "menuitem" : "menuitemcheckbox"} aria-checked={it.toggle} disabled={it.off} onClick={() => { setOpen(false); it.on(); }}>
+            <span>{it.label}</span>{it.toggle !== undefined && <i className={`rb-switch${it.toggle ? " on" : ""}`} aria-hidden="true" />}
+          </button>
+        ))}
+      </span>}
+    </span>
+  );
+}
+
+/** Press "/" in the editor: search every component and layout by name, and add the one picked to the chosen section. */
+function Finder({ close, add, target, media }: { close: () => void; add: (b: Block[]) => void; target: string; media: () => void }) {
+  const [q, setQ] = useState(""), [at, setAt] = useState(0);
+  type Hit = { group: string; name: string; note: string; make?: () => Block[] };
+  const all: Hit[] = [
+    ...TEXT_BLOCKS.map((p) => ({ group: "Text", name: p.name, note: p.note, make: () => [p.make()] })),
+    ...CHART_BLOCKS.map((p) => ({ group: "Charts", name: p.name, note: p.note, make: () => [p.make()] })),
+    ...TABLE_BLOCKS.map((p) => ({ group: "Tables & financials", name: p.name, note: p.note, make: () => [p.make()] })),
+    { group: "Files & media", name: "Image", note: "A logo, photo or picture of a document" },
+    ...LAYOUTS.map((l) => ({ group: "Layouts", name: l.name, note: l.note, make: l.make })),
+  ];
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const hits = all.filter((h) => words.every((w) => `${h.name} ${h.note} ${h.group}`.toLowerCase().includes(w))).slice(0, 40);
+  const pick = (h?: Hit) => { if (!h) return; if (h.make) add(h.make()); else media(); };
+  return (
+    <div className="rb-finder-bg" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
+      <div className="rb-finder" role="dialog" aria-modal="true" aria-label="Search the components">
+        <input autoFocus aria-label="Search the components" placeholder={`Search components to add to “${target}”`} value={q}
+          onChange={(e) => { setQ(e.target.value); setAt(0); }}
+          onKeyDown={(e) => { if (e.key === "Escape") close(); else if (e.key === "ArrowDown") { e.preventDefault(); setAt(Math.min(hits.length - 1, at + 1)); } else if (e.key === "ArrowUp") { e.preventDefault(); setAt(Math.max(0, at - 1)); } else if (e.key === "Enter") { e.preventDefault(); pick(hits[at]); } }} />
+        <div className="rb-finder-list" role="listbox" aria-label="Components">
+          {hits.map((h, k) => <button key={h.group + h.name} type="button" role="option" aria-selected={k === at} className={k === at ? "on" : ""} onMouseEnter={() => setAt(k)} onClick={() => pick(h)}><strong>{h.name}</strong><span>{h.group} · {h.note}</span></button>)}
+          {!hits.length && <p className="muted" style={{ margin: 8 }}>Nothing matches “{q}”.</p>}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function Editor({ doc: initial, d, busy, clientKey, clientName, endMonth, kpi, aged, listRef, save, store, refresh }: Common & { doc: ReportDoc; aged?: AgedData; listRef: { current: ReportDoc[] } }) {
   const [doc, setDoc] = useState<ReportDoc>(initial);
@@ -522,11 +618,43 @@ export function Editor({ doc: initial, d, busy, clientKey, clientName, endMonth,
   const [over, setOver] = useState<{ id: string; after: boolean; horiz: boolean } | undefined>();
   const [dragging, setDragging] = useState(false);
   const dragId = useRef("");
+  const [picked, setPicked] = useState<string[]>([]);
+  const [finding, setFinding] = useState(false);
   const dirty = useRef(false), docRef = useRef(doc); docRef.current = doc;
-  const persist = async (x: ReportDoc) => { dirty.current = false; setState("saving"); try { await save(listRef.current.map((y) => (y.id === x.id ? x : y))); setState("saved"); } catch { setState(""); setProblem("The change couldn't be saved. Try again."); } };
-  const update = (fn: (x: ReportDoc) => ReportDoc) => { dirty.current = true; setState(""); setDoc((x) => ({ ...fn(x), updatedAt: new Date().toISOString() })); };
+  const [savedAt, setSavedAt] = useState(0), [, tick] = useState(0);
+  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 20000); return () => clearInterval(t); }, []);
+  const persist = async (x: ReportDoc) => { dirty.current = false; setState("saving"); try { await save(listRef.current.map((y) => (y.id === x.id ? x : y))); setState("saved"); setSavedAt(Date.now()); } catch { setState(""); setProblem("The change couldn't be saved. Try again."); } };
+  // undo and redo: a change is one step, and changes made within a moment of each other (typing, dragging an edge) count as one
+  const past = useRef<ReportDoc[]>([]), future = useRef<ReportDoc[]>([]), lastStep = useRef(0);
+  const [, setSteps] = useState(0);
+  const update = (fn: (x: ReportDoc) => ReportDoc) => {
+    const now = Date.now();
+    if (now - lastStep.current > 800) { past.current = [...past.current.slice(-49), docRef.current]; future.current = []; setSteps((n) => n + 1); }
+    lastStep.current = now;
+    dirty.current = true; setState(""); setDoc((x) => ({ ...fn(x), updatedAt: new Date().toISOString() }));
+  };
+  const travel = (back: boolean) => {
+    const from = back ? past : future, to = back ? future : past;
+    const prev = from.current[from.current.length - 1]; if (!prev) return;
+    from.current = from.current.slice(0, -1); to.current = [...to.current, docRef.current]; lastStep.current = 0;
+    setEditId(""); dirty.current = true; setState(""); setDoc({ ...prev, updatedAt: new Date().toISOString() }); setSteps((n) => n + 1);
+  };
   useEffect(() => { if (!dirty.current) return; const t = setTimeout(() => void persist(doc), 900); return () => clearTimeout(t); }, [doc]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { if (dirty.current) void persist(docRef.current); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const typing = !!(e.target as HTMLElement)?.closest?.("input,textarea,select,[contenteditable]");
+      if (typing) return;
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") { e.preventDefault(); travel(!e.shiftKey); }
+      else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "y") { e.preventDefault(); travel(false); }
+      else if (e.key === "/" && !e.metaKey && !e.ctrlKey) { e.preventDefault(); setFinding(true); }
+      else if (e.key === "Escape") setPicked([]);
+    };
+    // caught before the app's own shortcuts (where "/" is the app-wide search), which leave a key that has been handled alone
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  });
 
   const months = d?.months || [];
   const anchor = anchorFor(doc, months);
@@ -575,6 +703,21 @@ export function Editor({ doc: initial, d, busy, clientKey, clientName, endMonth,
     };
     const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
     window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+  };
+  const removeBlocks = (ids: string[]) => { update((x) => ({ ...x, sections: x.sections.map((s) => ({ ...s, blocks: s.blocks.filter((y) => !ids.includes(y.id)) })) })); setPicked([]); };
+  const copyBlocks = (ids: string[]) => update((x) => ({ ...x, sections: x.sections.map((s) => ({ ...s, blocks: s.blocks.flatMap((y) => (ids.includes(y.id) ? [y, { ...JSON.parse(JSON.stringify(y)), id: uid() } as Block] : [y])) })) }));
+  const moveBlocksTo = (ids: string[], toSec: string) => update((x) => {
+    const movers = x.sections.flatMap((s) => s.blocks).filter((y) => ids.includes(y.id));
+    return { ...x, sections: x.sections.map((s) => ({ ...s, blocks: [...s.blocks.filter((y) => !ids.includes(y.id)), ...(s.id === toSec ? movers : [])] })) };
+  });
+  const [uploading, setUploading] = useState("");
+  const addImage = async (file?: File | null) => {
+    if (!file) return;
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) { setProblem("Choose a PNG, JPEG or WebP image."); return; }
+    setUploading("Adding the image…"); setProblem("");
+    try { const src = await imageData(file); add([{ id: uid(), type: "image", src, alt: file.name.replace(/\.[a-z0-9]+$/i, "").slice(0, 120), w: 12 }]); }
+    catch { setProblem("That image couldn't be added. Try a smaller one."); }
+    setUploading("");
   };
   const addSection = () => { const s: Section = { id: uid("s"), title: "New section", blocks: [] }; update((x) => ({ ...x, sections: [...x.sections, s] })); setTarget(s.id); };
   const editing = doc.sections.flatMap((s) => s.blocks.map((b) => ({ s, b }))).find((x) => x.b.id === editId);
@@ -630,7 +773,8 @@ export function Editor({ doc: initial, d, busy, clientKey, clientName, endMonth,
   };
   const mg = doc.look === "management";
   const width = doc.orientation === "landscape" || doc.sections.some((x) => x.orientation === "landscape") ? 1123 : 794;
-  const RAIL: [PanelId, string, IconName][] = [["outline", "Outline", "list"], ["text", "Text", "letter"], ["charts", "Charts", "chart"], ["tables", "Tables", "calc"], ["layouts", "Layouts", "layout"], ["settings", "Settings", "cog"]];
+  const RAIL: [PanelId, string, IconName][] = [["outline", "Outline", "list"], ["text", "Text", "letter"], ["charts", "Charts", "chart"], ["tables", "Tables", "calc"], ["media", "Media", "folder"], ["layouts", "Layouts", "layout"], ["settings", "Settings", "cog"]];
+  const go = (s: Section, pn: PanelId) => { setTarget(s.id); setEditId(""); setPanel(pn); };
   const panelTitle = PANELS.find(([k]) => k === panel)?.[1];
   const words = periodWords(doc.kind, anchor);
 
@@ -640,7 +784,11 @@ export function Editor({ doc: initial, d, busy, clientKey, clientName, endMonth,
         <a className="rb-back" href={href("reporting", clientKey, "reports")}><Icon name="left" size={14} /> Reports</a>
         <span className="rb-sep" aria-hidden="true" />
         <input className="rb-title" aria-label="Report name" value={doc.name} onChange={(e) => update((x) => ({ ...x, name: e.target.value }))} />
-        <span className="rb-state" aria-live="polite">{state === "saving" ? "Saving…" : state === "saved" ? "Saved" : dirty.current ? "Unsaved changes" : "Draft"}</span>
+        <span className="rb-state" aria-live="polite">{state === "saving" ? "Saving…" : state === "saved" ? `Saved ${agoWords(savedAt)}` : dirty.current ? "Unsaved changes" : "Draft"}</span>
+        <span className="rb-undo">
+          <button type="button" className="rb-ico" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!past.current.length} onClick={() => travel(true)}><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 3 2 6l3 3" /><path d="M2 6h7.5a4 4 0 0 1 0 8H7" /></svg></button>
+          <button type="button" className="rb-ico" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" disabled={!future.current.length} onClick={() => travel(false)}><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M11 3l3 3-3 3" /><path d="M14 6H6.5a4 4 0 0 0 0 8H9" /></svg></button>
+        </span>
         <div className="rb-actions">
           <span className="rb-meta">{doc.template ? "Template" : `${clientName}${words ? ` · ${words}` : ""}`} · {doc.orientation}</span>
           {!d && <button type="button" className="btn small" disabled={!!busy} onClick={() => void refresh()}>Read from Xero</button>}
@@ -661,11 +809,11 @@ export function Editor({ doc: initial, d, busy, clientKey, clientName, endMonth,
               <Icon name={ic} size={18} /><span>{l}</span>
             </button>
           ))}
+          <button type="button" className="rb-tab" title="Search the components (press /)" onClick={() => setFinding(true)}><Icon name="search" size={18} /><span>Search</span></button>
         </nav>
         <aside className="rb-panel">
-          {editing && <ComponentEditor key={editing.b.id} block={editing.b} c={c} preview={(nb) => (c ? <BlockView b={nb} c={{ ...c, land: sectionOrientation(doc, editing.s) === "landscape" }} /> : null)} onDraft={setDraft} onCancel={() => setEditId("")} onSave={(nb) => { sec(editing.s.id, (x) => ({ ...x, blocks: x.blocks.map((y) => (y.id === nb.id ? nb : y)) })); setEditId(""); }} />}
-          {!editing && <h3 className="rb-panel-title">{panelTitle}</h3>}
-          {!editing && panel === "outline" && (
+          <h3 className="rb-panel-title">{panelTitle}</h3>
+          {panel === "outline" && (
             <div className="rb-list">
               {doc.sections.map((s, i) => (
                 <div key={s.id} className={`rb-out${s.id === target ? " on" : ""}`}>
@@ -676,16 +824,25 @@ export function Editor({ doc: initial, d, busy, clientKey, clientName, endMonth,
               <button type="button" className="btn small" style={{ alignSelf: "flex-start", marginTop: 8 }} onClick={addSection}>New section</button>
             </div>
           )}
-          {!editing && panel === "text" && picks(TEXT_BLOCKS, "text")}
-          {!editing && panel === "charts" && picks(CHART_BLOCKS, "charts")}
-          {!editing && panel === "tables" && picks(TABLE_BLOCKS, "tables")}
-          {!editing && panel === "layouts" && (
+          {panel === "text" && picks(TEXT_BLOCKS, "text")}
+          {panel === "charts" && picks(CHART_BLOCKS, "charts")}
+          {panel === "tables" && picks(TABLE_BLOCKS, "tables")}
+          {panel === "media" && (
+            <div className="rb-list">
+              <p className="rb-hint">Adds to “{targetTitle || "the last section"}”. A logo, a photo or a picture of a document: PNG, JPEG or WebP. Large images are made smaller to keep the report quick to open.</p>
+              <label className="rb-drop">
+                <input type="file" accept="image/png,image/jpeg,image/webp" aria-label="Choose an image" onChange={(e) => { void addImage(e.target.files?.[0]); e.target.value = ""; }} />
+                <Icon name="plus" size={20} /><strong>{uploading || "Choose an image"}</strong><span>or drop one here</span>
+              </label>
+            </div>
+          )}
+          {panel === "layouts" && (
             <div className="rb-list">
               <p className="rb-hint">A ready-made set of components, added to “{targetTitle || "the last section"}”.</p>
               {LAYOUTS.map((l) => <button key={l.name} type="button" className="rb-pick" onClick={() => add(l.make())}><Thumb name={l.name} group="layouts" /><span className="rb-pick-t"><strong>{l.name}</strong><span>{l.note}</span></span></button>)}
             </div>
           )}
-          {!editing && panel === "settings" && (
+          {panel === "settings" && (
             <div className="rb-form">
               {doc.template && <label>What it is for<textarea aria-label="What this template is for" rows={3} value={doc.note || ""} onChange={(e) => update((x) => ({ ...x, note: e.target.value }))} /></label>}
               <label>Period<Seg value={doc.kind} set={(k) => update((x) => ({ ...x, kind: k }))} opts={[["month", "Month"], ["quarter", "Quarter"], ["year", "Year"]]} label="Period" /></label>
@@ -709,23 +866,40 @@ export function Editor({ doc: initial, d, busy, clientKey, clientName, endMonth,
               edit={(s, b) => ({ change: (nb) => sec(s.id, (x) => ({ ...x, blocks: x.blocks.map((y) => (y.id === b.id ? nb : y)) })) })}
               sectionTools={(s, i) => (
                 <div className={`rb-sechead${s.id === target ? " on" : ""}`} style={{ marginBottom: 24, paddingBottom: 7, borderBottom: mg ? `2px solid ${NAVY}` : "1px solid #8a8d94" }}>
-                  <input aria-label="Section title" value={s.title} style={{ fontSize: mg ? 21 : 24, fontWeight: mg ? 600 : 500, letterSpacing: -0.25, color: mg ? NAVY : "#111", flex: mg && words ? "0 1 auto" : 1, width: mg && words ? `${Math.max(4, Math.round(s.title.length * 0.75) + 1)}ch` : undefined }} onFocus={() => setTarget(s.id)} onChange={(e) => sec(s.id, (x) => ({ ...x, title: e.target.value }))} />
+                  <input aria-label="Section title" data-sec={s.id} value={s.title} style={{ fontSize: mg ? 21 : 24, fontWeight: mg ? 600 : 500, letterSpacing: -0.25, color: mg ? NAVY : "#111", flex: mg && words ? "0 1 auto" : 1, width: mg && words ? `${Math.max(4, Math.round(s.title.length * 0.75) + 1)}ch` : undefined }} onFocus={() => setTarget(s.id)} onChange={(e) => sec(s.id, (x) => ({ ...x, title: e.target.value }))} />
                   {mg && words && <span style={{ fontWeight: 400, color: "#6b6f7a", fontSize: 15, marginRight: "auto" }}> · {words}</span>}
                   <span className="rb-tools">
-                    <select className="rb-w" aria-label="Page orientation" title="Page orientation (this page only)" value={sectionOrientation(doc, s)} onChange={(e) => sec(s.id, (x) => ({ ...x, orientation: e.target.value === doc.orientation ? undefined : (e.target.value as Orientation) }))}><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select>
-                    {mini("Move up section", () => update((x) => ({ ...x, sections: moveItem(x.sections, i, i - 1) })), i === 0)}{mini("Move down section", () => update((x) => ({ ...x, sections: moveItem(x.sections, i, i + 1) })), i === doc.sections.length - 1)}{mini("Duplicate section", () => copySection(s.id))}
-                    {doc.sections.length > 1 && mini("Delete section", () => update((x) => ({ ...x, sections: x.sections.filter((y) => y.id !== s.id) })))}
+                    <span className="rb-seclabel"><Icon name="file" size={13} />{sectionOrientation(doc, s) === "landscape" ? "Landscape" : "Portrait"} section</span>
+                    <Kebab label={`Section options for ${s.title || "this section"}`} items={[
+                      { label: `Change to ${sectionOrientation(doc, s) === "landscape" ? "portrait" : "landscape"}`, on: () => { const o: Orientation = sectionOrientation(doc, s) === "landscape" ? "portrait" : "landscape"; sec(s.id, (x) => ({ ...x, orientation: o === doc.orientation ? undefined : o })); } },
+                      { label: "Rename", on: () => (document.querySelector(`[data-sec="${s.id}"]`) as HTMLInputElement | null)?.select() },
+                      { label: "Duplicate", on: () => copySection(s.id) },
+                      { label: "Move up", on: () => update((x) => ({ ...x, sections: moveItem(x.sections, i, i - 1) })), off: i === 0 },
+                      { label: "Move down", on: () => update((x) => ({ ...x, sections: moveItem(x.sections, i, i + 1) })), off: i === doc.sections.length - 1 },
+                      "sep",
+                      { label: "Outline components", toggle: !!s.outline, on: () => sec(s.id, (x) => ({ ...x, outline: !x.outline || undefined })) },
+                      { label: "Shade background", toggle: !!s.shade, on: () => sec(s.id, (x) => ({ ...x, shade: !x.shade || undefined })) },
+                      ...(doc.sections.length > 1 ? ["sep" as const, { label: "Delete section", on: () => update((x) => ({ ...x, sections: x.sections.filter((y) => y.id !== s.id) })) }] : []),
+                    ]} />
                   </span>
                 </div>
               )}
               blockTools={(s, b, i) => (
                 <>
+                  <label className={`rb-tick${picked.length ? " show" : ""}`} title="Select, to move, duplicate or delete several at once"><input type="checkbox" aria-label={`Select ${"title" in b && b.title ? b.title : "this component"}`} checked={picked.includes(b.id)} onChange={(e) => setPicked((p) => (e.target.checked ? [...p, b.id] : p.filter((x) => x !== b.id)))} /></label>
                   <div className="rb-tools rb-blocktools">
                     <select className="rb-w" aria-label="Width" title="Width" value={spanOf(b)} onChange={(e) => patchBlock(s.id, b.id, { w: Number(e.target.value) })}>
                       {([[3, "¼"], [4, "⅓"], [6, "½"], [8, "⅔"], [9, "¾"], [12, "Full"]] as [number, string][]).concat(WIDTHS.some(([n]) => n === spanOf(b)) ? [] : [[spanOf(b), `${spanOf(b)}/12`]]).map(([n, l]) => <option key={n} value={n}>{l}</option>)}
                     </select>
                     {EDITABLE.includes(b.type) && <button type="button" className="rb-ico wide" aria-label="Edit component" title="Edit component" onClick={() => setEditId(b.id)}><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{ICO.edit}</svg>Edit</button>}
-                    {mini("Move up", () => sec(s.id, (x) => ({ ...x, blocks: moveItem(x.blocks, i, i - 1) })), i === 0)}{mini("Move down", () => sec(s.id, (x) => ({ ...x, blocks: moveItem(x.blocks, i, i + 1) })), i === s.blocks.length - 1)}{mini("Duplicate", () => copyBlock(s.id, b.id))}{mini("Delete", () => sec(s.id, (x) => ({ ...x, blocks: x.blocks.filter((y) => y.id !== b.id) })))}
+                    {mini("Duplicate", () => copyBlock(s.id, b.id))}
+                    {doc.sections.length > 1 && <Kebab label="Move to another section" icon="forward" items={doc.sections.filter((x) => x.id !== s.id).map((x) => ({ label: x.title || "Untitled", on: () => moveBlocksTo([b.id], x.id) }))} />}
+                    <Kebab label="More" items={[
+                      { label: "Move up", on: () => sec(s.id, (x) => ({ ...x, blocks: moveItem(x.blocks, i, i - 1) })), off: i === 0 },
+                      { label: "Move down", on: () => sec(s.id, (x) => ({ ...x, blocks: moveItem(x.blocks, i, i + 1) })), off: i === s.blocks.length - 1 },
+                      "sep",
+                      { label: "Delete", on: () => sec(s.id, (x) => ({ ...x, blocks: x.blocks.filter((y) => y.id !== b.id) })) },
+                    ]} />
                   </div>
                   <button type="button" className="rb-grip" draggable aria-label="Drag to move" title="Drag to move this component"
                     onDragStart={(e) => { const el = (e.currentTarget as HTMLElement).closest(".rb-block") as HTMLElement; e.dataTransfer.setData("text/plain", b.id); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setDragImage(el, 16, 16); dragId.current = b.id; setTimeout(() => setDragging(true), 0); }}
@@ -747,16 +921,41 @@ export function Editor({ doc: initial, d, busy, clientKey, clientName, endMonth,
                 },
                 onDrop: (e) => { e.preventDefault(); if (dragId.current && dragId.current !== b.id) moveBlock(dragId.current, s.id, b.id, over?.after ?? false); endDrag(); },
               })}
-              addButtons={(s) => (
+              addButtons={(s) => !s.blocks.length ? (
+                <div className="rb-tiles" onDragOver={(e) => { if (dragId.current) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; } }} onDrop={(e) => { e.preventDefault(); if (dragId.current) moveBlock(dragId.current, s.id, null, false); endDrag(); }}>
+                  <div className="rb-tile-row">
+                    {([["Add Text", "text", "letter"], ["Add Charts", "charts", "chart"], ["Add Tables & Financials", "tables", "calc"], ["Add Files & Media", "media", "folder"]] as [string, PanelId, IconName][]).map(([l, pn, ic]) => <button key={l} type="button" className="rb-tile" onClick={() => go(s, pn)}><Icon name={ic} size={26} /><span>{l}</span></button>)}
+                  </div>
+                  <p>Shortcut: press / to search the components.</p>
+                </div>
+              ) : (
                 <div className="rb-add" onDragOver={(e) => { if (dragId.current) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; } }} onDrop={(e) => { e.preventDefault(); if (dragId.current) moveBlock(dragId.current, s.id, null, false); endDrag(); }}>
                   <span>Add</span>
-                  {([["Text", "text"], ["Charts", "charts"], ["Tables", "tables"], ["Layout", "layouts"]] as [string, PanelId][]).map(([l, pn]) => <button key={l} type="button" onClick={() => { setTarget(s.id); setEditId(""); setPanel(pn); }}>{l}</button>)}
+                  {([["Text", "text"], ["Charts", "charts"], ["Tables", "tables"], ["Media", "media"], ["Layout", "layouts"]] as [string, PanelId][]).map(([l, pn]) => <button key={l} type="button" onClick={() => go(s, pn)}>{l}</button>)}
                 </div>
               )}
             />
-            <div className="rb-end"><button type="button" className="btn small" onClick={addSection}>Add a section</button><p>When you're done, choose Publish.</p></div>
+            <div className="rb-end"><button type="button" className="btn small" onClick={addSection}>Add a section</button><p>When you're done, choose Publish. Press / to search the components.</p></div>
           </div>
+          {picked.length > 0 && (
+            <div className="rb-bulk" role="toolbar" aria-label="Selected components">
+              <strong>{picked.length} selected</strong>
+              <button type="button" className="btn small" onClick={() => copyBlocks(picked)}>Duplicate</button>
+              <select className="rb-w" aria-label="Move the selected components to" value="" onChange={(e) => { if (e.target.value) { moveBlocksTo(picked, e.target.value); setPicked([]); } }}>
+                <option value="">Move to section…</option>
+                {doc.sections.map((x) => <option key={x.id} value={x.id}>{x.title || "Untitled"}</option>)}
+              </select>
+              <button type="button" className="btn small" onClick={() => removeBlocks(picked)}>Delete</button>
+              <button type="button" className="linkbtn" onClick={() => setPicked([])}>Clear</button>
+            </div>
+          )}
         </main>
+        {editing && (
+          <aside className="rb-drawer" aria-label="Edit component panel">
+            <ComponentEditor key={editing.b.id} block={editing.b} c={c} onDraft={setDraft} onCancel={() => setEditId("")} onSave={(nb) => { sec(editing.s.id, (x) => ({ ...x, blocks: x.blocks.map((y) => (y.id === nb.id ? nb : y)) })); setEditId(""); }} />
+          </aside>
+        )}
+        {finding && <Finder close={() => setFinding(false)} target={targetTitle || "the last section"} add={(bl) => { add(bl); setFinding(false); }} media={() => { setFinding(false); setEditId(""); setPanel("media"); }} />}
       </div>
     </div>
   );

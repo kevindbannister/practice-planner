@@ -13,7 +13,7 @@ export type Operand = { measure: string; when: When } | { value: number };
 export type Icon = "up" | "down" | "none";
 export type Fmt = { rounded?: boolean; decimals?: boolean; /** default true */ symbol?: boolean; /** tables: amounts in £000 */ thousands?: boolean };
 export type TopGroup = "income" | "cos" | "expense" | "other" | "bank" | "curAsset" | "fixed" | "curLiab" | "ltLiab" | "equity";
-export type ChartOpts = { highlight?: boolean; trim?: boolean; stack?: boolean; /** a running total across the periods: from the first one shown ("all"), or restarting each financial year ("year") */ cumulate?: "all" | "year"; zero?: boolean; legend?: boolean; labels?: boolean; /** one colour per series; blank = the report palette */ colors?: string[] };
+export type ChartOpts = { highlight?: boolean; trim?: boolean; stack?: boolean; /** a running total across the periods: from the first one shown ("all"), or restarting each financial year ("year") */ cumulate?: "all" | "year"; zero?: boolean; legend?: boolean; labels?: boolean; /** one colour per series; blank = the report palette */ colors?: string[]; /** bar or line for each series; blank = the chart's "Show as bars" */ types?: ("bar" | "line")[] };
 /** Colour sets for a whole report: the series colours in order. */
 export const PALETTES: { name: string; colors: string[] }[] = [
   { name: "Navy, red, amber", colors: ["#131b30", "#d4300f", "#f5a30a", "#5b7bb3", "#6f9a3a", "#8a8f9a"] },
@@ -36,6 +36,7 @@ export type CashView = "table" | "waterfall";
 export type Freq = "month" | "quarter" | "year";
 export type Block =
   | { w?: number; h?: number; id: string; type: "text"; style: TextStyle; title?: string; text: string }
+  | { w?: number; h?: number; id: string; type: "image"; /** a PNG, JPEG or WebP image as data, resized when added */ src: string; alt: string; caption?: string }
   | { w?: number; h?: number; id: string; type: "key"; color?: string; /** shade under the sparkline (default on) */ shade?: boolean; shadeColor?: string; /** draw a line at zero under the sparkline (default on) */ zeroLine?: boolean; title: string; measure: string; compare: "none" | "prior" | "lastYear"; /** a second comparison under the first */ compare2?: "prior" | "lastYear"; spark: boolean; showDesc: boolean; desc: string; fmt: Fmt; period?: PeriodKind; /** left out of the finished report when there is no figure */ hideEmpty?: boolean }
   | { w?: number; h?: number; id: string; type: "observation"; thenColor?: string; elseColor?: string; title: string; left: { measure: string; when: When }; op: Op; right: Operand; thenIcon: Icon; thenText: string; elseIcon: Icon; elseText: string; hideWhen: "never" | "true" | "false"; period?: PeriodKind }
   | { w?: number; h?: number; id: string; type: "top"; color?: string; color2?: string; title: string; group: TopGroup; n: number; order: "top" | "bottom"; hideNil: boolean; period?: PeriodKind; view?: TopView }
@@ -57,9 +58,12 @@ export type Block =
 /** How many of the section's 12 columns a block takes: its own width, else a third for key numbers and the full width for the rest. */
 export const spanOf = (b: Block): number => (b.type === "line" || b.type === "page" ? 12 : Math.max(2, Math.min(12, Math.round(b.w || (b.type === "key" ? 4 : b.type === "mix" ? 6 : 12)))));
 export const CHART_H = 340;
+/** An image the report can show: only PNG, JPEG or WebP data is drawn, anything else is left out. */
+export const safeImage = (src: unknown): string => (typeof src === "string" && src.length <= IMAGE_MAX && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(src) ? src : "");
+export const IMAGE_MAX = 400000;
 export const chartH = (b: Block): number => Math.max(160, Math.min(700, Math.round(b.h || CHART_H)));
 /** `orientation` is only set when this page differs from the report's own; blank follows the report. */
-export type Section = { id: string; title: string; blocks: Block[]; orientation?: Orientation };
+export type Section = { id: string; title: string; blocks: Block[]; orientation?: Orientation; /** a thin border round each component on the page */ outline?: boolean; /** a pale background behind each component */ shade?: boolean };
 /** Which way a page runs: its own setting, else the report's. */
 export const sectionOrientation = (doc: { orientation: Orientation }, s: { orientation?: Orientation }): Orientation => s.orientation ?? doc.orientation;
 export type ReportDoc = {

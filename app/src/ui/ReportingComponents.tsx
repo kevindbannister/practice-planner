@@ -68,9 +68,12 @@ export function ChartView({ b, c }: { b: B<"chart">; c: Ctx }) {
   if (!all.length || !bk.length) return none(`There are no figures for this chart${ids.length < b.measures.length || !c.d.bs.length ? " yet (balance sheet measures need the balance sheet read from Xero)" : ""}.`);
   // a narrow chart is drawn on a smaller canvas (same shape), so its labels stay readable when printed
   const W = Math.max(400, Math.round((760 * spanOf(b)) / 12)), H = Math.round(chartH(b) * (W / 760)), L = 58, Tp = 22, B2 = 30, R = 16;
-  const bars = !!b.bars || !!o.stack;
-  const stacked = !!o.stack && unit === "money" && n > 1;
-  const tot = stacked ? bk.map((_, i) => series.reduce((a, s) => a + Math.max(0, s[i] || 0), 0)) : [];
+  // each series is drawn as bars or as a line: its own choice, else the chart's; a year-earlier series follows the one it repeats
+  const isBar = (k: number) => (b.split ? !!b.bars || !!o.stack : (o.types?.[k % Math.max(1, ids.length)] ?? (b.bars ? "bar" : "line")) === "bar" || (!!o.stack && !o.types));
+  const barKs = series.map((_, k) => k).filter(isBar), lineKs = series.map((_, k) => k).filter((k) => !isBar(k));
+  const bars = barKs.length > 0;
+  const stacked = !!o.stack && unit === "money" && barKs.length > 1;
+  const tot = stacked ? bk.map((_, i) => barKs.reduce((a, k) => a + Math.max(0, series[k][i] || 0), 0)) : [];
   const hi0 = stacked ? Math.max(...tot) : Math.max(...all), lo0 = stacked ? 0 : Math.min(...all);
   const forceZero = bars || !!o.zero;
   const nz = nice(forceZero ? Math.min(0, lo0) : lo0, forceZero ? Math.max(0, hi0) : hi0);
@@ -81,7 +84,7 @@ export function ChartView({ b, c }: { b: B<"chart">; c: Ctx }) {
   const fmt = (v: number) => fmtValue(unit, v, { rounded: true });
   const axis = (v: number) => (unit === "money" ? axisMoney(v) : fmtValue(unit, v, { rounded: true }));
   const showLabels = labelsOn(o, bk.length);
-  const groupW = Math.max(4, slot * 0.72), bw = stacked ? groupW : groupW / n;
+  const groupW = Math.max(4, slot * 0.72), bw = stacked ? groupW : groupW / Math.max(1, barKs.length);
   const P = pal(c), col = (k: number) => (k >= greyFrom ? GREY : o.colors?.[k] || P[k % P.length]);
   // label every month while they fit, otherwise every other (or third), always including the latest
   const every = Math.max(bk.length > 13 ? 2 : 1, Math.ceil(40 / slot));
@@ -98,11 +101,10 @@ export function ChartView({ b, c }: { b: B<"chart">; c: Ctx }) {
         {mo && <line x1={L} x2={W - R} y1={Y(Math.max(lo, 0))} y2={Y(Math.max(lo, 0))} stroke={M.heavy} />}
         {lo < 0 && hi > 0 && <line x1={L} x2={W - R} y1={zero} y2={zero} stroke="#8c8f97" />}
         {bk.map((x, i) => (last - i) % every === 0 && <text key={i} x={X(i)} y={H - 10} fontSize={9.4} fill={MUTED} textAnchor="middle">{x.label}</text>)}
-        {bars
-          ? series.map((s, k) => s.map((v, i) => {
+        {barKs.map((k, j) => series[k].map((v, i) => {
             if (v === undefined) return null;
-            const base = stacked ? series.slice(0, k).reduce((a, q) => a + Math.max(0, q[i] || 0), 0) : 0, top = base + (stacked ? Math.max(0, v) : v);
-            const x0 = stacked ? X(i) - bw / 2 : X(i) - groupW / 2 + k * bw;
+            const base = stacked ? barKs.slice(0, j).reduce((a, q) => a + Math.max(0, series[q][i] || 0), 0) : 0, top = base + (stacked ? Math.max(0, v) : v);
+            const x0 = stacked ? X(i) - bw / 2 : X(i) - groupW / 2 + j * bw;
             const fill = n === 1 ? (v < 0 ? P[1] : col(0)) : col(k);
             return (
               <g key={`${k}-${i}`}>
@@ -110,13 +112,14 @@ export function ChartView({ b, c }: { b: B<"chart">; c: Ctx }) {
                 {showLabels && !stacked && <text x={x0 + bw / 2} y={v < 0 ? Y(v) + 11 : Y(v) - 4} fontSize={7.8} textAnchor="middle" fill="#2b2f36" {...halo}>{fmt(v)}</text>}
               </g>
             );
-          }))
-          : series.map((s, k) => {
+          }))}
+        {lineKs.map((k) => {
+            const s = series[k];
             const pts = s.map((v, i) => (v === undefined ? undefined : [X(i), Y(v)] as [number, number])).filter(Boolean) as [number, number][];
             const lc = col(k);
             return (
               <g key={k}>
-                {pts.length > 1 && !mo && <polygon fill={lc} opacity={0.16} points={[`${pts[0][0]},${zero}`, ...pts.map((q) => q.join(",")), `${pts[pts.length - 1][0]},${zero}`].join(" ")} />}
+                {pts.length > 1 && !mo && !bars && <polygon fill={lc} opacity={0.16} points={[`${pts[0][0]},${zero}`, ...pts.map((q) => q.join(",")), `${pts[pts.length - 1][0]},${zero}`].join(" ")} />}
                 <polyline fill="none" stroke={lc} strokeWidth={2} strokeLinejoin="round" points={pts.map((q) => q.join(",")).join(" ")} />
                 {s.map((v, i) => v !== undefined && <g key={i}><circle cx={X(i)} cy={Y(v)} r={3} fill="#fff" stroke={lc} strokeWidth={1.6} />{showLabels && <text x={X(i)} y={v < 0 ? Y(v) + 14 : Y(v) - 7} fontSize={7.8} textAnchor="middle" fill="#2b2f36" {...halo}>{fmt(v)}</text>}</g>)}
               </g>
@@ -473,6 +476,57 @@ export const Swatch = ({ label, value, fallback, set }: { label: string; value?:
 );
 const ICONS: [Icon, string][] = [["up", "Thumbs up"], ["down", "Thumbs down"], ["none", "No icon"]];
 
+/** The chart's series, as Fathom lists them: each with its colour, bars or a line, and a menu to move or remove it; the full list behind a link. */
+function SeriesList({ b, P, unit, upd }: { b: B<"chart">; P: string[]; unit?: string; upd: (p: Partial<Block>) => void }) {
+  const [adding, setAdding] = useState(false);
+  const [menu, setMenu] = useState(-1);
+  const o = b.opts || {};
+  const typeOf = (k: number) => o.types?.[k] ?? (b.bars ? "bar" : "line");
+  // measures, their colours and their types move together
+  const write = (order: number[]) => {
+    const colors = order.map((k) => o.colors?.[k] || ""), types = order.map((k) => typeOf(k));
+    upd({ measures: order.map((k) => b.measures[k]), opts: { ...o, colors: colors.some(Boolean) ? colors : undefined, types: o.types ? types : undefined } });
+  };
+  const idx = b.measures.map((_, k) => k);
+  const setType = (k: number, t: "bar" | "line") => { const types = idx.map(typeOf); types[k] = t; upd({ opts: { ...o, types } }); };
+  const setColour = (k: number, v?: string) => { const cs = idx.map((i) => o.colors?.[i] || ""); cs[k] = v || ""; upd({ opts: { ...o, colors: cs.some(Boolean) ? cs : undefined } }); };
+  const toggle = (id: string, on: boolean) => {
+    if (on) { upd({ measures: [...b.measures, id], opts: { ...o, ...(o.types ? { types: [...idx.map(typeOf), b.bars ? "bar" : "line"] } : {}), ...(o.colors ? { colors: [...idx.map((i) => o.colors?.[i] || ""), ""] } : {}) } }); return; }
+    const k = b.measures.indexOf(id); if (k >= 0 && b.measures.length > 1) write(idx.filter((i) => i !== k));
+  };
+  const ico = (bar: boolean) => <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{bar ? <path d="M3 13V8M8 13V3M13 13V6" /> : <path d="M2 12l4-5 3 3 5-6" />}</svg>;
+  return (
+    <Sec title={`Series (${b.measures.length} of ${MEASURES.length} selected)`}>
+      <div className="rb-series">
+        {b.measures.map((id, k) => (
+          <div key={id} className="rb-series-row">
+            <input type="color" aria-label={`Colour of ${measureById(id)?.label || id}`} value={/^#[0-9a-f]{6}$/i.test(o.colors?.[k] || "") ? (o.colors?.[k] as string) : P[k % P.length]} onChange={(e) => setColour(k, e.target.value)} />
+            <span className="rb-series-name">{measureById(id)?.label || id}</span>
+            <button type="button" className="rb-ico" aria-label={`Show ${measureById(id)?.label || id} as ${typeOf(k) === "bar" ? "a line" : "bars"}`} title={typeOf(k) === "bar" ? "Bars: switch to a line" : "Line: switch to bars"} onClick={() => setType(k, typeOf(k) === "bar" ? "line" : "bar")}>{ico(typeOf(k) === "bar")}</button>
+            <span style={{ position: "relative" }}>
+              <button type="button" className="rb-ico" aria-label={`More for ${measureById(id)?.label || id}`} aria-expanded={menu === k} onClick={() => setMenu(menu === k ? -1 : k)}>⋮</button>
+              {menu === k && <span className="rb-menu" role="menu" onMouseLeave={() => setMenu(-1)}>
+                <button type="button" role="menuitem" disabled={k === 0} onClick={() => { setMenu(-1); write(moveIdx(idx, k, k - 1)); }}>Move up</button>
+                <button type="button" role="menuitem" disabled={k === b.measures.length - 1} onClick={() => { setMenu(-1); write(moveIdx(idx, k, k + 1)); }}>Move down</button>
+                {o.colors?.[k] && <button type="button" role="menuitem" onClick={() => { setMenu(-1); setColour(k, undefined); }}>Reset colour</button>}
+                <button type="button" role="menuitem" disabled={b.measures.length < 2} onClick={() => { setMenu(-1); toggle(id, false); }}>Remove</button>
+              </span>}
+            </span>
+          </div>
+        ))}
+      </div>
+      <button type="button" className="linkbtn" style={{ alignSelf: "flex-start", fontSize: 12 }} aria-expanded={adding} onClick={() => setAdding(!adding)}>{adding ? "Done" : "Add or remove series"}</button>
+      {adding && <>
+        <div style={{ maxHeight: 190, overflowY: "auto" }} className="stack">
+          {MEASURES.map((m) => <Check key={m.id} label={m.label} on={b.measures.includes(m.id)} disabled={!!unit && m.unit !== unit && !b.measures.includes(m.id)} set={(v) => toggle(m.id, v)} />)}
+        </div>
+        <span className="muted" style={{ fontSize: 12 }}>Measures of one kind (money, or percentages) go on one chart.</span>
+      </>}
+    </Sec>
+  );
+}
+const moveIdx = (a: number[], from: number, to: number) => { const x = [...a]; const [m] = x.splice(from, 1); x.splice(to, 0, m); return x; };
+
 export function ComponentEditor({ block, c, onSave, onCancel, preview, onDraft }: { block: Block; c?: Ctx; onSave: (b: Block) => void; onCancel: () => void; preview?: (b: Block) => ReactNode; onDraft?: (b?: Block) => void }) {
   const [b, setB] = useState<Block>(block);
   const P = c ? pal(c) : LINE;
@@ -490,7 +544,7 @@ export function ComponentEditor({ block, c, onSave, onCancel, preview, onDraft }
   })();
   return (
     <div className="stack" style={{ gap: 10 }} aria-label="Edit component">
-      <div style={{ fontWeight: 600 }}>Edit component</div>
+      <div className="rb-drawer-head"><strong>Edit component</strong><button type="button" className="rb-x" aria-label="Close without saving" title="Close without saving" onClick={onCancel}>×</button></div>
       {preview && <div className="rb-prev" aria-label="Preview"><div className="rb-prev-in">{preview(b)}</div></div>}
       {"title" in b && <label className="stack" style={{ gap: 2, fontSize: 13 }}>{b.type === "chart" || b.type === "top" ? "Chart title" : b.type === "key" ? "Key number title" : b.type === "observation" ? "Observation title" : "Title"}<input aria-label="Title" value={title} onChange={(e) => upd({ title: e.target.value } as Partial<Block>)} /></label>}
 
@@ -556,19 +610,11 @@ export function ComponentEditor({ block, c, onSave, onCancel, preview, onDraft }
         return <>
           <Check label="Add the same months a year earlier" on={!!b.lastYear} disabled={!!b.split} set={(v) => upd({ lastYear: v })} />
           <Sec title="Split by account (instead of the series below)"><select aria-label="Split by account" value={b.split || ""} onChange={(e) => upd({ split: (e.target.value || undefined) as TopGroup | undefined })}><option value="">No: show the series</option>{TOP_GROUPS.filter(([g]) => ["income", "cos", "expense", "other"].includes(g)).map(([g, l]) => <option key={g} value={g}>{l}: the five biggest and the rest</option>)}</select></Sec>
-          <Sec title={`Series (${b.measures.length} of ${MEASURES.length} selected)`}>
-            <div style={{ maxHeight: 190, overflowY: "auto" }} className="stack">
-              {MEASURES.map((m) => <Check key={m.id} label={m.label} on={b.measures.includes(m.id)} disabled={!!unit && m.unit !== unit && !b.measures.includes(m.id)} set={(v) => upd({ measures: v ? [...b.measures, m.id] : b.measures.length > 1 ? b.measures.filter((x) => x !== m.id) : b.measures })} />)}
-            </div>
-            <span className="muted" style={{ fontSize: 12 }}>Measures of one kind (money, or percentages) go on one chart.</span>
-          </Sec>
+          {!b.split && <SeriesList b={b} P={P} unit={unit} upd={upd} />}
           <Sec title="Frequency of results"><select aria-label="Frequency" value={b.freq || "month"} onChange={(e) => upd({ freq: e.target.value as "month" | "quarter" | "year", previous: b.previous ?? b.months })}><option value="month">Month</option><option value="quarter">Quarter</option><option value="year">Year</option></select></Sec>
           <Sec title="Date range"><label style={{ fontSize: 13 }}>Show the previous <input type="number" min={1} max={60} aria-label="Previous periods" value={b.freq ? b.previous ?? 13 : b.months} onChange={(e) => upd({ freq: b.freq || "month", previous: Math.max(1, Math.min(60, Number(e.target.value) || 13)) })} style={{ width: 64 }} /> {b.freq === "year" ? "years" : b.freq === "quarter" ? "quarters" : "months"}</label></Sec>
-          <Sec title="Colours">
-            {b.measures.map((id, k) => <Swatch key={id} label={measureById(id)?.label || id} value={o.colors?.[k]} fallback={P[k % P.length]} set={(v) => { const cs = b.measures.map((_, i) => o.colors?.[i] || ""); cs[k] = v || ""; setO({ colors: cs.some(Boolean) ? cs : undefined }); }} />)}
-          </Sec>
           <Sec title="Options">
-            <Check label="Show as bars" on={!!b.bars} set={(v) => upd({ bars: v })} />
+            <Check label="Show every series as bars" on={!!b.bars && !o.types} set={(v) => upd({ bars: v, opts: { ...o, types: undefined } })} />
             <Check label="Highlight the current period" on={!!o.highlight} set={(v) => setO({ highlight: v })} />
             <Check label="Trim periods without results" on={!!o.trim} set={(v) => setO({ trim: v })} />
             <Check label="Stack results" on={!!o.stack} set={(v) => setO({ stack: v })} />
@@ -630,7 +676,7 @@ export function ComponentEditor({ block, c, onSave, onCancel, preview, onDraft }
         <p className="muted" style={{ margin: 0, fontSize: 12 }}>Type a comment against each account straight on the report.</p>
       </>}
 
-      <div style={{ display: "flex", gap: 8 }}><button type="button" className="btn primary" onClick={() => onSave(b)}>Save changes</button><button type="button" className="btn" onClick={onCancel}>Cancel</button></div>
+      <div className="rb-drawer-foot"><button type="button" className="btn primary" onClick={() => onSave(b)}>Save changes</button><button type="button" className="btn" onClick={onCancel}>Cancel</button></div>
     </div>
   );
 }
