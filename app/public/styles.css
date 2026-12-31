@@ -4710,7 +4710,7 @@ div.adv-empty p { margin: 0; }
 /* the page under it: flat grey like Work, purple where Work is navy */
 html[data-sheet][data-advisory]:not([data-work]) body { background: #E7EBF0; }
 :root[data-theme="dark"][data-sheet][data-advisory]:not([data-work]) body { background: #0b1522; }
-html[data-advisory] .page:not(.home) table thead th, html[data-advisory] .page table.grid thead th { background: var(--adv-deep); border-color: var(--adv-deep); color: #fff; }
+html[data-advisory] .page:not(.home) table:not(.rp table) thead th, html[data-advisory] .page table.grid:not(.rp table) thead th { background: var(--adv-deep); border-color: var(--adv-deep); color: #fff; }
 html[data-advisory] .page table.grid thead th a, html[data-advisory] .page table.grid thead th button { color: #fff; }
 html[data-advisory] .btn.primary:not(.topbar-icon) { background: var(--adv-deep); border-color: var(--adv-deep); }
 html[data-advisory] .chip:not(.blue) { background: color-mix(in srgb, var(--adv-deep) 8%, transparent); border-color: transparent; }
@@ -4778,8 +4778,9 @@ html[data-pflat]:not([data-work]):not([data-advisory]) :is(.page, .plan, .split-
 }
 @media (prefers-reduced-motion: reduce) { .band-slot .page-tabs, .band-slot .band-default, .adv-band { animation: none !important; } }
 /* V35.4: every table heading in Advisory is dark purple, whatever the table's own classes */
-html[data-advisory] table thead th, html[data-advisory] table.grid thead th, html[data-advisory] .adv-table thead th { background: var(--adv-deep) !important; border-color: var(--adv-deep) !important; color: #fff; }
-html[data-advisory] table thead th a, html[data-advisory] table thead th button { color: #fff; }
+/* report pages keep their own table look */
+html[data-advisory] table:not(.rp table) thead th, html[data-advisory] table.grid:not(.rp table) thead th, html[data-advisory] .adv-table thead th { background: var(--adv-deep) !important; border-color: var(--adv-deep) !important; color: #fff; }
+html[data-advisory] table:not(.rp table) thead th a, html[data-advisory] table:not(.rp table) thead th button { color: #fff; }
 
 /* V35.12: no transitions or animations on the menus, anywhere. The top bar and the white line under it change instantly
    between pages, sections and workspaces: no morphing, no dropping in or out, no fading, no colour crossfade and no hover
