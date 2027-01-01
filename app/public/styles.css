@@ -3942,7 +3942,13 @@ section[aria-labelledby="soon-h"] .home-date { background: var(--pill-bg); borde
   background: color-mix(in srgb, var(--surface) 92%, transparent); border: 1px solid var(--line); border-radius: 999px; box-shadow: 0 8px 28px rgba(20, 90, 150, 0.12); }
 .work-client .wc-name { font-size: 18px; font-weight: 700; white-space: nowrap; margin: 0; color: var(--ink); }
 .work-client .wc-pick input { height: 34px; }
-.work-client .wc-show { font-size: 13px; white-space: nowrap; }
+.wc-crumb { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; }
+.wc-crumb > span:not([aria-hidden]) { font-weight: 600; }
+.wc-tab { color: var(--ink); }
+.wc-tools .paper-tool { position: relative; gap: 6px; }
+.wc-tools .paper-tool[aria-current="page"] { border-color: var(--ink); font-weight: 700; }
+.wc-count { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: var(--chip-bg, #e8ebf1); color: var(--ink); font-size: 11px; font-weight: 700; line-height: 1; }
+.wc-count.late { background: #d92d3a; color: #fff; }
 .wc-focus { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--btn-line); background: var(--pill-bg, var(--surface)); color: var(--ink); font: inherit; font-size: 15px; font-weight: 700; white-space: nowrap; cursor: pointer; }
 .wc-focus.on { border-color: var(--ink); background: var(--surface); }
 .wc-focus:hover { border-color: var(--ink-2); }
@@ -4123,7 +4129,7 @@ html[data-work] .work-client .chip, html[data-work] .paper-top .chip:not(.blue) 
    reports) and the client strip or document banner sits exactly under it and stays there while the page scrolls */
 @media (min-width: 721px) {
   html[data-work] .topbar.mode-work, html[data-work] .topbar.mode-work.scrolls { position: sticky; top: 0; min-height: 68px; box-sizing: border-box; }
-  html[data-work] .work-client.paper-top { top: 68px; }
+  html[data-work] .work-client.paper-top, html[data-advisory] .work-client.paper-top { top: 68px; }
   html[data-work] .paper-page .paper-top:not(.work-client) { top: 68px; margin-top: 0; }
   html[data-work] .paper-page { padding-top: 0; }
 }
@@ -4139,7 +4145,7 @@ html[data-work] .work-client .chip, html[data-work] .paper-top .chip:not(.blue) 
    bar, which was pushing the working papers and tax banners 7px to the left), and the icon and name always start in
    the same place */
 @media (min-width: 721px) {
-  html[data-work] .work-client.paper-top, html[data-work] .paper-page .paper-top:not(.work-client), html[data-work] .tax-page .paper-top {
+  html[data-work] .work-client.paper-top, html[data-advisory] .work-client.paper-top, html[data-work] .paper-page .paper-top:not(.work-client), html[data-work] .tax-page .paper-top {
     box-sizing: border-box; height: 56px; min-height: 56px; flex-wrap: nowrap; padding: 0 28px; align-items: center; overflow: hidden; }
   html[data-work] .paper-page .paper-top:not(.work-client) { width: calc(100vw - var(--sb, 0px)); max-width: none; margin-left: calc(50% - (100vw - var(--sb, 0px)) / 2); margin-right: 0; }
   html[data-work] .paper-top .paper-top-icon { flex: none; width: 38px; height: 38px; margin: 0; }
@@ -6139,7 +6145,7 @@ html .seg button[aria-pressed="true"] { background: var(--surface); color: var(-
   html[data-rail] .topbar .profile-btn, html[data-rail] .topbar .avatar { width: 28px; height: 28px; }
   html[data-rail] .band-slot, html[data-rail] .adv-band, html[data-rail][data-pflat]:not([data-work]):not([data-advisory]) .band-slot,
   html[data-rail][data-pflat]:not([data-work]):not([data-advisory]) .page-tabs { top: 28px !important; }
-  html[data-rail][data-work] .work-client.paper-top, html[data-rail][data-work] .paper-page .paper-top:not(.work-client),
+  html[data-rail][data-work] .work-client.paper-top, html[data-rail][data-advisory] .work-client.paper-top, html[data-rail][data-work] .paper-page .paper-top:not(.work-client),
   html[data-rail] .practice-strip.paper-top, html[data-rail][data-advisory] .paper-top:not(.work-client) { top: 28px; }
 }
 .ap-stage.ap-has-rail { display: block; }
@@ -6248,7 +6254,7 @@ html .seg button[aria-pressed="true"] { background: var(--surface); color: var(-
   html[data-rail] .topbar .profile-btn, html[data-rail] .topbar .ap-avatar, html[data-rail] .topbar .avatar { width: 24px !important; height: 24px !important; min-width: 24px !important; font-size: 10px; }
   html[data-rail] .band-slot, html[data-rail] .adv-band, html[data-rail][data-pflat]:not([data-work]):not([data-advisory]) .band-slot,
   html[data-rail][data-pflat]:not([data-work]):not([data-advisory]) .page-tabs { top: 40px !important; }
-  html[data-rail][data-work] .work-client.paper-top, html[data-rail][data-work] .paper-page .paper-top:not(.work-client),
+  html[data-rail][data-work] .work-client.paper-top, html[data-rail][data-advisory] .work-client.paper-top, html[data-rail][data-work] .paper-page .paper-top:not(.work-client),
   html[data-rail] .practice-strip.paper-top, html[data-rail][data-advisory] .paper-top:not(.work-client) { top: 40px; }
 
   /* the rail */

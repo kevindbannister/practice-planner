@@ -3,10 +3,12 @@
 // anything that belongs to a client shows that client, and the menu then opens that client's page in every section
 // (in Work and Advisory) until "× All clients" or a section's list.
 import { useEffect, useState } from "react";
-import { fmtDate } from "../lib/domain";
+import { fmtDate, todayIso } from "../lib/domain";
+import { serviceSlot } from "../lib/serviceColour";
+import { useXeroLinks } from "./XeroSettings";
 import { useData, useIndex } from "./data";
 import { Icon, MoreMenu, href } from "./bits";
-import { FOCUS_SECTIONS, focusSection } from "../lib/workFocus";
+import { FOCUS_SECTIONS, countBySection, crumbOf, focusSection } from "../lib/workFocus";
 
 /** Pages whose second part is a client key. */
 const CLIENT_PAGES = new Set(["clients", "papers", "tax", "reporting", "advisory", "taxplan"]);
@@ -116,6 +118,11 @@ export function WorkClientBar({ section }: { section: string; routeKey?: string 
   // a section's list shows every client: arriving on one with a client chosen means every client again
   const onList = !!key && !!focusSection(hashParts(), key);
   useEffect(() => { if (onList) clearWorkClient(); }, [onList]);
+  const { tenantFor } = useXeroLinks();
+  // the chosen client's open jobs, counted by the section each is done in
+  const today = todayIso();
+  const counts = countBySection(c ? (idx.openJobs as { ClientKey?: unknown; ServiceKey?: string; Deadline?: string }[])
+    .filter((j) => j.ClientKey === c.Key).map((j) => ({ family: serviceSlot(j.ServiceKey), late: !!j.Deadline && j.Deadline < today })) : []);
 
   // back to every client, in the same section (its list), or the workspace's overview elsewhere
   const overview = () => {
@@ -144,23 +151,29 @@ export function WorkClientBar({ section }: { section: string; routeKey?: string 
   );
 
   // on every page in Work (a client's working papers and tax return have this banner of their own, so it isn't shown twice)
-  if (fromRoute && (section === "papers" || section === "tax")) return null;
+  // (and so has a client's Reporting page, once the client is linked to Xero)
+  if (fromRoute && (section === "papers" || section === "tax" || (section === "reporting" && !!tenantFor(fromRoute)))) return null;
 
-  const tools: [string, string][] = advisory
-    ? [["Reports", to("reporting")], ["Freedom Plan", to("advisory")], ["Tax planning", to("taxplan")]]
-    : [["Working papers", to("papers")], ["Tax", to("tax")], ["Payroll", to("payroll")], ["Co Sec", to("cosec")]];
-  const other: [string, string][] = advisory
-    ? [["Working papers", to("papers")], ["Tax", to("tax")], ["Payroll", to("payroll")], ["Co Sec", to("cosec")]]
-    : [["Reports", to("reporting")], ["Freedom Plan", to("advisory")], ["Tax planning", to("taxplan")]];
+  const WORK: [string, string][] = [["papers", "Working papers"], ["tax", "Tax"], ["payroll", "Payroll"], ["cosec", "Co Sec"]];
+  const ADVISORY: [string, string][] = [["reporting", "Reports"], ["advisory", "Freedom Plan"], ["taxplan", "Tax planning"]];
+  const tools = advisory ? ADVISORY : WORK;
+  const other = advisory ? WORK : ADVISORY;
+  const trail = crumbOf(hashParts(), advisory ? "Advisory" : "Work");
+  const badge = (k: string) => {
+    const n = counts[k];
+    if (!n) return null;
+    return <span className={`wc-count${n.late ? " late" : ""}`} aria-label={`${n.open} open${n.late ? `, ${n.late} late` : ""}`}>{n.open}</span>;
+  };
 
   return (
     <header className="paper-top work-client" aria-label="Whose work is showing">
-      <span className="wc-show muted">Showing</span>
+      <nav className="wc-crumb muted" aria-label="Where you are"><span>{trail.mode}</span>{trail.section && <><span aria-hidden="true">›</span><span>{trail.section}</span></>}<span aria-hidden="true">›</span></nav>
       {picking ? picker : (
         <button type="button" className={`wc-focus${c ? " on" : ""}`} aria-haspopup="true" onClick={() => setPicking(true)} title={c ? "Show another client" : "Show one client"}>
           {c ? c.Title : "All clients"}<Icon name="down" size={14} />
         </button>
       )}
+      {trail.tab && !picking && <span className="wc-crumb wc-tab muted"><span aria-hidden="true">›</span>{trail.tab}</span>}
       {c && !picking && <button type="button" className="btn small wc-all" onClick={overview} title="Show every client again">× All clients</button>}
       {picking && c && <button type="button" className="btn small" onClick={() => setPicking(false)}>Cancel</button>}
       {!c && !picking && <span className="wc-note muted lg-only">Every client. Open anything that belongs to a client to show just theirs.</span>}
@@ -170,11 +183,12 @@ export function WorkClientBar({ section }: { section: string; routeKey?: string 
           {c.YearEnd && <span className="chip lg-only">Year end: {fmtDate(`2000-${c.YearEnd}`, { year: false })}</span>}
           <a className="chip blue chip-fixed" href={href("clients", c.Key)}>Client page</a>
           <div className="paper-tools wc-tools">
-            {tools.map(([label, to2]) => <a key={label} className="btn small paper-tool" href={to2}>{label}</a>)}
+            {tools.map(([k, label]) => <a key={k} className="btn small paper-tool" href={to(k)} aria-current={k === section ? "page" : undefined}
+              title={counts[k] ? `${counts[k].open} open job${counts[k].open === 1 ? "" : "s"}${counts[k].late ? `, ${counts[k].late} late` : ""}` : undefined}>{label}{badge(k)}</a>)}
             <MoreMenu className="wc-more" label="Go to" items={[
-              ...tools.map(([label, h]) => ({ label, href: h })),
+              ...tools.map(([k, label]) => ({ label: counts[k] ? `${label} (${counts[k].open})` : label, href: to(k), current: k === section })),
               "sep",
-              ...other.map(([label, h]) => ({ label, href: h })),
+              ...other.map(([k, label]) => ({ label: counts[k] ? `${label} (${counts[k].open})` : label, href: to(k) })),
               "sep",
               { label: "Client page", icon: "user", href: href("clients", c.Key) },
               { label: "Show another client", onClick: () => setPicking(true) },

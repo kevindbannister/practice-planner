@@ -121,13 +121,16 @@ export function ReportingPage() {
   if (!client || !linked) {
     return (
       <div className="page">
-        <div className="page-head"><div><h1>Reporting</h1><p className="muted" style={{ margin: "4px 0 0" }}>Choose a client to see their figures from Xero.</p></div></div>
-        <div className="row-wrap">
-          <select aria-label="Client" value={clientKey} onChange={(e) => { window.location.hash = href("reporting", e.target.value, tool); }}>
-            <option value="">Choose a client…</option>
-            {clients.map((c) => <option key={c.Key} value={c.Key}>{c.Title}</option>)}
-          </select>
-        </div>
+        <div className="page-head"><div><h1>Reporting</h1><p className="muted" style={{ margin: "4px 0 0" }}>{client ? `${client.Title}'s figures come from Xero.` : "Open a client to see their figures from Xero."}</p></div></div>
+        {/* one client picker per page: the strip above has it; here, only the clients linked to Xero, to open one */}
+        {!clientKey && clients.length > 0 && (
+          <div className="row-wrap">
+            <select aria-label="Open a client linked to Xero" value="" onChange={(e) => { window.location.hash = href("reporting", e.target.value, tool); }}>
+              <option value="">Open a client linked to Xero…</option>
+              {clients.map((c) => <option key={c.Key} value={c.Key}>{c.Title}</option>)}
+            </select>
+          </div>
+        )}
         {connected && clients.length > 0 && <SchedulesPanel clients={clients.map((c) => ({ Key: c.Key, Title: String(c.Title), tenant: tenantFor(c.Key)! }))} />}
         {connected && clients.length > 0 && <FiguresPanel clients={clients.map((c) => ({ Key: c.Key, Title: String(c.Title), tenant: tenantFor(c.Key)! }))} />}
         {!connected && <div className="alert amber"><strong>Xero isn't connected</strong><span>Connect Xero in Settings › Xero, then link each client, and the reports fill from it.</span></div>}

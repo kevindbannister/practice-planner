@@ -30,7 +30,6 @@ import { useChaseCount } from "./chaseCount";
 import { SettingsTabs } from "./SettingsTabs";
 import { setBandSlot, setStripSlot, usePracticeLayout } from "./StripSlot";
 import { RecentBar, SideResizer, UnfoldSide } from "./RailExtras";
-import { AdvisoryLine } from "./AdvisoryLine";
 import { AppearanceSync, devicePersonal, useSavePersonal } from "./appearanceKit";
 import { InvoiceStageTidy } from "./InvoiceStageTidy";
 import { CtFirstYearSync } from "./CtFirstYearSync";
@@ -426,11 +425,6 @@ function TopBar({ section, routeKey, demo, ready, scrolls = false }: { section: 
     {ready && wide && !bandHidden && !sideList && !work && !advisory && (
       <div className="band-slot" ref={setBandSlot}>
         <div className="band-default"><span className="page-tabs-name"><Icon name={ICONS[section] || "home"} size={20} />{section === "" || section === "home" ? "Home" : (ICON_TITLES[section] || phoneMods.label(section))}</span></div>
-      </div>
-    )}
-    {ready && wide && !bandHidden && advisory && (
-      <div className="adv-band">
-        <AdvisoryLine section={section} icon={ICONS[section] || "chart"} title={section === WORKSPACES.advisory.homeSection ? WORKSPACES.advisory.homeLabel : phoneMods.label(section)} />
       </div>
     )}
     {(work || advisory) && ready && <div className="work-strip"><WorkClientBar section={section} routeKey={routeKey} /></div>}
