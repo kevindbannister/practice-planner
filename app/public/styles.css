@@ -6247,6 +6247,8 @@ html .seg button[aria-pressed="true"] { background: var(--surface); color: var(-
 
   /* the rail */
   html[data-rail] .lrail { top: 40px; bottom: 6px; left: 6px; width: 60px; padding: 10px 0 8px; gap: 4px; border-radius: 8px; }
+  /* Work and Advisory: the rail is as dark as the top bar, so it stands clear of it, as it does at the side and bottom */
+  html[data-rail] .lrail.lrail-work, html[data-rail] .lrail.lrail-advisory { margin-top: 6px; }
   .lrail .lrail-item, .lrail.lrail-practice .lrail-item { width: 60px; padding: 0 0 4px; gap: 5px; font-size: 10px; line-height: 1.15; border-radius: 0; background: transparent !important; }
   .lrail .lrail-ic { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; flex: none; }
   .lrail .lrail-ic svg { width: 18px; height: 18px; }

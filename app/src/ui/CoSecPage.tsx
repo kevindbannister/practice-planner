@@ -468,16 +468,16 @@ function FilingDetail({ txKey }: { txKey: string }) {
           <dt>Company</dt><dd><a href={href("cosec", "company", String(tx.ClientKey))}>{nameOfClient(k.data, tx.ClientKey)}</a></dd>
           <dt>Reference</dt><dd>{String(tx.Ref)}</dd>
           <dt>Transaction</dt><dd>{form} · {String(tx.Title)}</dd>
-          {String(tx.Before) && <><dt>Previous</dt><dd>{String(tx.Before)}</dd></>}
+          {tx.Before ? <><dt>Previous</dt><dd>{String(tx.Before)}</dd></> : null}
           <dt>Proposed</dt><dd>{String(tx.After)}</dd>
           <dt>Source</dt><dd>{SOURCE_LABEL[String(tx.Source)] || String(tx.Source)}</dd>
           <dt>Changed by</dt><dd>{String(tx.CreatedBy) || "System"}</dd>
           <dt>Change date</dt><dd>{String(tx.Created).slice(0, 16).replace("T", " ")}</dd>
           <dt>Assigned to</dt><dd>{String(tx.Assignee) || "Nobody yet"}</dd>
-          {String(tx.Clarification) && <><dt>Question</dt><dd>{String(tx.Clarification)}</dd></>}
-          {String(tx.RejectReason) && <><dt>Rejected because</dt><dd>{String(tx.RejectReason)}</dd></>}
-          {String(tx.GatewayRef) && <><dt>Gateway reference</dt><dd>{String(tx.GatewayRef)}</dd></>}
-          {String(tx.ChRef) && <><dt>Companies House reference</dt><dd>{String(tx.ChRef)}</dd></>}
+          {tx.Clarification ? <><dt>Question</dt><dd>{String(tx.Clarification)}</dd></> : null}
+          {tx.RejectReason ? <><dt>Rejected because</dt><dd>{String(tx.RejectReason)}</dd></> : null}
+          {tx.GatewayRef ? <><dt>Gateway reference</dt><dd>{String(tx.GatewayRef)}</dd></> : null}
+          {tx.ChRef ? <><dt>Companies House reference</dt><dd>{String(tx.ChRef)}</dd></> : null}
         </dl>
       </section>
 
