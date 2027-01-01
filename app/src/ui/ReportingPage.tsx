@@ -8,6 +8,7 @@ import { useData } from "./data";
 import { KpiExplorer } from "./ReportingExplorer";
 import { CashFlowScreen, GoalseekScreen, GrowthScreen, TrendScreen } from "./ReportingAnalysis";
 import { ReportsScreen } from "./ReportingReports";
+import { SchedulesPanel } from "./ReportingSchedules";
 import { ReportingSettings } from "./ReportingSettings";
 import { AgedScreen } from "./ReportingAged";
 import { Profitability } from "./ReportingProfitability";
@@ -127,6 +128,7 @@ export function ReportingPage() {
             {clients.map((c) => <option key={c.Key} value={c.Key}>{c.Title}</option>)}
           </select>
         </div>
+        {connected && clients.length > 0 && <SchedulesPanel clients={clients.map((c) => ({ Key: c.Key, Title: String(c.Title), tenant: tenantFor(c.Key)! }))} />}
         {connected && clients.length > 0 && <FiguresPanel clients={clients.map((c) => ({ Key: c.Key, Title: String(c.Title), tenant: tenantFor(c.Key)! }))} />}
         {!connected && <div className="alert amber"><strong>Xero isn't connected</strong><span>Connect Xero in Settings › Xero, then link each client, and the reports fill from it.</span></div>}
         {connected && !clients.length && <div className="alert amber"><strong>No clients are linked to Xero yet</strong><span>Link a client's Xero organisation in Settings › Xero.</span></div>}

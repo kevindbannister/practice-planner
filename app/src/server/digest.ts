@@ -7,6 +7,7 @@ import { screening } from "../lib/amlScreening";
 import { isOpen } from "../lib/domain";
 import { readOnboardingSettings } from "../lib/onboarding";
 import { Row } from "../lib/schema";
+import { dueReports, endMonthOf, periodName, readSchedules } from "../lib/reportSchedule";
 
 const str = (v: unknown): string => (v === undefined || v === null ? "" : String(v));
 const same = (a: unknown, b: unknown) => str(a).trim().toLowerCase() === str(b).trim().toLowerCase() && str(a).trim() !== "";
@@ -95,6 +96,10 @@ export function digestFor(p: DigestPerson, d: DigestData, today: string): Digest
     for (const l of v.lines.slice(0, 5)) alerts.push(`${str(c.Title)}: ${l}`);
   }
   if (alerts.length) sections.push(section("kpi", `Client KPI alerts (${alerts.length})`, alerts.map(note)));
+  // scheduled reports whose day has come: the drafts are made in the planner (Reporting), where the figures can be read from Xero
+  const endFor = (k: string) => endMonthOf(d.clients.find((c) => c.Key === k)?.YearEnd);
+  const ready = readSchedules(d.settings).flatMap((s) => dueReports(s, today, endFor)).filter((r) => keys.has(r.clientKey));
+  if (ready.length) sections.push(section("reports", `Reports ready to make (${ready.length})`, ready.map((r): DigestRow => ({ client: nameOf(r.clientKey), clientKey: r.clientKey, what: `${r.schedule.name}, ${periodName(r.schedule.kind, r.period)}: open Reporting to make the draft`, chip: r.due < today ? `due ${day(r.due)}` : "due today", tone: "soon" }))));
   // looking further ahead: not counted as something to do today
   if (later.length) sections.push(section("month", `Coming up in the next 30 days (${later.length})`, later.map(jobRow), 12));
   const count = sections.filter((x) => x.key !== "month").reduce((n, x) => n + x.rows.length + x.more, 0);

@@ -61,3 +61,12 @@ test("the email's HTML is laid out like the app, links clients back to it, and s
   assert.match(none.html, /Nothing is overdue or due in the next 30 days/);
   assert.ok(!/Open Xproflow<\/a>/.test(none.html), "no button without a real https address");
 });
+
+test("scheduled reports whose day has come appear in the morning email of the client's manager", () => {
+  const sch = { Key: "report.schedule.a", Value: JSON.stringify({ id: "a", name: "Monthly pack", template: "b:Monthly report, modern", kind: "month", clients: ["C1", "C2"], day: 3, on: true }) };
+  const d = digestFor({ name: "Kevin", role: "staff", email: "k@x.uk" }, { ...base, settings: [sch] } as never, "2026-12-03");
+  const sec = d.sections.find((s) => s.key === "reports")!;
+  assert.deepEqual(sec.items, ["Acme Ltd: Monthly pack, November 2026: open Reporting to make the draft (due today)"]);
+  const early = digestFor({ name: "Kevin", role: "staff", email: "k@x.uk" }, { ...base, settings: [sch] } as never, "2026-12-02");
+  assert.equal(early.sections.find((s) => s.key === "reports"), undefined);
+});

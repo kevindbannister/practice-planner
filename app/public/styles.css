@@ -9760,3 +9760,7 @@ html[data-look3] #root .sh-bar i { border-radius: 3px !important; background: va
 .rb-aidraft span { flex: 1; }
 .rb-aidraft .btn { padding: 2px 8px; font-size: 12px; }
 .rb-problem { color: var(--danger, #b42318); font-size: 13px; }
+
+/* scheduled reports */
+.rb-schedform { padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
+.rb-schedclients { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 4px 12px; max-height: 220px; overflow: auto; }
