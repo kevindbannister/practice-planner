@@ -12,9 +12,10 @@ const { createBranding, BrandingError } = require("./branding.js");
 const { createGdpr, GdprError } = require("./gdpr.js");
 const { createOffers, OfferError } = require("./offers.js");
 const { createReminders, ReminderError } = require("./reminders.js");
+const { createReports, ReportError } = require("./reports.js");
 const { ServiceError } = require("./service.js");
 
-const asServiceError = (e) => ((e instanceof ChangeError || e instanceof DocError || e instanceof SignError || e instanceof IdError || e instanceof RequestError || e instanceof ReminderError || e instanceof MessageError || e instanceof BrandingError || e instanceof GdprError) ? new ServiceError(e.status, e.code, e.message) : e);
+const asServiceError = (e) => ((e instanceof ChangeError || e instanceof DocError || e instanceof SignError || e instanceof IdError || e instanceof RequestError || e instanceof ReminderError || e instanceof MessageError || e instanceof ReportError || e instanceof BrandingError || e instanceof GdprError) ? new ServiceError(e.status, e.code, e.message) : e);
 const wrap = (fn) => async (...a) => { try { return await fn(...a); } catch (e) { throw asServiceError(e); } };
 
 function modules(parts, ctx) {
@@ -34,14 +35,16 @@ function modules(parts, ctx) {
   const branding = parts.branding;
   const gdpr = createGdpr({ audit: parts.audit, files: parts.files, now: ctx.now });
   const messages = createMessages({ ...common, portalUrl, notifyEmail: ctx.env.PORTAL_NOTIFY_EMAIL || "" });
+  const reports = createReports({ ...common, files: parts.files, portalUrl, notifyEmail: ctx.env.PORTAL_NOTIFY_EMAIL || "" });
   const reminders = createReminders({ ...common, portalUrl, signing, requests, identity, changes });
   const offers = createOffers({ audit: parts.audit, mailer: parts.mailer, now: ctx.now, practiceName: ctx.env.PORTAL_PRACTICE_NAME || "Your accountant", notifyEmail: ctx.env.PORTAL_NOTIFY_EMAIL || "" });
-  const attention = [changes.attention, docs.attention, signing.attention, identity.attention, requests.attention, messages.attention];
+  const attention = [changes.attention, docs.attention, signing.attention, identity.attention, requests.attention, messages.attention, reports.attention];
 
   parts.signing = signing;
   parts.identity = identity;
   parts.requests = requests;
   parts.messages = messages;
+  parts.reports = reports;
   parts.branding = branding;
   parts.reminders = reminders;
   parts.notices = notices;
@@ -112,6 +115,16 @@ function modules(parts, ctx) {
         const attach = (f, t) => docs.upload(store, uploadAccess, user, { title: `${t.subject}: ${f.fileName || "file"}`, category: "From you", fileName: f.fileName, content: f.content, message: `Attached to a message` });
         return path[1] ? messages.replyClient(store, access, user, path[1], body, attach) : messages.start(store, access, user, body, attach);
       }),
+      // GET reports/<business>                      published reports this person may read (+ unread comments)
+      // GET reports/<business>/<id>                 open one: the page, its sections and the comments (marks them read)
+      // POST reports/<business>/<id>/comment        { sectionId?, text }
+      reports: wrap(async ({ store, user, path, method, body }) => {
+        const access = await service.require(store, user, path[0], "documents.view");
+        if (method === "GET" && !path[1]) return reports.listForClient(store, access, user);
+        if (method === "GET" && path[1]) return reports.open(store, access, user, path[1]);
+        if (method === "POST" && path[1] && path[2] === "comment") return reports.comment(store, access, user, path[1], body);
+        throw new ServiceError(404, "not-found", "Not found");
+      }),
       // GET notices/<business>             this person's notifications for the business
       // POST notices/<business>/read       { ids? } mark some (or all) as read
       notices: wrap(async ({ store, user, path, method, body }) => {
@@ -145,6 +158,7 @@ function modules(parts, ctx) {
       branding: wrap(async (store) => branding.overview()),
       "gdpr-export": wrap(async (store, reader, staff, q) => gdpr.exportFor(store, { name: staff }, String(q.userId || ""))),
       messages: wrap(async (store, reader, staff, q) => (q.id ? messages.staffOpen(store, String(q.id)) : { threads: await messages.staffList(store, { clientKey: q.clientKey ? String(q.clientKey) : "", q: q.q ? String(q.q) : "", unread: q.unread === "1" }) })),
+      reports: wrap(async (store, reader, staff, q) => (q.id ? reports.staffOpen(store, String(q.id)) : { reports: await reports.staffList(store, { clientKey: q.clientKey ? String(q.clientKey) : "" }) })),
       requests: wrap(async (store, reader, staff, q) => ({ requests: await requests.list(store, q.clientKey ? String(q.clientKey) : "") })),
       identity: wrap(async (store, reader, staff, q) => ({ items: await identity.list(store, reader, { userId: q.userId ? String(q.userId) : undefined }), kinds: identity.KINDS })),
       signing: wrap(async (store, reader, staff, q) => ({ requests: await signing.staffList(store, String(q.clientKey || "")) })),
@@ -163,6 +177,9 @@ function modules(parts, ctx) {
       "branding-email": wrap(async (store, reader, staff, b) => ({ html: branding.previewEmail(b.branding) })),
       "messages-start": wrap(async (store, reader, staff, b) => messages.staffStart(store, { name: staff }, b, (f, t) => docs.staffAdd(store, { name: staff }, { clientKey: t.clientKey, title: `${t.subject}: ${f.fileName || "file"}`, category: "Other", fileName: f.fileName, content: f.content, publish: true, notify: false, assignedTo: t.assignedTo || [], message: "Attached to a message" }, portalUrl()))),
       "messages-reply": wrap(async (store, reader, staff, b) => messages.staffReply(store, { name: staff }, b.id, b, async (f, t) => (await docs.staffAdd(store, { name: staff }, { clientKey: t.clientKey, title: `${t.subject}: ${f.fileName || "file"}`, category: "Other", fileName: f.fileName, content: f.content, publish: true, notify: false, assignedTo: t.assignedTo || [], message: "Attached to a message" }, portalUrl())))),
+      "reports-publish": wrap(async (store, reader, staff, b) => reports.publish(store, { name: staff }, b)),
+      "reports-withdraw": wrap(async (store, reader, staff, b) => reports.withdraw(store, { name: staff }, b.id)),
+      "reports-reply": wrap(async (store, reader, staff, b) => reports.staffReply(store, { name: staff }, b.id, b)),
       "requests-create": wrap(async (store, reader, staff, b) => ({ request: await requests.create(store, { name: staff }, b) })),
       "requests-reply": wrap(async (store, reader, staff, b) => ({ request: await requests.reply(store, { name: staff }, b.id, b) })),
       "requests-complete": wrap(async (store, reader, staff, b) => ({ request: await requests.setStatus(store, { name: staff }, b.id, "complete") })),

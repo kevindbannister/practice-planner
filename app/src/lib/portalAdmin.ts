@@ -35,6 +35,9 @@ export type ProposalLinkInput = { proposalKey: string; ref: string; version: num
 export type ProposalAnswer = { id: string; proposalKey: string; ref: string; version: number; bodyHash: string; decision: "accept" | "decline"; name: string; optional: string[]; reason: string; at: string; ip: string; ua: string; consentVersion: number; consentText: string };
 export type ProposalLinkInfo = { id: string; version: number; status: "open" | "accepted" | "declined" | "revoked" | "expired"; createdAt: string; createdBy: string; expiresAt: string; viewedAt: string; lastViewedAt?: string; viewCount?: number; to: string; answeredAt: string };
 
+export type StaffReport = { id: string; clientKey: string; plannerId: string; title: string; period: string; publishedAt: string; version: number; sections: { id: string; title: string }[]; comments: number; lastAt: string; unread: boolean; status: "published" | "withdrawn" };
+export type ReportComment = { id: string; at: string; from: "client" | "staff"; name: string; sectionId: string; text: string };
+
 export class PortalAdminError extends Error {
   constructor(public code: string, message: string, public status = 0) {
     super(message);
@@ -171,6 +174,12 @@ export class PortalAdminApi {
   openThread(id: string): Promise<{ thread: StaffThread; messages: StaffMsg[] }> { return this.call("GET", `messages?id=${encodeURIComponent(id)}`); }
   startThread(b: { clientKey: string; subject: string; text: string; assignedTo: string[]; notify: boolean; files: Files }): Promise<{ thread: StaffThread; messages: StaffMsg[]; told: number }> { return this.call("POST", "messages-start", b); }
   replyThread(id: string, b: { text: string; notify: boolean; files: Files }): Promise<{ thread: StaffThread; messages: StaffMsg[]; told: number }> { return this.call("POST", "messages-reply", { id, ...b }); }
+  // reports published online (api/portal/lib/reports.js)
+  async reports(clientKey: string): Promise<StaffReport[]> { return (await this.call("GET", `reports?clientKey=${encodeURIComponent(clientKey)}`)).reports; }
+  openReport(id: string): Promise<{ report: StaffReport; comments: ReportComment[] }> { return this.call("GET", `reports?id=${encodeURIComponent(id)}`); }
+  publishReport(b: { clientKey: string; reportId: string; title: string; period: string; html: string; sections: { id: string; title: string }[]; notify: boolean }): Promise<{ report: StaffReport; told: number }> { return this.call("POST", "reports-publish", b); }
+  withdrawReport(id: string) { return this.call("POST", "reports-withdraw", { id }); }
+  replyReport(id: string, b: { sectionId: string; text: string; notify: boolean }): Promise<{ report: StaffReport; comments: ReportComment[]; told: number }> { return this.call("POST", "reports-reply", { id, ...b }); }
   branding(): Promise<BrandingOverview> { return this.call("GET", "branding"); }
   saveBranding(branding: StaffBranding): Promise<BrandingOverview> { return this.call("POST", "branding-save", { branding }); }
   resetBranding(): Promise<BrandingOverview> { return this.call("POST", "branding-reset", {}); }

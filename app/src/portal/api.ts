@@ -31,6 +31,8 @@ export type InfoRequest = { id: string; title: string; details: string; dueDate:
 export type Notice = { id: string; text: string; link: string; at: string; read: boolean };
 
 export type MsgThread = { id: string; subject: string; createdAt: string; lastAt: string; lastFrom: "client" | "staff"; preview: string; started: "client" | "staff"; startedBy: string; count: number; unread: boolean };
+export type PxReport = { id: string; title: string; period: string; publishedAt: string; version: number; sections: { id: string; title: string }[]; comments: number; lastAt: string; unread: boolean };
+export type PxComment = { id: string; at: string; from: "client" | "staff"; name: string; sectionId: string; text: string };
 export type Msg = { id: string; at: string; from: "client" | "staff"; name: string; text: string; docs: { id: string; title: string }[] };
 
 export class PortalClient {
@@ -81,6 +83,9 @@ export class PortalClient {
   declineSigning = (key: string, id: string, reason: string) => this.call<{ request: SignRequest }>("POST", `signing/${encodeURIComponent(key)}/${id}/decline`, { reason });
   infoRequests = (key: string) => this.call<{ requests: InfoRequest[]; canUpload: boolean }>("GET", `requests/${encodeURIComponent(key)}`);
   respondRequest = (key: string, id: string, b: { text: string; files: { fileName: string; content: string }[] }) => this.call<{ request: InfoRequest }>("POST", `requests/${encodeURIComponent(key)}/${id}/respond`, b);
+  reports = (key: string) => this.call<{ reports: PxReport[]; unread: number }>("GET", `reports/${encodeURIComponent(key)}`);
+  openReport = (key: string, id: string) => this.call<{ report: PxReport; html: string; comments: PxComment[] }>("GET", `reports/${encodeURIComponent(key)}/${encodeURIComponent(id)}`);
+  commentReport = (key: string, id: string, b: { sectionId: string; text: string }) => this.call<{ report: PxReport; comments: PxComment[] }>("POST", `reports/${encodeURIComponent(key)}/${encodeURIComponent(id)}/comment`, b);
   messages = (key: string, q = "") => this.call<{ threads: MsgThread[]; unread: number }>("GET", `messages/${encodeURIComponent(key)}${q ? `?q=${encodeURIComponent(q)}` : ""}`);
   openMessage = (key: string, id: string) => this.call<{ thread: MsgThread; messages: Msg[] }>("GET", `messages/${encodeURIComponent(key)}/${id}`);
   startMessage = (key: string, b: { subject: string; text: string; files: { fileName: string; content: string }[] }) => this.call<{ thread: MsgThread; messages: Msg[] }>("POST", `messages/${encodeURIComponent(key)}`, b);

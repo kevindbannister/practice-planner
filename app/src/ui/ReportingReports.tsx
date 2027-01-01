@@ -17,6 +17,8 @@ import { Icon, IconName, href } from "./bits";
 import { readSetting, useData } from "./data";
 import { pdfName, reportPdf, saveBytes } from "./reportPdf";
 import { usePortal } from "./portalKit";
+import { OnlineComments } from "./ReportOnline";
+import type { StaffReport } from "../lib/portalAdmin";
 import { brandOf, readBranding } from "../lib/docBranding";
 import { AgedView, useAgedData } from "./ReportingAged";
 import { workbook, XLSX_TYPE } from "../lib/xlsx";
@@ -464,8 +466,17 @@ function List({ list, tpls, saveTpls, d, busy, error, clientKey, clientName, sav
     try { saveBytes(await makePdf(x), pdfName(clientName, x.name)); } catch { setNote("The PDF couldn't be made. Open the report with View and use Print or save as PDF instead."); }
     setPdf(undefined);
   };
+  // the report online in the portal too, where the client can comment on it; one email either way
+  const [alsoOnline, setAlsoOnline] = useState(true);
+  const [online, setOnline] = useState<StaffReport[]>([]);
+  const [onlineOpen, setOnlineOpen] = useState("");
+  const loadOnline = () => { if (portal.status?.configured) void portal.run((a) => a.reports(clientKey)).then(setOnline, () => undefined); };
+  useEffect(loadOnline, [portal.status?.configured, clientKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const onlineOf = (x: ReportDoc) => online.find((o) => o.plannerId === x.id && o.status === "published");
   const share = async (x: ReportDoc, notify: boolean) => {
     setSharing(""); setPdf({ id: x.id, text: "Making the PDF…" }); setNote("");
+    const web = alsoOnline;
+    let told = -1;
     try {
       const bytes = await makePdf(x);
       if (bytes.length > 9.5 * 1024 * 1024) throw new Error("The PDF is too big for the portal (over 10 MB). Download it and send it another way.");
@@ -473,10 +484,16 @@ function List({ list, tpls, saveTpls, d, busy, error, clientKey, clientName, sav
       let t = ""; for (let i = 0; i < bytes.length; i += 0x8000) t += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
       const cats = await portal.run((a) => a.documents(clientKey));
       const category = cats.categories.find((k) => /report|management|accounts/i.test(k)) || cats.categories.find((k) => /other/i.test(k)) || cats.categories[0] || "Other";
-      await portal.run((a) => a.addDocument({ clientKey, title: x.name, category, fileName: pdfName(clientName, x.name), content: btoa(t), publish: true, notify, assignedTo: [], requiresApproval: false }));
+      await portal.run((a) => a.addDocument({ clientKey, title: x.name, category, fileName: pdfName(clientName, x.name), content: btoa(t), publish: true, notify: notify && !web, assignedTo: [], requiresApproval: false }));
+      if (web) {
+        setPdf({ id: x.id, text: "Publishing it online…" });
+        const html = hideButton(new TextDecoder().decode(await store.graph.download(fileOf(clientKey, x.id))));
+        told = (await portal.run((a) => a.publishReport({ clientKey, reportId: x.id, title: x.name, period: periodWords(x.kind, x.anchor || months[months.length - 1] || ""), html, sections: x.sections.map((s) => ({ id: s.id, title: s.title || "Untitled" })), notify }))).told;
+        loadOnline();
+      }
       // attached Excel files go beside it, without a second email
       for (const f of await attachedExcel(x, store.graph)) await portal.run((a) => a.addDocument({ clientKey, title: `${x.name}: ${f.name.replace(/\.[a-z]+$/i, "")}`, category, fileName: f.name, content: f.content, publish: true, notify: false, assignedTo: [], requiresApproval: false }));
-      setNote(`“${x.name}” is on ${clientName}'s portal under ${category}${notify ? ", and they have been emailed" : ""}.`);
+      setNote(`“${x.name}” is on ${clientName}'s portal under ${category}${web ? ", and online where they can comment on it" : ""}${!notify ? "" : told === 0 ? ". Nobody was emailed: no one at the business has signed in to the portal yet" : told > 0 ? `. ${told === 1 ? "1 person has" : `${told} people have`} been emailed` : ". They have been emailed"}.`);
     } catch (e) { setNote(e instanceof Error && e.message ? e.message : "The report couldn't be put on the portal."); }
     setPdf(undefined);
   };
@@ -504,15 +521,17 @@ function List({ list, tpls, saveTpls, d, busy, error, clientKey, clientName, sav
               : <button type="button" className="btn small" onClick={() => void open(x)}>View</button>}
             {x.status === "published" && <button type="button" className="btn small" disabled={!!pdf} onClick={() => void downloadPdf(x)}>{pdf?.id === x.id && sharing !== x.id ? pdf.text : "Download PDF"}</button>}
             {x.status === "published" && portal.status?.configured && (sharing === x.id
-              ? <><button type="button" className="btn small primary" disabled={!!pdf} onClick={() => void share(x, true)}>Share and email the client</button><button type="button" className="btn small" disabled={!!pdf} onClick={() => void share(x, false)}>Share without an email</button><button type="button" className="btn small" onClick={() => setSharing("")}>Cancel</button></>
+              ? <><button type="button" className="btn small primary" disabled={!!pdf} onClick={() => void share(x, true)}>Share and email the client</button><button type="button" className="btn small" disabled={!!pdf} onClick={() => void share(x, false)}>Share without an email</button><button type="button" className="btn small" onClick={() => setSharing("")}>Cancel</button><label className="row" style={{ gap: 6, fontSize: 13 }}><input type="checkbox" checked={alsoOnline} onChange={(e) => setAlsoOnline(e.target.checked)} />Also online, where they can comment</label></>
               : <button type="button" className="btn small" disabled={!!pdf} title="Put a PDF of this report in the client's portal documents" onClick={() => setSharing(x.id)}>Share on the portal</button>)}
             <button type="button" className="btn small" title="The same layout, one period on, with the commentary cleared" onClick={() => void save([...list, nextCopy(x, new Date().toISOString(), months[months.length - 1] || "")])}>Next period's copy</button>
             <button type="button" className="btn small" onClick={() => void save([...list, copyReport(x, new Date().toISOString())])}>{x.status === "published" ? "Make a draft copy" : "Duplicate"}</button>
             <button type="button" className="btn small" title="Keep this layout, with the commentary cleared, to start other reports from" onClick={() => void saveTpls([...tpls, asTemplate(x, new Date().toISOString())]).then(() => { setTab("templates"); setNote(`Saved “${x.name} template” under Templates.`); })}>Save as template</button>
+            {onlineOf(x) && <button type="button" className={`btn small${onlineOf(x)!.unread ? " primary" : ""}`} aria-expanded={onlineOpen === x.id} onClick={() => setOnlineOpen(onlineOpen === x.id ? "" : x.id)}>Online · {onlineOf(x)!.comments ? `${onlineOf(x)!.comments} comment${onlineOf(x)!.comments === 1 ? "" : "s"}${onlineOf(x)!.unread ? " (new)" : ""}` : "no comments"}</button>}
             {confirm === x.id
               ? <><button type="button" className="btn small danger" onClick={() => { setConfirm(""); void save(list.filter((y) => y.id !== x.id)); }}>Delete it</button><button type="button" className="btn small" onClick={() => setConfirm("")}>Keep</button></>
               : <button type="button" className="btn small" onClick={() => setConfirm(x.id)}>Delete</button>}
           </div>
+          {onlineOpen === x.id && onlineOf(x) && <div style={{ flexBasis: "100%" }}><OnlineComments id={onlineOf(x)!.id} clientName={clientName} onChange={loadOnline} /></div>}
         </div>
       ))}
       {viewing && <PrintViewer name={viewing.name} url={viewing.url} onClose={close} />}

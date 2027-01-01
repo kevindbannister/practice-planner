@@ -147,6 +147,17 @@ Conversations belong to one business and live in the `messages` list (thread rec
 - **Search** covers subjects and message text among conversations the person may see.
 - **History** is kept; nothing is deleted from the portal. The audit trail records that a conversation started or a message was sent (with counts), never the text.
 
+## Reports online, with comments
+
+Staff publish a report from the planner (Reporting › Reports › Share on the portal, with "Also online, where they can comment" ticked). It lives in the `reports` list (report records and comment records); the page itself is kept as a file, one per version. Rules:
+
+- **Who sees what.** The business's administrators and standard users; not restricted users or signatories. Anyone else gets "not found".
+- **The page is shown in a sandboxed frame with no scripts**, and scripts, inline event handlers and `javascript:` links are removed by the server before it is kept and again when it is read.
+- **Comments** are on a section or the whole report, seen by the practice and those people. They never change the report. Staff read and reply from the report's "Online" button in the planner; waiting comments appear in Portal › Overview.
+- **Notifications and emails** say a report or a reply is waiting, never what it says. The practice's email (PORTAL_NOTIFY_EMAIL) says a client commented, without the comment.
+- **Publishing again** makes a new version of the same record and keeps the comments. **Take off the portal** hides it from the client; the comments stay for the practice.
+- **Data requests.** A person's comments are in their data export; erasing them leaves the comment with the name "Former user".
+
 ## Branding (phase 7c)
 
 Portal > Branding lets a practice set its own look without a developer: practice name, logo, optional separate sign-in logo, eight colours (primary, secondary, accent, page background, button, button text, header background, header text), welcome message, contact details (telephone, hours, address), support email and an email footer. Saved per practice on the portal server (list **PP Portal Settings**, record `branding`; create the list from the app's set-up screen on existing installs). "Start from my document branding" copies the name, logo, primary colour, phone, email and address from Documents > Branding as a starting point; nothing is shared afterwards.

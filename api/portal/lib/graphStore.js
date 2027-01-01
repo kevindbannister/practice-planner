@@ -24,6 +24,7 @@ const LISTS = {
   reminders: "PP Portal Reminders",
   settings: "PP Portal Settings",
   proposals: "PP Portal Proposals",
+  reports: "PP Portal Reports",
   // Document Filing (api/docfiling): the same one-record-per-row shape
   filingConfig: "PP Filing Config",
   filingDevices: "PP Filing Devices",

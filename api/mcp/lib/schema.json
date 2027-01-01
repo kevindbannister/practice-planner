@@ -7365,6 +7365,37 @@
    ]
   },
   {
+   "key": "PortalReports",
+   "displayName": "PP Portal Reports",
+   "description": "Practice Planner client portal: reports published online, and the comments on them. Written only by the portal server.",
+   "columns": [
+    {
+     "name": "Key",
+     "type": "text"
+    },
+    {
+     "name": "PracticeId",
+     "type": "text"
+    },
+    {
+     "name": "Ref1",
+     "type": "text"
+    },
+    {
+     "name": "Ref2",
+     "type": "text"
+    },
+    {
+     "name": "Rev",
+     "type": "text"
+    },
+    {
+     "name": "Json",
+     "type": "note"
+    }
+   ]
+  },
+  {
    "key": "FilingConfig",
    "displayName": "PP Filing Config",
    "description": "Practice Planner document filing: document types, client aliases and settings. Written only by the filing server.",
