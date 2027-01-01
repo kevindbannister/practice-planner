@@ -96,7 +96,7 @@ export function MenuPreview({ kind, look, layout, workView, types, mode, rail = 
             <span className="chip">Year end: 31 Mar</span>
             <span className="chip blue">Client page</span>
             <span className="ap-line-tools">
-              {["Working papers", "Tax", "Payroll", "Co Sec", "Change client"].map((t) => <span key={t} className="btn small">{t}</span>)}
+              {["Working papers", "Tax", "Payroll", "Co Sec", "× All clients"].map((t) => <span key={t} className="btn small">{t}</span>)}
             </span>
           </div>
         ) : advisory ? (bandHidden ? null :

@@ -1,9 +1,12 @@
-// In Work mode, the client being worked on sits in a strip just below the navy menu bar, with quick ways to
-// their page, working papers and tax return, and a way to switch to another client.
+// In Work and Advisory, a strip just below the menu bar says whose work is showing: every client or one client, and
+// it always matches the page. The same rule holds in every section: a section's list shows every client; opening
+// anything that belongs to a client shows that client, and the menu then opens that client's page in every section
+// (in Work and Advisory) until "× All clients" or a section's list.
 import { useEffect, useState } from "react";
 import { fmtDate } from "../lib/domain";
 import { useData, useIndex } from "./data";
 import { Icon, MoreMenu, href } from "./bits";
+import { FOCUS_SECTIONS, focusSection } from "../lib/workFocus";
 
 /** Pages whose second part is a client key. */
 const CLIENT_PAGES = new Set(["clients", "papers", "tax", "reporting", "advisory", "taxplan"]);
@@ -22,13 +25,14 @@ export const chooseWorkClient = (k: string) => { keepClient(k); window.dispatchE
 export const clearWorkClient = () => chooseWorkClient("");
 const hashParts = () => window.location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map((s) => { try { return decodeURIComponent(s); } catch { return s; } });
 
-type Lookup = { clientByKey: Map<string, unknown>; schemes: { Key?: unknown; ClientKey?: unknown }[] };
+type Lookup = { clientByKey: Map<string, unknown>; schemes: { Key?: unknown; ClientKey?: unknown }[]; filings?: { Key?: unknown; ClientKey?: unknown }[] };
 
 /** The client a page is about, if it is about one. */
 function clientOfRoute(parts: string[], l: Lookup): string {
   const [section, a, b] = parts;
   if (CLIENT_PAGES.has(section) && a && l.clientByKey.has(a)) return a;
   if (section === "cosec" && a === "company" && b && l.clientByKey.has(b)) return b;
+  if (section === "cosec" && a === "filing" && b) { const t = (l.filings || []).find((x) => x.Key === b); if (t && l.clientByKey.has(String(t.ClientKey))) return String(t.ClientKey); }
   if (section === "payroll" && a) { const s = l.schemes.find((x) => x.Key === a); if (s && l.clientByKey.has(String(s.ClientKey))) return String(s.ClientKey); }
   return "";
 }
@@ -61,10 +65,11 @@ export function useWorkClient(): string {
   const { data } = useData();
   const idx = useIndex();
   const schemes = data.payrollSchemes as { Key?: unknown; ClientKey?: unknown }[];
-  const fromRoute = clientOfRoute(hashParts(), { clientByKey: idx.clientByKey, schemes });
+  const fromRoute = clientOfRoute(hashParts(), { clientByKey: idx.clientByKey, schemes, filings: data.cosecTx as never });
   const stored = readClient();
   // just switched workspace onto another client's page: keep the chosen client, and move the page to them
-  const redirect = arriving() && !!fromRoute && !!stored && stored !== fromRoute && idx.clientByKey.has(stored);
+  const onList = !fromRoute && !!focusSection(hashParts(), stored);
+  const redirect = arriving() && !!stored && idx.clientByKey.has(stored) && ((!!fromRoute && stored !== fromRoute) || onList);
   if (fromRoute && !arriving()) keepClient(fromRoute);
   useEffect(() => {
     if (!arriving() || !idx.clientByKey.size) return;
@@ -77,11 +82,12 @@ export function useWorkClient(): string {
 }
 
 /** Where a menu item goes now: that client's page when one is chosen, otherwise the page's overview. A client with none of that work gets a page that says so and offers to add one. */
-export function useClientHref(): (module: string) => string {
+export function useClientHref(): (module: string, forKey?: string) => string {
   const { data } = useData();
-  const key = useWorkClient();
+  const current = useWorkClient();
   const idx = useIndex();
-  return (module: string) => {
+  return (module: string, forKey?: string) => {
+    const key = forKey ?? current;
     if (!key) return `#/${module}`;
     const c = idx.clientByKey.get(key) as { Kind?: string; CompanyNumber?: string } | undefined;
     const schemes = data.payrollSchemes as { Key?: unknown; ClientKey?: unknown }[];
@@ -102,15 +108,20 @@ export function WorkClientBar({ section }: { section: string; routeKey?: string 
   const [picking, setPicking] = useState(false);
   const [text, setText] = useState("");
   const schemes = data.payrollSchemes as { Key?: unknown; ClientKey?: unknown }[];
-  const fromRoute = clientOfRoute(hashParts(), { clientByKey: idx.clientByKey, schemes });
+  const fromRoute = clientOfRoute(hashParts(), { clientByKey: idx.clientByKey, schemes, filings: data.cosecTx as never });
   const key = useWorkClient();
   const to = useClientHref();
-  const c = key ? idx.clientByKey.get(key) : undefined;
+  const c = key && !focusSection(hashParts(), key) ? idx.clientByKey.get(key) : undefined;
+  const advisory = section === "reporting" || section === "advisory" || section === "taxplan" || section === "advisory-overview";
+  // a section's list shows every client: arriving on one with a client chosen means every client again
+  const onList = !!key && !!focusSection(hashParts(), key);
+  useEffect(() => { if (onList) clearWorkClient(); }, [onList]);
 
+  // back to every client, in the same section (its list), or the workspace's overview elsewhere
   const overview = () => {
-    const mod = CLIENT_PAGES.has(section) && section !== "clients" ? section : "";
+    const mod = FOCUS_SECTIONS.has(section) ? section : "";
     clearWorkClient();
-    window.location.hash = mod ? `#/${mod}` : section === "advisory-overview" ? "#/advisory-overview" : "#/work";
+    window.location.hash = mod ? `#/${mod}` : advisory ? "#/advisory-overview" : "#/work";
   };
   const choose = (title: string) => {
     const found = data.clients.find((x) => x.Title.toLowerCase() === title.trim().toLowerCase());
@@ -118,8 +129,8 @@ export function WorkClientBar({ section }: { section: string; routeKey?: string 
     keepClient(found.Key);
     setPicking(false);
     setText("");
-    // stay on the same kind of page, for the new client (on Work home and other pages, stay where you are)
-    if (fromRoute) window.location.hash = clientHref(section, found.Key, schemes);
+    // stay in the same section, on the new client's page (on Work home and other pages, stay where you are)
+    if (fromRoute || FOCUS_SECTIONS.has(section)) window.location.hash = to(section, found.Key);
     else window.dispatchEvent(new Event("pp-menu"));
   };
 
@@ -129,41 +140,45 @@ export function WorkClientBar({ section }: { section: string; routeKey?: string 
       <input id="wc-client" list="wc-clients" autoFocus={picking} placeholder="Type a client's name" value={text}
         onChange={(e) => { setText(e.target.value); if (pickedFromList(e) && data.clients.some((x) => x.Title === e.target.value)) choose(e.target.value); }} />
       <datalist id="wc-clients">{data.clients.filter((x) => x.Status !== "Former").map((x) => <option key={x.Key} value={x.Title} />)}</datalist>
-      {c && <button type="button" className="btn small" onClick={() => setPicking(false)}>Cancel</button>}
     </form>
   );
 
   // on every page in Work (a client's working papers and tax return have this banner of their own, so it isn't shown twice)
   if (fromRoute && (section === "papers" || section === "tax")) return null;
 
+  const tools: [string, string][] = advisory
+    ? [["Reports", to("reporting")], ["Freedom Plan", to("advisory")], ["Tax planning", to("taxplan")]]
+    : [["Working papers", to("papers")], ["Tax", to("tax")], ["Payroll", to("payroll")], ["Co Sec", to("cosec")]];
+  const other: [string, string][] = advisory
+    ? [["Working papers", to("papers")], ["Tax", to("tax")], ["Payroll", to("payroll")], ["Co Sec", to("cosec")]]
+    : [["Reports", to("reporting")], ["Freedom Plan", to("advisory")], ["Tax planning", to("taxplan")]];
+
   return (
-    <header className="paper-top work-client" aria-label="Client you are working on">
-      <a className="paper-top-icon" href={c ? href("clients", c.Key) : "#/clients"} title={c ? "Open the client page" : "All clients"} aria-label={c ? "Open the client page" : "All clients"}><Icon name="briefcase" size={20} /></a>
-      {!c || picking ? (
-        <>{!c && <strong className="wc-name">Choose a client to work on</strong>}{picker}</>
-      ) : (
+    <header className="paper-top work-client" aria-label="Whose work is showing">
+      <span className="wc-show muted">Showing</span>
+      {picking ? picker : (
+        <button type="button" className={`wc-focus${c ? " on" : ""}`} aria-haspopup="true" onClick={() => setPicking(true)} title={c ? "Show another client" : "Show one client"}>
+          {c ? c.Title : "All clients"}<Icon name="down" size={14} />
+        </button>
+      )}
+      {c && !picking && <button type="button" className="btn small wc-all" onClick={overview} title="Show every client again">× All clients</button>}
+      {picking && c && <button type="button" className="btn small" onClick={() => setPicking(false)}>Cancel</button>}
+      {!c && !picking && <span className="wc-note muted lg-only">Every client. Open anything that belongs to a client to show just theirs.</span>}
+      {c && !picking && (
         <>
-          <strong className="wc-name">{c.Title}</strong>
           {c.CompanyNumber && <span className="chip mono lg-only">{c.CompanyNumber}</span>}
           {c.YearEnd && <span className="chip lg-only">Year end: {fmtDate(`2000-${c.YearEnd}`, { year: false })}</span>}
-          {c.Kind && <span className="chip lg-only">{c.Kind}</span>}
           <a className="chip blue chip-fixed" href={href("clients", c.Key)}>Client page</a>
           <div className="paper-tools wc-tools">
-            <a className="btn small paper-tool" href={to("papers")}>Working papers</a>
-            <a className="btn small paper-tool" href={to("tax")}>Tax</a>
-            <a className="btn small paper-tool" href={to("payroll")}>Payroll</a>
-            <a className="btn small paper-tool" href={to("cosec")}>Co Sec</a>
-            <button type="button" className="btn small paper-tool" onClick={() => setPicking(true)}>Change client</button>
-            <button type="button" className="btn small paper-tool" onClick={overview} title="Stop working on one client: every page shows all clients">Overview</button>
+            {tools.map(([label, to2]) => <a key={label} className="btn small paper-tool" href={to2}>{label}</a>)}
             <MoreMenu className="wc-more" label="Go to" items={[
-              { label: "Working papers", href: to("papers") },
-              { label: "Tax", href: to("tax") },
-              { label: "Payroll", href: to("payroll") },
-              { label: "Co Sec", href: to("cosec") },
+              ...tools.map(([label, h]) => ({ label, href: h })),
+              "sep",
+              ...other.map(([label, h]) => ({ label, href: h })),
               "sep",
               { label: "Client page", icon: "user", href: href("clients", c.Key) },
-              { label: "Change client", onClick: () => setPicking(true) },
-              { label: "Overview (all clients)", onClick: overview },
+              { label: "Show another client", onClick: () => setPicking(true) },
+              { label: "All clients", onClick: overview },
             ]} />
           </div>
         </>

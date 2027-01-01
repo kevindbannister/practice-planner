@@ -16,12 +16,14 @@ await page.evaluate(() => {
 await page.reload(); await page.waitForTimeout(2000);
 
 await page.getByTitle(/Switch to Work/).first().click(); await page.waitForTimeout(800);
-await page.locator('.me-client', { hasText: 'Acme Ltd' }).click(); await page.waitForTimeout(1200);
+check('no question box on the way in', (await page.getByRole('dialog').count()) === 0);
+await page.locator('.wc-focus').click(); await page.locator('#wc-client').fill('Acme Ltd'); await page.locator('#wc-client').press('Enter'); await page.waitForTimeout(800);
+await page.locator('.wc-tools a', { hasText: 'Working papers' }).first().click(); await page.waitForTimeout(1200);
 check('picked Acme: its working papers open', (await hash()).startsWith('#/papers/C1'));
 
 // choose another client on Work home, then go to Practice and come back
 await page.goto(url('#/work')); await page.waitForTimeout(1200);
-await page.getByRole('button', { name: 'Change client' }).first().click();
+await page.locator('.wc-focus').click();
 await page.locator('#wc-client').pressSequentially('Brown');
 await page.waitForTimeout(400);
 check('typing "Brown" does not switch client on its own', await stored() === 'C1');
@@ -30,7 +32,7 @@ check('Enter on the full name switches to Brown & Co', await stored() === 'C2');
 await page.locator('.wc-tools a', { hasText: 'Working papers' }).first().click(); await page.waitForTimeout(1000);
 check('working papers for Brown & Co', (await hash()).startsWith('#/papers/C2'), await hash());
 await page.goto(url('#/work')); await page.waitForTimeout(800);
-await page.getByRole('button', { name: 'Change client' }).first().click();
+await page.locator('.wc-focus').click();
 await page.locator('#wc-client').fill('Cole Trading'); await page.locator('#wc-client').press('Enter'); await page.waitForTimeout(800);
 check('changed to Cole Trading', await stored() === 'C3');
 // the last Work page on record is Brown & Co's papers: put it back there, as when Work was left from that page
@@ -38,7 +40,6 @@ await page.evaluate(() => { location.hash = '#/papers/C2'; }); await page.waitFo
 await page.evaluate(() => localStorage.setItem('pp.work.client', 'C3'));
 await page.goto(url('#/home')); await page.waitForTimeout(1200);
 await page.getByTitle(/Switch to Work/).first().click(); await page.waitForTimeout(1500);
-await page.getByRole('button', { name: 'Not now' }).click().catch(() => {}); await page.waitForTimeout(800);
 check('back into Work: still Cole Trading, not Brown & Co', (await hash()).startsWith('#/papers/C3') && await stored() === 'C3', `${await hash()} ${await stored()}`);
 check('page header shows Cole Trading', (await page.locator('.paper-top h1').innerText()) === 'Cole Trading');
 

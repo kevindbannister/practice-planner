@@ -14,7 +14,6 @@ import { AreaMenu, AreaPicker, ModeMenu, ModeSwitch, TwoLineAreas, TwoLineModule
 import { NavPrefsSync, notePage, useNavState } from "./navPrefs";
 import { AdvisoryOverview } from "./AdvisoryOverview";
 import { WorkClientBar } from "./WorkClientBar";
-import { ModeEntry } from "./ModeEntry";
 import { PortalProvider, usePortal } from "./portalKit";
 import { Suspense, lazy, useEffect, useRef, useState, type CSSProperties, type ComponentType } from "react";
 import { createPortal } from "react-dom";
@@ -435,7 +434,6 @@ function TopBar({ section, routeKey, demo, ready, scrolls = false }: { section: 
       </div>
     )}
     {(work || advisory) && ready && <div className="work-strip"><WorkClientBar section={section} routeKey={routeKey} /></div>}
-    {ready && (work || advisory) && <ModeEntry mode={mode} />}
     </>
   );
 }
