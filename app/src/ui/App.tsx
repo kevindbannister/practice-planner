@@ -427,7 +427,7 @@ function TopBar({ section, routeKey, demo, ready, scrolls = false }: { section: 
         <div className="band-default"><span className="page-tabs-name"><Icon name={ICONS[section] || "home"} size={20} />{section === "" || section === "home" ? "Home" : (ICON_TITLES[section] || phoneMods.label(section))}</span></div>
       </div>
     )}
-    {(work || advisory) && ready && <div className="work-strip"><WorkClientBar section={section} routeKey={routeKey} /></div>}
+    {(work || advisory) && ready && <div className="work-strip"><WorkClientBar section={section} routeKey={routeKey} advisoryMode={advisory} /></div>}
     </>
   );
 }

@@ -104,7 +104,7 @@ export function useClientHref(): (module: string, forKey?: string) => string {
   };
 }
 
-export function WorkClientBar({ section }: { section: string; routeKey?: string }) {
+export function WorkClientBar({ section, advisoryMode }: { section: string; routeKey?: string; advisoryMode?: boolean }) {
   const { data } = useData();
   const idx = useIndex();
   const [picking, setPicking] = useState(false);
@@ -114,7 +114,8 @@ export function WorkClientBar({ section }: { section: string; routeKey?: string 
   const key = useWorkClient();
   const to = useClientHref();
   const c = key && !focusSection(hashParts(), key) ? idx.clientByKey.get(key) : undefined;
-  const advisory = section === "reporting" || section === "advisory" || section === "taxplan" || section === "advisory-overview";
+  // the mode you are in (a client page or other shared page belongs to whichever mode you opened it from)
+  const advisory = advisoryMode ?? (section === "reporting" || section === "advisory" || section === "taxplan" || section === "advisory-overview");
   // a section's list shows every client: arriving on one with a client chosen means every client again
   const onList = !!key && !!focusSection(hashParts(), key);
   useEffect(() => { if (onList) clearWorkClient(); }, [onList]);
