@@ -10,7 +10,9 @@ import { Addr, BLANK_ADDR, addrIssues, addrText, formTitle, formDef } from "../l
 import { ArdInput, EXTENSION_REASONS, WHICH_LABEL, ardAdvice, ardFromPayload, dayMonth, isArdForm, isoOk } from "../lib/cosecArd";
 import { GatewayError } from "../lib/cosecGateway";
 import { Row } from "../lib/schema";
-import { href, useRoute, ItemTabs } from "./bits";
+import { href, useRoute } from "./bits";
+import { ShowingOnly, WorkPanel, type PanelLink, type PanelSpec } from "./WorkPanel";
+import { listHref } from "../lib/workPanels";
 import { useCoSec, useCosecInClient, nameOfClient, isCoSecDemo } from "./cosecKit";
 import { cosecRedirect } from "../lib/cosecInClient";
 import { useCosecSeals } from "./sealKit";
@@ -32,7 +34,7 @@ const dmy = (iso: string) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${is
 const chipFor = (s: TxStatus) => (s === "accepted" || s === "external" || s === "completed" ? "green" : s === "rejected" ? "red" : s === "draft" || s === "info" ? "amber" : s === "declined" || s === "cancelled" ? "" : "blue");
 
 export function CoSecPage() {
-  const { parts } = useRoute();
+  const { parts, query } = useRoute();
   const k = useCoSec();
   const sub = parts[1] || "";
   // test: with Co Sec on the client page, a company's address here moves to the client page (so every existing link lands there)
@@ -42,10 +44,11 @@ export function CoSecPage() {
   if (moveTo) return null;
   if (!k.can("view")) return <div className="page"><div className="card empty"><p>Co Sec isn't open to your role. Ask a manager or partner if you need it.</p></div></div>;
   const current = sub === "filing" ? "filings" : sub === "company" ? "companies" : sub;
+  const show = (Object.keys(GROUP_LABEL) as string[]).includes(query.get("show") || "") ? (query.get("show") as keyof typeof GROUP_LABEL) : "";
   const title = sub === "filing" ? "Filing" : TABS.find(([key]) => key === current)?.[1] || "Overview";
   return (
     <div className="page cosec-page">
-      <ItemTabs item="cosec" />
+      <CoSecPanel current={current} show={show} />
       {/* a company's pages have a head of their own (in CoSecCompany); the rest share this one */}
       {sub !== "company" && (
         <header className="cs-hero">
@@ -53,7 +56,7 @@ export function CoSecPage() {
           <h1>{title}</h1>
         </header>
       )}
-      {!sub && <Overview />}
+      {!sub && <Overview show={show} />}
       {sub === "filings" && <FilingsList />}
       {sub === "filing" && parts[2] && <FilingDetail txKey={parts[2]} />}
       {sub === "companies" && <Companies />}
@@ -62,16 +65,41 @@ export function CoSecPage() {
   );
 }
 
-function Overview() {
+/** The short names in the panel for what needs someone (the Overview's headings are the long ones). */
+const NEEDS_SHORT: Record<keyof typeof GROUP_LABEL, string> = { review: "Changes to review", approval: "Drafts to approve", submit: "Approved, to file", rejected: "Rejected by Companies House", info: "Needs more information", waiting: "Waiting for Companies House", discrepancy: "Differences at Companies House" };
+const NEEDS_TONE: Partial<Record<keyof typeof GROUP_LABEL, "red" | "amber">> = { rejected: "red", discrepancy: "red", approval: "amber", submit: "amber", review: "amber", info: "amber" };
+
+/** Co Sec's panel: its three views, then what needs someone, counted live (each opens the Overview showing only that). */
+function CoSecPanel({ current, show }: { current: string; show: string }) {
+  const k = useCoSec();
+  const today = todayIso();
+  const items = useMemo(() => coSecItems(k.data.cosecTx, k.data.clients, k.data.chFlags, today), [k.data.cosecTx, k.data.clients, k.data.chFlags, today]);
+  const spec: PanelSpec = {
+    title: "Co Sec", icon: "building",
+    views: [
+      { label: "Overview", to: "#/cosec", icon: "home", on: current === "" && !show },
+      { label: "Filings", to: "#/cosec/filings", icon: "letter", on: current === "filings" },
+      { label: "Companies", to: "#/cosec/companies", icon: "building", on: current === "companies" },
+    ],
+    groups: [{ title: "Needs you", items: (Object.keys(GROUP_LABEL) as (keyof typeof GROUP_LABEL)[]).map((g) => {
+      const n = items.filter((i) => i.group === g).length;
+      return { label: NEEDS_SHORT[g], to: listHref("cosec", { show: g }), count: n, tone: (n ? NEEDS_TONE[g] || "" : "") as PanelLink["tone"], on: show === g };
+    }).filter((l) => l.count || l.on) }],
+  };
+  return <WorkPanel spec={spec} />;
+}
+
+function Overview({ show = "" }: { show?: string }) {
   const k = useCoSec();
   const today = todayIso();
   const items = useMemo(() => coSecItems(k.data.cosecTx, k.data.clients, k.data.chFlags, today), [k.data.cosecTx, k.data.clients, k.data.chFlags, today]);
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
-  const groups = (Object.keys(GROUP_LABEL) as (keyof typeof GROUP_LABEL)[]).map((g) => ({ g, items: items.filter((i) => i.group === g) })).filter((x) => x.items.length);
+  const groups = (Object.keys(GROUP_LABEL) as (keyof typeof GROUP_LABEL)[]).filter((g) => !show || g === show).map((g) => ({ g, items: items.filter((i) => i.group === g) })).filter((x) => x.items.length);
   return (
     <div className="stack" style={{ gap: 14 }}>
-      <Portfolio />
+      {show && <ShowingOnly label={NEEDS_SHORT[show as keyof typeof GROUP_LABEL]} clear="#/cosec" />}
+      {!show && <Portfolio />}
       <section className="card pad stack" aria-label="What needs attention">
         <div className="row-wrap" style={{ justifyContent: "space-between" }}>
           <h2 className="sec-h">What needs attention</h2>

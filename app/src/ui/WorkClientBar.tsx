@@ -25,7 +25,7 @@ export const readRecent = (): string[] => { try { const v = JSON.parse(localStor
 export const chooseWorkClient = (k: string) => { keepClient(k); window.dispatchEvent(new Event("pp-menu")); };
 /** Back to the overview: no client chosen, so every page shows all clients. */
 export const clearWorkClient = () => chooseWorkClient("");
-const hashParts = () => window.location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map((s) => { try { return decodeURIComponent(s); } catch { return s; } });
+const hashParts = () => window.location.hash.replace(/^#\/?/, "").split("?")[0].split("/").filter(Boolean).map((s) => { try { return decodeURIComponent(s); } catch { return s; } });
 
 type Lookup = { clientByKey: Map<string, unknown>; schemes: { Key?: unknown; ClientKey?: unknown }[]; filings?: { Key?: unknown; ClientKey?: unknown }[] };
 

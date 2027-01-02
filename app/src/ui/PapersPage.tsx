@@ -16,9 +16,11 @@ import { Client, Job, fmtDate, todayIso } from "../lib/domain";
 import { GROUPS, LEAD_KINDS, PaperStatus, SECTIONS, STATUS_LABEL, Section, progress, sectionsOff, startingOff, stateOf, subsFor, yearEnds } from "../lib/papers";
 import { newKey } from "../lib/planning";
 import { Row } from "../lib/schema";
-import { Icon, href, useRoute, ItemTabs } from "./bits";
+import { Icon, href, useRoute } from "./bits";
 import { useEditor } from "./Editors";
 import { useData, useIndex } from "./data";
+import { ShowingOnly, WorkPanel, type PanelSpec } from "./WorkPanel";
+import { PAPERS_SHOW, countShows, listHref, papersShows, type PapersShow } from "../lib/workPanels";
 
 const isCompany = (c: Client) => c.Kind === "Ltd" || c.Kind === "LLP" || !!c.CompanyNumber;
 const ACCOUNTS = new Set(["ACCS_LTD", "ACCS_LLP"]);
@@ -41,9 +43,30 @@ export function PapersPage() {
   return parts[1] ? <PaperView clientKey={parts[1]} period={parts[2]} /> : <PapersList />;
 }
 
-// Working papers' three lists are in the section's panel down the left (as tabs along the top on a phone)
-function PapersTabs(_: { current: "companies" | "others" | "production" }) {
-  return <ItemTabs item="papers" />;
+const PAPERS_LABEL: Record<Exclude<PapersShow, "">, string> = { "not-started": "Not started", "in-progress": "In progress", finished: "Finished", "no-year-end": "No year end set" };
+
+/**
+ * Working papers' panel: the two lists (companies; sole traders and partnerships) and the Board of where each company's
+ * accounts have got to, then "Needs you" with live counts for the list being shown.
+ */
+function PapersTabs({ current, counts, show }: { current: "companies" | "others" | "production"; counts?: Record<Exclude<PapersShow, "">, number>; show?: PapersShow }) {
+  const base = current === "others" ? "papers/others" : "papers";
+  const link = (s: Exclude<PapersShow, "">, tone: "" | "red" | "amber" = "") => ({ label: PAPERS_LABEL[s], to: listHref(base, { show: s }), count: counts?.[s], tone: (counts?.[s] ? tone : "") as "" | "red" | "amber", on: show === s });
+  const spec: PanelSpec = {
+    title: "Working papers", icon: "book",
+    views: [
+      { label: "List", to: current === "production" ? "#/papers" : `#/${base}`, icon: "list", on: current !== "production" },
+      { label: "Board", to: "#/papers/production", icon: "layout", on: current === "production" },
+    ],
+    groups: [
+      ...(counts ? [{ title: "Needs you", items: [link("not-started", "amber"), link("in-progress"), link("no-year-end", "red"), link("finished")] }] : []),
+      { title: "Clients", items: [
+        { label: "Companies", to: "#/papers", on: current === "companies" && !show },
+        { label: "Sole traders and partnerships", to: "#/papers/others", on: current === "others" && !show },
+      ] },
+    ],
+  };
+  return <WorkPanel spec={spec} />;
 }
 
 function ProductionView() {
@@ -86,8 +109,10 @@ function PapersList({ others = false }: { others?: boolean }) {
   };
   const idx = useIndex();
   const today = todayIso();
+  const { query } = useRoute();
+  const show = (PAPERS_SHOW as string[]).includes(query.get("show") || "") ? (query.get("show") as PapersShow) : "";
   const [search, setSearch] = useState("");
-  const rows = useMemo(
+  const all = useMemo(
     () =>
       data.clients
         .filter((c) => (others ? !isCompany(c) && started.has(c.Key) : isCompany(c)) && (c.Status === "active" || !c.Status))
@@ -101,12 +126,15 @@ function PapersList({ others = false }: { others?: boolean }) {
           }
           const contact = [c.ContactFirst, c.ContactLast].filter(Boolean).join(" ");
           const { current } = periodsFor(c, idx.jobsByClient.get(c.Key) || [], today);
-          return { c, related: [...related].sort(), contact, current };
+          const p = current ? progress(c.Key, current, data.papers) : undefined;
+          return { c, related: [...related].sort(), contact, current, done: p?.done, total: p?.total, yearEnd: c.YearEnd ? String(c.YearEnd) : undefined };
         })
         .filter((r) => !search || `${r.c.Title} ${r.c.CompanyNumber || ""} ${r.related.join(" ")} ${r.contact}`.toLowerCase().includes(search.toLowerCase()))
         .sort((a, b) => a.c.Title.localeCompare(b.c.Title)),
-    [data.clients, idx, search, today, others, started],
+    [data.clients, data.papers, idx, search, today, others, started],
   );
+  const counts = countShows(all, PAPERS_SHOW, papersShows);
+  const rows = all.filter((r) => papersShows(r, show));
 
   return (
     <div className="page">
@@ -117,7 +145,8 @@ function PapersList({ others = false }: { others?: boolean }) {
         </div>
         {others && <button type="button" className="btn primary" onClick={() => setAdding(!adding)}><Icon name="plus" size={15} /> Start papers for a client</button>}
       </div>
-      <PapersTabs current={others ? "others" : "companies"} />
+      <PapersTabs current={others ? "others" : "companies"} counts={counts} show={show} />
+      {show && <ShowingOnly label={PAPERS_LABEL[show]} clear={others ? "#/papers/others" : "#/papers"} />}
       {others && adding && (
         <section className="card pad stack" aria-label="Start papers">
           <div className="row-wrap" style={{ gap: 10, alignItems: "end" }}>

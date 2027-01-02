@@ -16,10 +16,12 @@ import { Ask, ConfirmBox, ImportDialog, NewReturnDialog, ReturnViewer, Start, se
 import { BulkImportDialog } from "./TaxBulkImport";
 import { HmrcAccountDialog } from "./HmrcAccountImport";
 import { YEARS, ratesFor, yearEnd, yearLabel, yearOf } from "../lib/taxRates";
-import { Icon, MoreMenu, href, useRoute, ItemTabs } from "./bits";
+import { Icon, MoreMenu, href, useRoute } from "./bits";
 import { HmrcFilingPanel } from "./HmrcFiling";
 import { useEditor } from "./Editors";
 import { useData, useIndex } from "./data";
+import { ShowingOnly, WorkPanel, useWorkPanelShown, type PanelSpec } from "./WorkPanel";
+import { TAX_SHOW, countShows, listHref, taxShows, type TaxShow } from "../lib/workPanels";
 import type { Row } from "../lib/schema";
 import { PaperWriter, useWriterState } from "./PaperSchedules";
 
@@ -46,11 +48,16 @@ function TaxList() {
   const { data } = useData();
   const idx = useIndex();
   const today = todayIso();
-  const [year, setYear] = useState(latestYear(today));
+  const { query } = useRoute();
+  // the year and the filter are in the address (the panel's links set them), so Back works and a filtered list can be shared
+  const year = Number(query.get("year")) || latestYear(today);
+  const show = (TAX_SHOW as string[]).includes(query.get("show") || "") ? (query.get("show") as TaxShow) : "";
+  const setYear = (y: number) => { window.location.hash = listHref("tax", { year: y === latestYear(today) ? undefined : y, show }); };
+  const panelShown = useWorkPanelShown();
   const [q, setQ] = useState("");
   const [starting, setStarting] = useState(false);
   const [bulk, setBulk] = useState(false);
-  const rows = useMemo(() => {
+  const all = useMemo(() => {
     const out: { c: Client; job?: { Title: string; Deadline?: string; Status?: string }; comp?: Computation; state?: ReturnState; imported?: boolean; owed?: number; late?: boolean }[] = [];
     for (const c of data.clients as Client[]) {
       if (isCompany(c)) continue;
@@ -63,22 +70,38 @@ function TaxList() {
       const due = sr ? outstandingPayments(sr, year) : undefined;
       out.push({ c, job: job as never, comp, state: sr ? sr.status?.state || "draft" : undefined, imported: !!sr?.imported, owed: due?.lines.length ? due.total : undefined, late: due?.lines.some((l) => l.overdue) });
     }
-    return out.filter((x) => !q || String(x.c.Title).toLowerCase().includes(q.toLowerCase())).sort((a, b) => String(a.c.Title).localeCompare(String(b.c.Title)));
-  }, [data.clients, data.papers, idx, year, q]);
+    return out.sort((a, b) => String(a.c.Title).localeCompare(String(b.c.Title)));
+  }, [data.clients, data.papers, idx, year]);
+  const counts = countShows(all, TAX_SHOW, taxShows);
+  const rows = all.filter((x) => taxShows(x, show) && (!q || String(x.c.Title).toLowerCase().includes(q.toLowerCase())));
+  const yearQ = year === latestYear(today) ? undefined : year;
+  const link = (label: string, s: TaxShow, tone: "" | "red" | "amber" = "") => ({ label, to: listHref("tax", { year: yearQ, show: s }), count: s ? counts[s] : all.length, tone: (s && counts[s] ? tone : "") as "" | "red" | "amber", on: show === s });
+  const yearPick = (
+    <label className="row-wrap" style={{ gap: 6, fontSize: 13 }}>Tax year
+      <select className="input" value={year} style={{ width: "auto" }} onChange={(e) => setYear(Number(e.target.value))}>{[...YEARS].reverse().map((y) => <option key={y.year} value={y.year}>{y.label}</option>)}</select>
+    </label>
+  );
+  const spec: PanelSpec = {
+    title: "Tax", icon: "calc", sub: "Self Assessment returns", scope: yearPick,
+    groups: [
+      { title: "Needs you", items: [link("Not started", "not-started", "amber"), link("Ready to submit", "ready", "amber"), link("Payments overdue", "overdue", "red")] },
+      { title: "Returns", items: [link("All returns", ""), link("In progress", "in-progress"), link("Submitted", "submitted")] },
+    ],
+    tools: [{ label: "Import past returns", onClick: () => setBulk(true) }, { label: "New tax return", onClick: () => setStarting(true) }],
+  };
   return (
     <div className="page">
-      <ItemTabs item="tax" />
+      <WorkPanel spec={spec} />
       <div className="page-head">
         <div>
           <h1>Personal tax</h1>
           <p className="muted tip" style={{ margin: "4px 0 0" }}>Self Assessment returns and tax computations for each client and tax year.</p>
         </div>
-        <button type="button" className="btn" title="Bring in a client's past returns from IRIS Elements, one PDF for each year" onClick={() => setBulk(true)}><Icon name="download" size={15} /> Import past returns</button>
+        {!panelShown && <button type="button" className="btn" title="Bring in a client's past returns from IRIS Elements, one PDF for each year" onClick={() => setBulk(true)}><Icon name="download" size={15} /> Import past returns</button>}
         <button type="button" className="btn primary" onClick={() => setStarting(true)}><Icon name="plus" size={15} /> New tax return</button>
-        <label className="row-wrap" style={{ gap: 6, fontSize: 13 }}>Tax year
-          <select className="input" value={year} style={{ width: "auto" }} onChange={(e) => setYear(Number(e.target.value))}>{[...YEARS].reverse().map((y) => <option key={y.year} value={y.year}>{y.label}</option>)}</select>
-        </label>
+        {!panelShown && yearPick}
       </div>
+      {show && <ShowingOnly label={spec.groups.flatMap((g) => g.items).find((l) => l.on)?.label || ""} clear={listHref("tax", { year: yearQ })} />}
       <div className="row-wrap" style={{ gap: 8 }}><input className="input" style={{ maxWidth: 360 }} placeholder="Find a client" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Find a client" /><span className="muted" style={{ marginLeft: "auto" }}>{rows.length} client{rows.length === 1 ? "" : "s"}</span></div>
       <div className="card table-wrap">
         <table className="grid">
@@ -95,7 +118,7 @@ function TaxList() {
                 <td>{job?.Deadline ? fmtDate(job.Deadline) : fmtDate(`${year + 1}-01-31`)}</td>
               </tr>
             ))}
-            {!rows.length && <tr><td colSpan={7} className="muted" style={{ textAlign: "center", padding: 24 }}>No clients with a Self Assessment return{q ? " match" : ""}.</td></tr>}
+            {!rows.length && <tr><td colSpan={7} className="muted" style={{ textAlign: "center", padding: 24 }}>{show || q ? "No returns match." : "No clients with a Self Assessment return."}</td></tr>}
           </tbody>
         </table>
       </div>

@@ -15,7 +15,9 @@ import { schemeProblems } from "../lib/payroll/rti";
 import { FakeRti, HttpRti, RtiClient, RtiError, RtiResult } from "../lib/payroll/rtiClient";
 import { getAccessToken } from "../lib/auth";
 import { Row } from "../lib/schema";
-import { href, useRoute, ItemTabs } from "./bits";
+import { href, useRoute } from "./bits";
+import { WorkPanel, useWorkPanelShown, type PanelSpec } from "./WorkPanel";
+import { listHref, payrollShows, type PayrollShow } from "../lib/workPanels";
 import { useData, useIndex } from "./data";
 import { useSales } from "./salesKit";
 import { TAX_ITEM } from "./TaxPage";
@@ -75,6 +77,15 @@ function PayrollList() {
     const missing = [!c.PAYERef && "PAYE reference", !c.AccountsOfficeRef && "Accounts Office reference", !(c.CTUTR || c.UTR) && "company UTR"].filter(Boolean);
     setMsg(missing.length ? `Not on the client record: ${missing.join(", ")}. Type ${missing.length === 1 ? "it" : "them"} in (and add to the client record).` : "");
   };
+  // the panel's links put the filter in the address: apply it to the page's filters (which the selects can still change)
+  const { query } = useRoute();
+  const askShow = query.get("show"), askKind = query.get("kind");
+  useEffect(() => {
+    if (askShow === null && askKind === null) return;
+    const state = (["attention", "waiting", "no-paydays"] as const).find((x) => x === askShow) || "";
+    const kind = (["directors", "standard"] as const).find((x) => x === askKind) || "";
+    setFilt({ state, kind: kind as typeof filter.kind, q: "", freq: "" });
+  }, [askShow, askKind]); // eslint-disable-line react-hooks/exhaustive-deps
   // "Add one" from a client with no scheme arrives here with the client in the address
   const askedFor = new URLSearchParams(window.location.hash.split("?")[1] || "").get("add") || "";
   useEffect(() => { if (askedFor && !f.clientKey && companies.some((x) => x.Key === askedFor)) pickClient(askedFor); }, [askedFor]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -90,9 +101,31 @@ function PayrollList() {
     await create("PayrollSchemes", { Key: key, PracticeId: o.pid, ClientKey: c.Key, Name: c.Title, OfficeNo: sc.officeNo, PayeRef: sc.payeRef, AORef: sc.aoRef, COTAXRef: sc.cotaxRef, Freq: f.freq, ClaimEA: f.ea ? "yes" : "no", SmallEmployer: "yes", Kind: f.kind, Status: "active", Created: o.now, CreatedBy: o.actor, Updated: o.now });
     window.location.hash = href("payroll", key, "people");
   };
+  const facts = schemes.map((x) => {
+    const y = rec.readYear(data.payYears.find((r) => r.SchemeKey === x.key && Number(r.TaxYear) === year), x.key, year, x.freq);
+    const waiting = data.rtiSubmissions.filter((r) => r.SchemeKey === x.key && ["queued", "pending", "sending"].includes(s(r.Status))).length;
+    const bad = data.rtiSubmissions.filter((r) => r.SchemeKey === x.key && ["rejected", "failed"].includes(s(r.Status))).length;
+    return { kind: x.kind, bad, waiting, anyPayday: y.paydays.some(Boolean) };
+  });
+  const n = (sh: PayrollShow) => facts.filter((r) => payrollShows(r, sh)).length;
+  const plain = !filter.q && !filter.freq;
+  const link = (label: string, sh: "" | "attention" | "waiting" | "no-paydays", count: number, tone: "" | "red" | "amber" = "") =>
+    ({ label, to: listHref("payroll", { show: sh || "all" }), count, tone: (count ? tone : "") as "" | "red" | "amber", on: plain && !filter.kind && filter.state === sh });
+  const listPanel: PanelSpec = {
+    title: "Payroll", icon: "coins",
+    views: [{ label: "Payrolls", to: listHref("payroll", { show: "all" }), icon: "list", on: true }, { label: "Calendar", to: "#/plan/payroll", icon: "cal31" }],
+    groups: [
+      { title: "Needs you", items: [link("Problems with HMRC", "attention", n("problems"), "red"), link("Waiting to go", "waiting", n("waiting"), "amber"), link("No paydays set", "no-paydays", n("no-paydays"), "amber")] },
+      { title: "Payrolls", items: [
+        link("All payrolls", "", facts.length),
+        { label: rec.KIND_LABEL.directors, to: listHref("payroll", { kind: "directors" }), count: facts.filter((r) => r.kind === "directors").length, on: plain && !filter.state && filter.kind === "directors" },
+        { label: rec.KIND_LABEL.standard, to: listHref("payroll", { kind: "standard" }), count: facts.filter((r) => r.kind === "standard").length, on: plain && !filter.state && filter.kind === "standard" },
+      ] },
+    ],
+  };
   return (
     <div className="page">
-      <ItemTabs item="payroll" />
+      <WorkPanel spec={listPanel} />
       <div className="page-head"><div><h1>Payroll</h1><p className="muted tip" style={{ margin: "4px 0 0" }}>PAYE schemes the practice runs as agent. Each FPS goes to HMRC on payday; months with no pay get a nil EPS. The client pays HMRC.</p></div><a className="btn" href="#/plan/payroll">Payroll calendars</a></div>
       <section className="card pad" aria-label="HMRC filing">
         {err ? <p className="warn" style={{ margin: 0 }}>{err}</p> : !info ? <p className="muted" style={{ margin: 0 }}>Checking HMRC filing…</p>
@@ -165,6 +198,7 @@ function SchemePage({ schemeKey, tab }: { schemeKey: string; tab: string }) {
   const { data } = P;
   const row = data.payrollSchemes.find((r) => r.Key === schemeKey);
   const [year, setYear] = useState(currentYear());
+  const panelShown = useWorkPanelShown();
   if (!row) return <div className="page"><a className="crumb" href="#/payroll">Payroll</a><div className="card empty">That payroll couldn't be found.</div></div>;
   const scheme = rec.readScheme(row);
   const people = data.payrollPeople.filter((r) => r.SchemeKey === schemeKey && s(r.Status) !== "removed").map(rec.readPerson);
@@ -176,12 +210,15 @@ function SchemePage({ schemeKey, tab }: { schemeKey: string; tab: string }) {
   const t = TABS.find(([k]) => k === tab)?.[0] || "year";
   return (
     <div className="page">
-      <ItemTabs item="payroll" />
+      <WorkPanel spec={{
+        title: "Payroll", icon: "coins", sub: scheme.name,
+        groups: [{ title: "This payroll", items: TABS.map(([k, l]) => ({ label: l, to: href("payroll", schemeKey, k), on: t === k })) }, { title: "Payroll", items: [{ label: "All payrolls", to: "#/payroll" }] }],
+      }} />
       <div className="page-head">
         <div><a className="crumb" href="#/payroll">Payroll</a><h1>{scheme.name}</h1><p className="muted mono" style={{ margin: "4px 0 0" }}>{rec.KIND_LABEL[scheme.kind]} · {scheme.officeNo}/{scheme.payeRef} · {scheme.aoRef} · {FREQ_LABEL[scheme.freq]}</p></div>
         <select className="input" style={{ width: "auto" }} aria-label="Tax year" value={year} onChange={(e) => setYear(Number(e.target.value))}>{[...PAYROLL_YEARS].reverse().map((v) => <option key={v} value={v}>{yearLabel(v)}</option>)}</select>
       </div>
-      <div className="row-wrap" role="tablist" aria-label="Payroll" style={{ gap: 8 }}>{TABS.map(([k, l]) => <a key={k} role="tab" aria-selected={t === k} className={`btn small${t === k ? " primary" : ""}`} href={href("payroll", schemeKey, k)}>{l}</a>)}</div>
+      {!panelShown && <div className="row-wrap" role="tablist" aria-label="Payroll" style={{ gap: 8 }}>{TABS.map(([k, l]) => <a key={k} role="tab" aria-selected={t === k} className={`btn small${t === k ? " primary" : ""}`} href={href("payroll", schemeKey, k)}>{l}</a>)}</div>}
       {view.errors.length > 0 && <section className="card pad">{view.errors.map((e) => <p key={e} className="warn" style={{ margin: 0 }}>{e}</p>)}</section>}
       {t === "year" && <YearTab P={P} scheme={scheme} people={people} y={y} yearRow={yearRow} view={view} />}
       {t === "runs" && <RunsTab P={P} scheme={scheme} people={people} y={y} runs={runs} subs={subs} view={view} />}
