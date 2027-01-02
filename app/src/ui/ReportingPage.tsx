@@ -3,7 +3,8 @@
 // The figures are read from Xero once (Refresh reads them again), kept on OneDrive, and worked out from the months.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Compare, Detail, PeriodKind, bsStatement, monthLong, periodCols, plStatement } from "../lib/reportData";
-import { Icon, IconName, href, useRoute, ItemTabs } from "./bits";
+import { Icon, IconName, href, useRoute } from "./bits";
+import { WorkPanel, useWorkPanelShown, type PanelSpec } from "./WorkPanel";
 import { useData } from "./data";
 import { KpiExplorer } from "./ReportingExplorer";
 import { CashFlowScreen, GoalseekScreen, GrowthScreen, TrendScreen } from "./ReportingAnalysis";
@@ -117,14 +118,26 @@ export function ReportingPage() {
     return n;
   });
   const linked = !!client && !!tenantFor(client.Key);
+  const panelShown = useWorkPanelShown();
+  const today = todayIso();
+  // the panel: the clients linked to Xero, those whose figures are out of date first (each opens the client's figures)
+  const behind = clients.filter((c) => figuresBehind(readSetting<ReadNote>(data.settings, `reporting.read.${c.Key}`), today));
+  const spec: PanelSpec = {
+    title: "Reporting", icon: "chart", sub: "Figures from Xero",
+    groups: [
+      { title: "Figures out of date", items: behind.map((c) => ({ label: String(c.Title), to: href("reporting", c.Key), title: "Not read from Xero in the last week, or the last month isn't in yet" })) },
+      { title: `Clients linked to Xero · ${clients.length}`, items: clients.map((c) => ({ label: String(c.Title), to: href("reporting", c.Key) })) },
+    ],
+    tools: [{ label: "Xero connection", to: "#/settings/xero" }],
+  };
 
   if (!client || !linked) {
     return (
       <div className="page">
-        <ItemTabs item="reporting" />
+        <WorkPanel spec={spec} />
         <div className="page-head"><div><h1>Reporting</h1><p className="muted" style={{ margin: "4px 0 0" }}>{client ? `${client.Title}'s figures come from Xero.` : "Open a client to see their figures from Xero."}</p></div></div>
         {/* one client picker per page: the strip above has it; here, only the clients linked to Xero, to open one */}
-        {!clientKey && clients.length > 0 && (
+        {!clientKey && clients.length > 0 && !panelShown && (
           <div className="row-wrap">
             <select aria-label="Open a client linked to Xero" value="" onChange={(e) => { window.location.hash = href("reporting", e.target.value, tool); }}>
               <option value="">Open a client linked to Xero…</option>

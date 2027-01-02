@@ -3,11 +3,13 @@
 // are now, Levers and Freedom Gap. Kevin-led for now: clients don't sign in to this.
 import { useMemo, useState } from "react";
 import { emptyPlan, gap, readPlan, writePlan } from "../lib/advisory";
-import { Client, fmtDate } from "../lib/domain";
+import { Client, fmtDate, todayIso } from "../lib/domain";
 import { newKey } from "../lib/planning";
 import { ClientLogoMark, LogoMenu } from "./LogoMenu";
 import { LogoSize } from "../lib/logoSize";
-import { ClientBadge, Icon, go, href, useRoute, ItemTabs } from "./bits";
+import { ClientBadge, Icon, go, href, useRoute } from "./bits";
+import { ShowingOnly, WorkPanel, type PanelSpec } from "./WorkPanel";
+import { FREEDOM_SHOW, countShows, freedomShows, listHref, type FreedomShow } from "../lib/workPanels";
 import { useData } from "./data";
 import { SaveNote, gbp, gbpBr, pct, usePlan } from "./advisoryKit";
 import { FreedomTab, GapTab, LeversTab, NowTab, Stat } from "./AdvisoryTabs";
@@ -35,14 +37,29 @@ function AdvisoryHome() {
   const [error, setError] = useState("");
   const clients = data.clients.filter((c) => c.Title);
   const byKey = useMemo(() => new Map(clients.map((c) => [String(c.Key), c])), [clients]);
-  const plans = data.advisoryPlans
+  const { query } = useRoute();
+  const today = todayIso();
+  const show = (FREEDOM_SHOW as string[]).includes(query.get("show") || "") ? (query.get("show") as FreedomShow) : "";
+  const allPlans = data.advisoryPlans
     .filter((r) => r.Kind === "plan" && byKey.has(String(r.ClientKey)))
     .map((r) => {
       const plan = readPlan(r.Json);
       return { row: r, client: byKey.get(String(r.ClientKey))!, g: gap(plan), why: plan.why };
     })
     .sort((a, b) => String(a.client.Title).localeCompare(String(b.client.Title)));
-  const have = new Set(plans.map((p) => String(p.client.Key)));
+  const facts = (p: (typeof allPlans)[number]) => ({ need: p.g.total.need, shortLevers: p.g.total.shortLevers, updated: String(p.row.Updated || "") });
+  const counts = countShows(allPlans, FREEDOM_SHOW, (p, sh) => freedomShows(facts(p), sh, today));
+  const plans = allPlans.filter((p) => freedomShows(facts(p), show, today));
+  const LABEL: Record<Exclude<FreedomShow, "">, string> = { short: "Short with levers", there: "There with levers", "not-filled": "Not filled in", stale: "Not looked at in 6 months" };
+  const link = (sh: FreedomShow, tone: "" | "amber" | "green" = "") => ({ label: sh ? LABEL[sh] : "All plans", to: listHref("advisory", { show: sh }), count: sh ? counts[sh] : allPlans.length, tone: (sh && counts[sh] ? tone : "") as "" | "amber" | "green", on: show === sh });
+  const spec: PanelSpec = {
+    title: "Freedom Plans", icon: "star", sub: "What each client's life costs, and how far the business gets them",
+    groups: [
+      { title: "Needs you", items: [link("stale", "amber"), link("not-filled", "amber")] },
+      { title: "Plans", items: [link(""), link("short"), link("there", "green")] },
+    ],
+  };
+  const have = new Set(allPlans.map((p) => String(p.client.Key)));
   const available = clients.filter((c) => !have.has(String(c.Key))).sort((a, b) => String(a.Title).localeCompare(String(b.Title)));
 
   const start = async () => {
@@ -61,7 +78,7 @@ function AdvisoryHome() {
 
   return (
     <div className="page adv">
-      <ItemTabs item="advisory" />
+      <WorkPanel spec={spec} />
       <div className="page-head">
         <div>
           <h1>Freedom Plans</h1>
@@ -83,7 +100,8 @@ function AdvisoryHome() {
         {error && <span className="chip red" role="alert">{error}</span>}
       </section>
 
-      {plans.length === 0 ? (
+      {show && <ShowingOnly label={LABEL[show]} clear="#/advisory" />}
+      {plans.length === 0 && show ? <p className="muted">No plans match.</p> : plans.length === 0 ? (
         <div className="alert"><strong>No Freedom Plans yet</strong><span>Choose a client above to start the first one.</span></div>
       ) : (
         <div className="table-wrap">

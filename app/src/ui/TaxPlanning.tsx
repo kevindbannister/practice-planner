@@ -11,7 +11,9 @@ import { readReturn } from "../lib/tax";
 import { yearEnd, yearLabel, yearOf } from "../lib/taxRates";
 import * as tp from "../lib/taxPlanning";
 import { newKey } from "../lib/planning";
-import { href, useRoute, ItemTabs } from "./bits";
+import { href, useRoute } from "./bits";
+import { ShowingOnly, WorkPanel, useWorkPanelShown, type PanelSpec } from "./WorkPanel";
+import { TAXPLAN_SHOW, countShows, listHref, taxPlanShows, type TaxPlanShow } from "../lib/workPanels";
 import { useData, useIndex } from "./data";
 import { useSales } from "./salesKit";
 import { TAX_ITEM } from "./TaxPage";
@@ -35,20 +37,44 @@ export function TaxPlanningPage() {
 
 export function TaxPlanningList() {
   const { data } = useData();
-  const [year, setYear] = useState(defaultYear(todayIso()));
+  const { query } = useRoute();
+  const dflt = defaultYear(todayIso());
+  // the year and the filter are in the address (the panel's links set them), so Back works
+  const year = tp.PLAN_YEARS.includes(Number(query.get("year"))) ? Number(query.get("year")) : dflt;
+  const show = (TAXPLAN_SHOW as string[]).includes(query.get("show") || "") ? (query.get("show") as TaxPlanShow) : "";
+  const yearQ = year === dflt ? undefined : year;
+  const setYear = (y: number) => { window.location.hash = listHref("taxplan", { year: y === dflt ? undefined : y, show }); };
+  const panelShown = useWorkPanelShown();
   const [q, setQ] = useState("");
-  const rows = (data.clients as Client[]).filter((c) => isLtd(c) && String(c.Status) !== "Archived" && (!q || String(c.Title).toLowerCase().includes(q.toLowerCase())))
-    .sort((a, b) => String(a.Title).localeCompare(String(b.Title)));
+  const all = (data.clients as Client[]).filter((c) => isLtd(c) && String(c.Status) !== "Archived")
+    .sort((a, b) => String(a.Title).localeCompare(String(b.Title)))
+    .map((c) => ({ c, status: planFor(data.taxPlans, c.Key, year)?.Status as string | undefined }));
+  const counts = countShows(all, TAXPLAN_SHOW, taxPlanShows);
+  const rows = all.filter((r) => taxPlanShows(r, show) && (!q || String(r.c.Title).toLowerCase().includes(q.toLowerCase()))).map((r) => r.c);
+  const LABEL: Record<Exclude<TaxPlanShow, "">, string> = { "not-started": "Not started", draft: "Drafts to agree", agreed: "Agreed" };
+  const link = (sh: TaxPlanShow, tone: "" | "amber" = "") => ({ label: sh ? LABEL[sh] : "All companies", to: listHref("taxplan", { year: yearQ, show: sh }), count: sh ? counts[sh] : all.length, tone: (sh && counts[sh] ? tone : "") as "" | "amber", on: show === sh });
+  const yearPick = (
+    <label className="row-wrap" style={{ gap: 6, fontSize: 13 }}>Tax year
+      <select className="input" style={{ width: "auto" }} value={year} onChange={(e) => setYear(Number(e.target.value))}>{[...tp.PLAN_YEARS].reverse().map((y) => <option key={y} value={y}>{yearLabel(y)}</option>)}</select>
+    </label>
+  );
+  const spec: PanelSpec = {
+    title: "Tax planning", icon: "scale", sub: "Salary and dividends", scope: yearPick,
+    groups: [
+      { title: "Needs you", items: [link("not-started", "amber"), link("draft", "amber")] },
+      { title: "Plans", items: [link(""), link("agreed")] },
+    ],
+    tools: [{ label: "Worked example", to: href("taxplan", "example", String(year)) }],
+  };
   return (
     <div className="page">
-      <ItemTabs item="taxplan" />
+      <WorkPanel spec={spec} />
       <div className="page-head">
         <div><h1>Tax planning</h1><p className="muted tip" style={{ margin: "4px 0 0" }}>Salary and dividends for each limited company's directors and shareholders.</p></div>
-        <a className="btn" href={href("taxplan", "example", String(year))}>Worked example</a>
-        <label className="row-wrap" style={{ gap: 6, fontSize: 13 }}>Tax year
-          <select className="input" style={{ width: "auto" }} value={year} onChange={(e) => setYear(Number(e.target.value))}>{[...tp.PLAN_YEARS].reverse().map((y) => <option key={y} value={y}>{yearLabel(y)}</option>)}</select>
-        </label>
+        {!panelShown && <a className="btn" href={href("taxplan", "example", String(year))}>Worked example</a>}
+        {!panelShown && yearPick}
       </div>
+      {show && <ShowingOnly label={LABEL[show]} clear={listHref("taxplan", { year: yearQ })} />}
       <div className="row-wrap" style={{ gap: 8 }}><input className="input" style={{ maxWidth: 360 }} placeholder="Find a company" aria-label="Find a company" value={q} onChange={(e) => setQ(e.target.value)} /><span className="muted" style={{ marginLeft: "auto" }}>{rows.length} companies</span></div>
       <div className="card table-wrap"><table className="grid">
         <thead><tr><th>Company</th><th>Plan for {yearLabel(year)}</th><th>Updated</th></tr></thead>
