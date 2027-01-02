@@ -16,7 +16,7 @@ import { Ask, ConfirmBox, ImportDialog, NewReturnDialog, ReturnViewer, Start, se
 import { BulkImportDialog } from "./TaxBulkImport";
 import { HmrcAccountDialog } from "./HmrcAccountImport";
 import { YEARS, ratesFor, yearEnd, yearLabel, yearOf } from "../lib/taxRates";
-import { Icon, MoreMenu, href, useRoute } from "./bits";
+import { Icon, MoreMenu, href, useRoute, ItemTabs } from "./bits";
 import { HmrcFilingPanel } from "./HmrcFiling";
 import { useEditor } from "./Editors";
 import { useData, useIndex } from "./data";
@@ -67,6 +67,7 @@ function TaxList() {
   }, [data.clients, data.papers, idx, year, q]);
   return (
     <div className="page">
+      <ItemTabs item="tax" />
       <div className="page-head">
         <div>
           <h1>Personal tax</h1>

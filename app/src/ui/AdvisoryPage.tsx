@@ -7,7 +7,7 @@ import { Client, fmtDate } from "../lib/domain";
 import { newKey } from "../lib/planning";
 import { ClientLogoMark, LogoMenu } from "./LogoMenu";
 import { LogoSize } from "../lib/logoSize";
-import { ClientBadge, Icon, go, href, useRoute } from "./bits";
+import { ClientBadge, Icon, go, href, useRoute, ItemTabs } from "./bits";
 import { useData } from "./data";
 import { SaveNote, gbp, gbpBr, pct, usePlan } from "./advisoryKit";
 import { FreedomTab, GapTab, LeversTab, NowTab, Stat } from "./AdvisoryTabs";
@@ -61,6 +61,7 @@ function AdvisoryHome() {
 
   return (
     <div className="page adv">
+      <ItemTabs item="advisory" />
       <div className="page-head">
         <div>
           <h1>Freedom Plans</h1>

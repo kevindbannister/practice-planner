@@ -417,7 +417,6 @@ function TopBar({ section, routeKey, demo, ready, scrolls = false }: { section: 
       </div>
       {two && <TwoLineModules section={section} area={area} chase={ready ? chase : 0} />}
     </header>
-    {ready && <div className="rail-slot" ref={setStripSlot} />}
     {ready && frame && <SideResizer />}
     {ready && frame && <RecentBar />}
     {ready && frame && <div className="page-frame" aria-hidden="true" />}
@@ -428,6 +427,8 @@ function TopBar({ section, routeKey, demo, ready, scrolls = false }: { section: 
       </div>
     )}
     {(work || advisory) && ready && <div className="work-strip"><WorkClientBar section={section} routeKey={routeKey} advisoryMode={advisory} /></div>}
+    {/* the section's panel (fixed down the left on a computer; on a phone its tabs sit under the client strip) */}
+    {ready && <div className="rail-slot" ref={setStripSlot} />}
     </>
   );
 }

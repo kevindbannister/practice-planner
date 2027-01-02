@@ -10,7 +10,7 @@ import { Addr, BLANK_ADDR, addrIssues, addrText, formTitle, formDef } from "../l
 import { ArdInput, EXTENSION_REASONS, WHICH_LABEL, ardAdvice, ardFromPayload, dayMonth, isArdForm, isoOk } from "../lib/cosecArd";
 import { GatewayError } from "../lib/cosecGateway";
 import { Row } from "../lib/schema";
-import { href, useRoute } from "./bits";
+import { href, useRoute, ItemTabs } from "./bits";
 import { useCoSec, useCosecInClient, nameOfClient, isCoSecDemo } from "./cosecKit";
 import { cosecRedirect } from "../lib/cosecInClient";
 import { useCosecSeals } from "./sealKit";
@@ -45,14 +45,12 @@ export function CoSecPage() {
   const title = sub === "filing" ? "Filing" : TABS.find(([key]) => key === current)?.[1] || "Overview";
   return (
     <div className="page cosec-page">
+      <ItemTabs item="cosec" />
       {/* a company's pages have a head of their own (in CoSecCompany); the rest share this one */}
       {sub !== "company" && (
         <header className="cs-hero">
           <span className="cs-eyebrow">Co Sec</span>
           <h1>{title}</h1>
-          <nav className="cs-tabs" aria-label="Co Sec views">
-            {TABS.map(([key, label, to]) => <a key={key} href={to} aria-current={current === key ? "page" : undefined}>{label}</a>)}
-          </nav>
         </header>
       )}
       {!sub && <Overview />}

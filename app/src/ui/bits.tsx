@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { useBandSlot, usePracticeLayout, useStripSlot, setMenuExtraSlot } from "./StripSlot";
 import { PageMenu, useMedia } from "./PageMenu";
 import { useMenuKind } from "./navPrefs";
-import { locate, navItem } from "../lib/navItems";
+import { WORK_KEYS, locate, navItem } from "../lib/navItems";
 import { NewLookSwitch, useNewLookPage } from "./newLook";
 import { isModeKind } from "../lib/navAreas";
 import { logoSrc } from "../lib/logo";
@@ -228,8 +228,11 @@ export const VIEW_BUTTONS: Record<string, Record<string, IconName>> = {
   compliance: { "c-board": "layout", "c-list": "list", "c-audit": "clock" },
   // Sales: its six pages are buttons; letters and onboarding and clients' tax reminders stay as pages under them
   sales: { overview: "home", pipeline: "layout", leads: "user", proposals: "letter", billing: "coins", "s-reports": "chart" },
+  // Work: Co Sec's three views are buttons, as Jobs' are (Working papers' lists have names too long for a button)
+  cosec: { overview: "home", filings: "letter", companies: "building" },
 };
-const SECTION_ICONS: Record<string, IconName> = { Clients: "clients", "Practice view": "layout", Chase: "mail", "Action Centre": "check", Plan: "plan", Jobs: "briefcase", Sales: "chart", Settings: "cog", AML: "scale", Compliance: "scale", Email: "mail", Comms: "letter", Tasks: "check", Reports: "chart" };
+const SECTION_ICONS: Record<string, IconName> = { Clients: "clients", "Practice view": "layout", Chase: "mail", "Action Centre": "check", Plan: "plan", Jobs: "briefcase", Sales: "chart", Settings: "cog", AML: "scale", Compliance: "scale", Email: "mail", Comms: "letter", Tasks: "check", Reports: "chart",
+  "Working papers": "list", Tax: "calc", Payroll: "coins", "Co Sec": "building", Reporting: "chart", "Freedom Plans": "flag", "Tax planning": "calc" };
 export function GroupedTabs({ groups, current, label, heading, plain, menu, itemKey }: { groups: TabGroup[]; current: string; label: string; heading?: string; plain?: boolean; menu?: boolean; itemKey?: string }) {
   const wideScreen = useMedia("(min-width: 721px)");
   const active = groups.find((g) => g.items.some((i) => i.key === current)) || groups[0];
@@ -239,8 +242,8 @@ export function GroupedTabs({ groups, current, label, heading, plain, menu, item
   const bandEl = useBandSlot();
   const [layout] = usePracticeLayout();
   // the new look, tried a section at a time (Home has it already)
-  useNewLookPage(itemKey && itemKey !== "home" ? itemKey : "");
-  const lookSwitch = itemKey && itemKey !== "home" ? <NewLookSwitch item={itemKey} label={label} /> : null;
+  useNewLookPage(itemKey && itemKey !== "home" && !WORK_KEYS.has(itemKey) ? itemKey : "");
+  const lookSwitch = itemKey && itemKey !== "home" && !WORK_KEYS.has(itemKey) ? <NewLookSwitch item={itemKey} label={label} /> : null;
   // when the row of tabs plus the views for the tab you are on do not fit, the views fold into a drop-down; the tabs scroll sideways with a fade
   const rowRef = useRef<HTMLDivElement>(null);
   const subsWidth = useRef(0);
@@ -287,7 +290,8 @@ export function GroupedTabs({ groups, current, label, heading, plain, menu, item
   const icon = SECTION_ICONS[label] || "list";
   // a section with a single page (Practice view): its name sits in the row along the top of the page, or heads the page
   const single = groups.length === 1 && groups[0].items.length === 1;
-  if (single && layout === "side" && slot) return <div className="page-head"><h1>{label}</h1></div>;
+  // (a Work or Advisory section keeps its panel even with one page: every section there has one, in the same place)
+  if (single && layout === "side" && slot && !(itemKey && WORK_KEYS.has(itemKey))) return <div className="page-head"><h1>{label}</h1></div>;
   // the section's pages live in the top menu's drop-down: no second row on a computer, one slim button on a phone
   if (menu && !(layout === "side" && slot)) {
     return (
@@ -301,6 +305,8 @@ export function GroupedTabs({ groups, current, label, heading, plain, menu, item
       </>
     );
   }
+  // a Work or Advisory section with one page has nothing to choose between on a phone (its menu at the foot names it)
+  if (single && !wideScreen && itemKey && WORK_KEYS.has(itemKey)) return null;
   // "List down the left": the section's views in the panel on the left, as on the Work pages
   if (layout === "side" && slot) {
     return (

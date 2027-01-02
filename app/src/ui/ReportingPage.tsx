@@ -3,7 +3,7 @@
 // The figures are read from Xero once (Refresh reads them again), kept on OneDrive, and worked out from the months.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Compare, Detail, PeriodKind, bsStatement, monthLong, periodCols, plStatement } from "../lib/reportData";
-import { Icon, IconName, href, useRoute } from "./bits";
+import { Icon, IconName, href, useRoute, ItemTabs } from "./bits";
 import { useData } from "./data";
 import { KpiExplorer } from "./ReportingExplorer";
 import { CashFlowScreen, GoalseekScreen, GrowthScreen, TrendScreen } from "./ReportingAnalysis";
@@ -121,6 +121,7 @@ export function ReportingPage() {
   if (!client || !linked) {
     return (
       <div className="page">
+        <ItemTabs item="reporting" />
         <div className="page-head"><div><h1>Reporting</h1><p className="muted" style={{ margin: "4px 0 0" }}>{client ? `${client.Title}'s figures come from Xero.` : "Open a client to see their figures from Xero."}</p></div></div>
         {/* one client picker per page: the strip above has it; here, only the clients linked to Xero, to open one */}
         {!clientKey && clients.length > 0 && (

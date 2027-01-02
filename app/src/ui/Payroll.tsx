@@ -15,7 +15,7 @@ import { schemeProblems } from "../lib/payroll/rti";
 import { FakeRti, HttpRti, RtiClient, RtiError, RtiResult } from "../lib/payroll/rtiClient";
 import { getAccessToken } from "../lib/auth";
 import { Row } from "../lib/schema";
-import { href, useRoute } from "./bits";
+import { href, useRoute, ItemTabs } from "./bits";
 import { useData, useIndex } from "./data";
 import { useSales } from "./salesKit";
 import { TAX_ITEM } from "./TaxPage";
@@ -92,6 +92,7 @@ function PayrollList() {
   };
   return (
     <div className="page">
+      <ItemTabs item="payroll" />
       <div className="page-head"><div><h1>Payroll</h1><p className="muted tip" style={{ margin: "4px 0 0" }}>PAYE schemes the practice runs as agent. Each FPS goes to HMRC on payday; months with no pay get a nil EPS. The client pays HMRC.</p></div><a className="btn" href="#/plan/payroll">Payroll calendars</a></div>
       <section className="card pad" aria-label="HMRC filing">
         {err ? <p className="warn" style={{ margin: 0 }}>{err}</p> : !info ? <p className="muted" style={{ margin: 0 }}>Checking HMRC filing…</p>
@@ -175,6 +176,7 @@ function SchemePage({ schemeKey, tab }: { schemeKey: string; tab: string }) {
   const t = TABS.find(([k]) => k === tab)?.[0] || "year";
   return (
     <div className="page">
+      <ItemTabs item="payroll" />
       <div className="page-head">
         <div><a className="crumb" href="#/payroll">Payroll</a><h1>{scheme.name}</h1><p className="muted mono" style={{ margin: "4px 0 0" }}>{rec.KIND_LABEL[scheme.kind]} · {scheme.officeNo}/{scheme.payeRef} · {scheme.aoRef} · {FREQ_LABEL[scheme.freq]}</p></div>
         <select className="input" style={{ width: "auto" }} aria-label="Tax year" value={year} onChange={(e) => setYear(Number(e.target.value))}>{[...PAYROLL_YEARS].reverse().map((v) => <option key={v} value={v}>{yearLabel(v)}</option>)}</select>

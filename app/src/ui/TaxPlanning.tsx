@@ -11,7 +11,7 @@ import { readReturn } from "../lib/tax";
 import { yearEnd, yearLabel, yearOf } from "../lib/taxRates";
 import * as tp from "../lib/taxPlanning";
 import { newKey } from "../lib/planning";
-import { href, useRoute } from "./bits";
+import { href, useRoute, ItemTabs } from "./bits";
 import { useData, useIndex } from "./data";
 import { useSales } from "./salesKit";
 import { TAX_ITEM } from "./TaxPage";
@@ -41,6 +41,7 @@ export function TaxPlanningList() {
     .sort((a, b) => String(a.Title).localeCompare(String(b.Title)));
   return (
     <div className="page">
+      <ItemTabs item="taxplan" />
       <div className="page-head">
         <div><h1>Tax planning</h1><p className="muted tip" style={{ margin: "4px 0 0" }}>Salary and dividends for each limited company's directors and shareholders.</p></div>
         <a className="btn" href={href("taxplan", "example", String(year))}>Worked example</a>

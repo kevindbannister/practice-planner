@@ -16,7 +16,7 @@ import { Client, Job, fmtDate, todayIso } from "../lib/domain";
 import { GROUPS, LEAD_KINDS, PaperStatus, SECTIONS, STATUS_LABEL, Section, progress, sectionsOff, startingOff, stateOf, subsFor, yearEnds } from "../lib/papers";
 import { newKey } from "../lib/planning";
 import { Row } from "../lib/schema";
-import { Icon, href, useRoute } from "./bits";
+import { Icon, href, useRoute, ItemTabs } from "./bits";
 import { useEditor } from "./Editors";
 import { useData, useIndex } from "./data";
 
@@ -41,14 +41,9 @@ export function PapersPage() {
   return parts[1] ? <PaperView clientKey={parts[1]} period={parts[2]} /> : <PapersList />;
 }
 
-function PapersTabs({ current }: { current: "companies" | "others" | "production" }) {
-  return (
-    <nav className="tabs" aria-label="Working papers">
-      <a href={href("papers")} aria-current={current === "companies" ? "page" : undefined}>Companies</a>
-      <a href={href("papers", "others")} aria-current={current === "others" ? "page" : undefined}>Sole traders and partnerships</a>
-      <a href={href("papers", "production")} aria-current={current === "production" ? "page" : undefined}>Production status</a>
-    </nav>
-  );
+// Working papers' three lists are in the section's panel down the left (as tabs along the top on a phone)
+function PapersTabs(_: { current: "companies" | "others" | "production" }) {
+  return <ItemTabs item="papers" />;
 }
 
 function ProductionView() {

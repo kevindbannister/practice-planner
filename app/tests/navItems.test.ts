@@ -49,5 +49,11 @@ test("an address finds its menu item and view", () => {
   assert.deepEqual(at("#/aml"), { item: "compliance", key: "a-overview" });
   assert.deepEqual(at("#/compliance/audit"), { item: "compliance", key: "c-audit" });
   assert.deepEqual(at("#/clients/C1"), { item: "clients", key: "" });
-  assert.equal(at("#/papers"), undefined);
+  // Work and Advisory sections have their pages in the same panel
+  assert.deepEqual(at("#/papers"), { item: "papers", key: "companies" });
+  assert.deepEqual(at("#/papers/others"), { item: "papers", key: "others" });
+  assert.deepEqual(at("#/papers/C1"), { item: "papers", key: "" });
+  assert.deepEqual(at("#/cosec/filing/T1"), { item: "cosec", key: "filings" });
+  assert.deepEqual(at("#/cosec/company/C1/officers"), { item: "cosec", key: "companies" });
+  assert.deepEqual(at("#/taxplan"), { item: "taxplan", key: "plans" });
 });
